@@ -1,4 +1,6 @@
 using System.Data;
+using System.Data.Common;
+using System.Diagnostics;
 using SqlInterpol.Configuration;
 using SqlInterpol.Dialects;
 using SqlInterpol.Testing.Xunit;
@@ -10,7 +12,11 @@ public abstract class E2EDatabaseTestSuiteBase : IAsyncLifetime
 {
     private const string InitFolderName = "$Init";
 
-    private Exception? _initException;
+    private Exception? _connectionError;
+
+    protected virtual TimeSpan ConnectionTimeout => TimeSpan.FromSeconds(45);
+
+    protected virtual TimeSpan ConnectionRetryInterval => TimeSpan.FromSeconds(2);
 
     protected abstract IDbConnection CreateConnection();
 
@@ -22,20 +28,44 @@ public abstract class E2EDatabaseTestSuiteBase : IAsyncLifetime
 
     public abstract Task ResetDatabaseAsync();
 
-    public Task InitializeAsync()
+    public async Task InitializeAsync()
     {
-        try
-        {
-            Connection = CreateConnection();
-            Connection.Open();
-        }
-        catch (Exception ex)
-        {
-            _initException = ex;
-            Connection = null;
-        }
+        var stopwatch = Stopwatch.StartNew();
 
-        return Task.CompletedTask;
+        while (true)
+        {
+            IDbConnection? candidate = null;
+            try
+            {
+                candidate = CreateConnection();
+
+                if (candidate is DbConnection dbConnection)
+                {
+                    await dbConnection.OpenAsync();
+                }
+                else
+                {
+                    candidate.Open();
+                }
+
+                Connection = candidate;
+                _connectionError = null;
+                return;
+            }
+            catch (Exception ex)
+            {
+                candidate?.Dispose();
+                _connectionError = ex;
+                Connection = null;
+
+                if (stopwatch.Elapsed >= ConnectionTimeout)
+                {
+                    return;
+                }
+
+                await Task.Delay(ConnectionRetryInterval);
+            }
+        }
     }
 
     public Task DisposeAsync()
@@ -55,8 +85,8 @@ public abstract class E2EDatabaseTestSuiteBase : IAsyncLifetime
         if (Connection is null)
         {
             throw new InvalidOperationException(
-                $"E2E connection for '{Dialect}' is not open. Root cause: {_initException?.Message}",
-                _initException);
+                $"E2E connection for '{Dialect}' is not open. Root cause: {_connectionError?.Message}",
+                _connectionError);
         }
 
         SqlTestCase.CurrentConnection.Value = Connection;

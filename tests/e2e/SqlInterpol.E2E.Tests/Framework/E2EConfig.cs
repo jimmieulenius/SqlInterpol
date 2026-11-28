@@ -14,7 +14,7 @@ public static class E2EConfig
             ?? $"User=sysdba;Password={Environment.GetEnvironmentVariable("E2E_FIREBIRD_PASSWORD") ?? "masterkey"};Database=/firebird/data/test.fdb;DataSource=localhost;Port=3050;Dialect=3;",
 
         _ when dialect == SqlDialectKind.MySql => Environment.GetEnvironmentVariable("ConnectionStrings__MySql") 
-            ?? $"Server=localhost;Port=3306;Database={DbName};Uid=root;Pwd={DbPassword};",
+            ?? $"Server=localhost;Port=3306;Database={DbName};Uid=root;Pwd={DbPassword};AllowUserVariables=True;",
 
         _ when dialect == SqlDialectKind.Oracle => Environment.GetEnvironmentVariable("ConnectionStrings__Oracle") 
             ?? $"Data Source=localhost:1521/FREEPDB1;User Id=sqlinterpol_user;Password={DbPassword};",
