@@ -44,7 +44,7 @@ public class OracleFixture : E2EDatabaseTestSuiteBase
         sysConn.Open();
 
         using var cmd = sysConn.CreateCommand();
-        cmd.CommandText = "GRANT CREATE USER, ALTER USER, DROP USER, CREATE ANY TABLE, DROP ANY TABLE, UNLIMITED TABLESPACE TO SQLINTERPOL_USER";
+        cmd.CommandText = "GRANT DBA TO SQLINTERPOL_USER";
         cmd.ExecuteNonQuery();
     }
 
