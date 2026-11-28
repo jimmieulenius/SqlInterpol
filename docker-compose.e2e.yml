@@ -21,7 +21,7 @@ services:
     image: gvenzl/oracle-free:23-slim-faststart
     environment:
       ORACLE_PASSWORD: ${E2E_DB_PASSWORD:-Password123!}
-      APP_USER: ${E2E_DB_USER:-sqlinterpol_user}
+      APP_USER: sqlinterpol_user
       APP_USER_PASSWORD: ${E2E_DB_PASSWORD:-Password123!}
     ports:
       - "1521:1521"

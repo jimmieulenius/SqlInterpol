@@ -25,7 +25,7 @@ public partial class MySqlFromTestSuite : MySqlFromTestSuiteBase
         var (seed, expectedData) = testName switch
         {
             nameof(From_SingleEntity) => (
-                SqlTestDbSeed.Path("From_SingleEntity.sql"),
+                SqlTestDbSeed.Path(testName),
                 new SqlTestDbData
                 {
                     Data = [
@@ -37,7 +37,7 @@ public partial class MySqlFromTestSuite : MySqlFromTestSuiteBase
             ),
 
             nameof(From_Entity_WithSqlTableNameOnly) => (
-                SqlTestDbSeed.Path("From_Entity_WithSqlTableNameOnly.sql"),
+                SqlTestDbSeed.Path(testName),
                 new SqlTestDbData
                 {
                     Data = [new TableOnlyModel(Id: 1)]
@@ -45,7 +45,7 @@ public partial class MySqlFromTestSuite : MySqlFromTestSuiteBase
             ),
 
             nameof(From_Entity_WithSqlTableNameAndSchema) => (
-                SqlTestDbSeed.Path("From_Entity_WithSqlTableNameAndSchema.sql"),
+                SqlTestDbSeed.Path(testName),
                 new SqlTestDbData
                 {
                     Data = [new TableAndSchemaModel(Id: 1)]
