@@ -1,4 +1,4 @@
-CREATE TABLE "OrderLines" (
+CREATE TABLE "OrderLine" (
     "OrderId" INTEGER NOT NULL,
     "ProductItemNumber" INTEGER NOT NULL,
     "Quantity" INTEGER NOT NULL,
@@ -6,7 +6,7 @@ CREATE TABLE "OrderLines" (
     "ProductId" INTEGER NOT NULL
 );
 
-INSERT INTO "OrderLines" ("OrderId", "ProductItemNumber", "Quantity", "Price", "ProductId")
+INSERT INTO "OrderLine" ("OrderId", "ProductItemNumber", "Quantity", "Price", "ProductId")
 VALUES
     (1, 100, 5, 9.99, 200),
     (2, 101, 10, 14.99, 201),

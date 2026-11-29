@@ -8,7 +8,7 @@ namespace SqlInterpol.E2E.Tests.Dialects.SqLite.From;
 [Trait("Category", "SqLite")]
 [Trait("Category", "E2E")]
 [Collection("SQLite E2E")]
-public sealed class SqLiteFromTestSuite : SqLiteFromTestSuiteBase
+public partial class SqLiteFromTestSuite : SqLiteFromTestSuiteBase
 {
     private readonly SqLiteFixture _fixture;
 
@@ -26,10 +26,7 @@ public sealed class SqLiteFromTestSuite : SqLiteFromTestSuiteBase
         {
             nameof(From_SingleEntity) => (SqlTestDbSeed.Path(testName), FromExpectedData.SingleEntity),
             nameof(From_Entity_WithSqlTableNameOnly) => (SqlTestDbSeed.Path(testName), FromExpectedData.EntityWithSqlTableNameOnly),
-
-            // SqLite has no SQL schema support and SqlInterpol omits schema qualifiers for SqLite;
-            // reuse From_Entity_WithSqlTableNameOnly to verify the flat-table query executes cleanly.
-            nameof(From_Entity_WithSqlTableNameAndSchema) => (SqlTestDbSeed.Path(testName), FromExpectedData.EntityWithSqlTableNameOnly),
+            nameof(From_Entity_WithSqlTableNameAndSchema) => (SqlTestDbSeed.Path(nameof(From_Entity_WithSqlTableNameOnly)), FromExpectedData.EntityWithSqlTableNameAndSchema),
             _ => _fixture.Unmapped(testName)
         };
 

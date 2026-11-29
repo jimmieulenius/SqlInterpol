@@ -1,5 +1,5 @@
-CREATE TABLE "<TableOnlyName>" (
+CREATE TABLE "MyTable" (
     "Id" INTEGER NOT NULL
 );
 
-INSERT INTO "<TableOnlyName>" ("Id") VALUES (1);
+INSERT INTO "MyTable" ("Id") VALUES (1);
