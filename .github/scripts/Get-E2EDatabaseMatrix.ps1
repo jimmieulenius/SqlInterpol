@@ -2,18 +2,31 @@ param(
     [string]$Target,
     [string]$ComposeFile = "docker-compose.e2e.yml",
     [string]$E2ETestsProject = "tests/e2e/SqlInterpol.E2E.Tests/SqlInterpol.E2E.Tests.csproj",
-    [string]$OutputFile = $env:GITHUB_OUTPUT
+    [string]$OutputFile = $env:GITHUB_OUTPUT,
+    [string[]]$InProcessDialects = @('SqLite')
 )
 
 $targetClean = ($Target ?? '').Trim()
 
 if ([string]::IsNullOrWhiteSpace($targetClean) -or $targetClean -ieq 'all') {
     $rawServices = & docker compose -f $ComposeFile config --services
-    $dialects = @($rawServices | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { $_.Trim() })
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "Failed to read services from $ComposeFile (exit code $LASTEXITCODE)."
+        exit 1
+    }
+
+    $candidates = @(
+        $rawServices | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { $_.Trim() }
+        $InProcessDialects
+    )
 }
 else {
-    $dialects = @($targetClean.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    $candidates = @($targetClean.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
 }
+
+# Case-insensitive deduplication preserving original casing
+$seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+$dialects = @($candidates | Where-Object { $seen.Add($_) })
 
 # Build E2E test project once so xUnit can list actual discovered test cases per dialect
 $env:RUN_E2E = 'true'
@@ -27,6 +40,11 @@ if ($LASTEXITCODE -ne 0) {
 $matrix = foreach ($dialect in $dialects) {
     $listOutput = & dotnet test $E2ETestsProject -c Debug --no-build --nologo --list-tests --filter "Category=$dialect" 2>&1
     $outputText = $listOutput -join "`n"
+
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "Test discovery failed for Category=$dialect (exit code $LASTEXITCODE):`n$outputText"
+        exit 1
+    }
 
     # When tests exist, VSTest prints "The following Tests are available:" followed by indented test names,
     # and does NOT print "No test matches the given testcase filter".

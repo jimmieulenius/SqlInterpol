@@ -37,6 +37,10 @@ jobs:
           RUN_E2E: 'true'
         run: dotnet test tests/e2e/SqlInterpol.E2E.Tests --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
 
+      - name: Dump Database Logs on Failure
+        if: ${{ failure() && inputs.dialect != 'SqLite' }}
+        run: docker compose -f docker-compose.e2e.yml logs --tail=200 ${{ inputs.dialect }}
+
       - name: Teardown Database
         if: ${{ always() && inputs.dialect != 'SqLite' }}
-        run: docker compose -f docker-compose.e2e.yml down
+        run: docker compose -f docker-compose.e2e.yml down -v

@@ -30,12 +30,14 @@ jobs:
 
       - name: Resolve Dynamic Matrix
         id: set-matrix
-        run: .github/scripts/Get-E2EDatabaseMatrix.ps1 -Target "${{ inputs.target }}"
+        env:
+          TARGET: ${{ inputs.target }}
+        run: .github/scripts/Get-E2EDatabaseMatrix.ps1 -Target $env:TARGET
 
   run-e2e:
     name: ${{ matrix.item.dialect }}
     needs: prepare-matrix
-    if: ${{ needs.prepare-matrix.outputs.dialects != '[]' }}
+    if: ${{ needs.prepare-matrix.outputs.dialects != '' && needs.prepare-matrix.outputs.dialects != '[]' }}
     strategy:
       fail-fast: false
       matrix:
@@ -49,7 +51,7 @@ jobs:
     name: E2E Gatekeeper
     runs-on: ubuntu-latest
     if: always()
-    needs: [run-e2e]
+    needs: [prepare-matrix, run-e2e]
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
