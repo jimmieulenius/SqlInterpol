@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using System.Collections.Frozen;
 using SqlInterpol.Configuration;
 using SqlInterpol.Dialects.Firebird;
 using SqlInterpol.Segments;
@@ -31,12 +32,11 @@ public partial class FirebirdDialect : SqlDialectBase
     public override string ParameterPrefix => "@p";
     
     /// <inheritdoc />
-    public override IReadOnlySet<SqlFeature> SupportedFeatures { get; } =
-        new HashSet<SqlFeature>
-        {
+    public override IReadOnlySet<SqlFeature> SupportedFeatures => FrozenSet.ToFrozenSet(
+        [
             SqlFeature.ForUpdate,
             SqlFeature.Returning
-        };
+        ]);
         
     /// <inheritdoc />
     public override int QueryParametersMaxCount => 1499;

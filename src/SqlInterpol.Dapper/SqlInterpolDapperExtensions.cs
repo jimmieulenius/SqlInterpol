@@ -1,88 +1,96 @@
 ﻿using System.Data;
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using Dapper;
 using SqlInterpol.Configuration;
 using SqlInterpol.Dialects;
+using SqlInterpol.Schema;
 
 namespace SqlInterpol.Dapper;
 
 public static class SqlInterpolDapperExtensions
 {
     /// <summary>
-    /// Resolvers for mapping DbConnection Types to a SQL Dialect.
+    /// Resolvers for mapping <see cref="IDbConnection"/> types to a SQL dialect.
+    /// Backed by <see cref="SqlDialectFactory.ConnectionResolvers"/> so registrations are shared across Dapper and EF Core.
     /// </summary>
-    public static IList<Func<Type, ISqlDialect?>> ConnectionResolvers { get; } = new List<Func<Type, ISqlDialect?>>();
+    public static IList<Func<Type, ISqlDialect?>> ConnectionResolvers => SqlDialectFactory.ConnectionResolvers;
 
     public static SqlBuilder CreateSqlBuilder(this IDbConnection connection, SqlInterpolOptions? options = null)
-        => new(DetectDialect(connection), options);
-
-    // Walks the full type hierarchy so connection wrappers (MiniProfiler, OpenTelemetry, etc.) are handled.
-    private static ISqlDialect DetectDialect(IDbConnection connection)
     {
-        var type = connection.GetType();
-        var originalType = type;
+        var dialect = SqlDialectFactory.TryResolveConnection(connection)
+            ?? throw new NotSupportedException(
+                $"The connection type '{connection.GetType().Name}' is not automatically mapped to a known SQL dialect. " +
+                "Instantiate SqlBuilder manually and provide a custom ISqlDialect, or register a custom resolver using SqlDialectFactory.ConnectionResolvers.Add().");
 
-        while (type != null && type != typeof(object))
-        {
-            // 1. Check registered resolvers first
-            foreach (var resolver in ConnectionResolvers)
-            {
-                if (resolver(type) is ISqlDialect customDialect) return customDialect;
-            }
-
-            // 2. Check built-in resolvers
-            var dialect = TryMatchType(type);
-            if (dialect != null) return dialect;
-            
-            type = type.BaseType;
-        }
-
-        throw new NotSupportedException(
-            $"The connection type '{originalType.Name}' is not automatically mapped to a known SQL dialect. " +
-            "Instantiate SqlBuilder manually and provide a custom ISqlDialect, or register a custom resolver using SqlInterpolDapperExtensions.ConnectionResolvers.Add().");
+        return new SqlBuilder(dialect, options);
     }
 
-    // Namespace-guarded for SqlConnection: both Microsoft.Data.SqlClient and System.Data.SqlClient use that name.
-    private static ISqlDialect? TryMatchType(Type type) => type.Name switch
+    /// <summary>
+    /// Registers a Dapper <see cref="CustomPropertyTypeMap"/> for <typeparamref name="T"/> using
+    /// <see cref="SqlMetadataRegistry"/> so <c>[SqlColumn]</c> overrides map cleanly to entity properties.
+    /// </summary>
+    [RequiresUnreferencedCode("Column metadata is resolved via SqlMetadataRegistry and reflection, which may be trimmed in Native AOT.")]
+    public static void MapSqlEntity<T>()
     {
-        "SqlConnection" when type.Namespace is "Microsoft.Data.SqlClient" or "System.Data.SqlClient"
-            => new SqlServerDialect(),
-        "NpgsqlConnection"  => new PostgreSqlDialect(),
-        "SqliteConnection"  => new SqLiteDialect(),
-        "MySqlConnection"   => new MySqlDialect(),
-        "OracleConnection"  => new OracleDialect(),
-        "FbConnection"      => new FirebirdDialect(),
-        _ => null
-    };
+        var metadata = SqlMetadataRegistry.GetMetadata<T>();
+        var columnToProperty = new Dictionary<string, PropertyInfo>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (propertyInfo, columnName) in metadata.Columns)
+        {
+            columnToProperty[columnName] = propertyInfo;
+        }
+
+        SqlMapper.SetTypeMap(
+            typeof(T),
+            new CustomPropertyTypeMap(
+                typeof(T),
+                (type, columnName) =>
+                    columnToProperty.TryGetValue(columnName, out var prop)
+                        ? prop
+                        : type.GetProperty(columnName, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase)!));
+    }
+
+    private static DynamicParameters? ToParametersOrNull(SqlQueryResult result) =>
+        result.Parameters.Count == 0 ? null : ToDynamicParameters(result);
+
+    private static CommandDefinition ToCommandDefinition(
+        SqlQueryResult result,
+        IDbTransaction? transaction,
+        int? commandTimeout,
+        CommandType? commandType,
+        CancellationToken cancellationToken) =>
+        new(
+            commandText: result.Sql,
+            parameters: ToParametersOrNull(result),
+            transaction: transaction,
+            commandTimeout: commandTimeout,
+            commandType: commandType,
+            cancellationToken: cancellationToken);
 
     // Extends IDbConnection to match native Dapper syntax perfectly
     public static Task<IEnumerable<T>> QueryAsync<T>(
         this IDbConnection connection,
-        SqlQueryResult result, 
+        SqlQueryResult result,
         IDbTransaction? transaction = null,
         int? commandTimeout = null,
-        CommandType? commandType = null)
+        CommandType? commandType = null,
+        CancellationToken cancellationToken = default)
     {
         return connection.QueryAsync<T>(
-            result.Sql, 
-            ToDynamicParameters(result), 
-            transaction, 
-            commandTimeout, 
-            commandType);
+            ToCommandDefinition(result, transaction, commandTimeout, commandType, cancellationToken));
     }
 
-    public static Task<T> QueryFirstOrDefaultAsync<T>(
+    public static Task<T?> QueryFirstOrDefaultAsync<T>(
         this IDbConnection connection,
-        SqlQueryResult result, 
+        SqlQueryResult result,
         IDbTransaction? transaction = null,
         int? commandTimeout = null,
-        CommandType? commandType = null)
+        CommandType? commandType = null,
+        CancellationToken cancellationToken = default)
     {
-        return connection.QueryFirstOrDefaultAsync<T>(
-            result.Sql, 
-            ToDynamicParameters(result), 
-            transaction, 
-            commandTimeout, 
-            commandType);
+        return connection.QueryFirstOrDefaultAsync<T?>(
+            ToCommandDefinition(result, transaction, commandTimeout, commandType, cancellationToken));
     }
 
     public static Task<T> QuerySingleAsync<T>(
@@ -90,44 +98,35 @@ public static class SqlInterpolDapperExtensions
         SqlQueryResult result,
         IDbTransaction? transaction = null,
         int? commandTimeout = null,
-        CommandType? commandType = null)
+        CommandType? commandType = null,
+        CancellationToken cancellationToken = default)
     {
         return connection.QuerySingleAsync<T>(
-            result.Sql,
-            ToDynamicParameters(result),
-            transaction,
-            commandTimeout,
-            commandType);
+            ToCommandDefinition(result, transaction, commandTimeout, commandType, cancellationToken));
     }
 
-    public static Task<T> QuerySingleOrDefaultAsync<T>(
+    public static Task<T?> QuerySingleOrDefaultAsync<T>(
         this IDbConnection connection,
         SqlQueryResult result,
         IDbTransaction? transaction = null,
         int? commandTimeout = null,
-        CommandType? commandType = null)
+        CommandType? commandType = null,
+        CancellationToken cancellationToken = default)
     {
-        return connection.QuerySingleOrDefaultAsync<T>(
-            result.Sql,
-            ToDynamicParameters(result),
-            transaction,
-            commandTimeout,
-            commandType);
+        return connection.QuerySingleOrDefaultAsync<T?>(
+            ToCommandDefinition(result, transaction, commandTimeout, commandType, cancellationToken));
     }
 
     public static Task<int> ExecuteAsync(
         this IDbConnection connection,
-        SqlQueryResult result, 
+        SqlQueryResult result,
         IDbTransaction? transaction = null,
         int? commandTimeout = null,
-        CommandType? commandType = null)
+        CommandType? commandType = null,
+        CancellationToken cancellationToken = default)
     {
         return connection.ExecuteAsync(
-            result.Sql, 
-            ToDynamicParameters(result), 
-            transaction, 
-            commandTimeout, 
-            commandType);
+            ToCommandDefinition(result, transaction, commandTimeout, commandType, cancellationToken));
     }
 
     public static Task<T?> ExecuteScalarAsync<T>(
@@ -135,14 +134,11 @@ public static class SqlInterpolDapperExtensions
         SqlQueryResult result,
         IDbTransaction? transaction = null,
         int? commandTimeout = null,
-        CommandType? commandType = null)
+        CommandType? commandType = null,
+        CancellationToken cancellationToken = default)
     {
         return connection.ExecuteScalarAsync<T?>(
-            result.Sql,
-            ToDynamicParameters(result),
-            transaction,
-            commandTimeout,
-            commandType);
+            ToCommandDefinition(result, transaction, commandTimeout, commandType, cancellationToken));
     }
 
     public static SqlMapper.GridReader QueryMultiple(
@@ -154,7 +150,7 @@ public static class SqlInterpolDapperExtensions
     {
         return connection.QueryMultiple(
             result.Sql,
-            ToDynamicParameters(result),
+            ToParametersOrNull(result),
             transaction,
             commandTimeout,
             commandType);
@@ -165,14 +161,11 @@ public static class SqlInterpolDapperExtensions
         SqlQueryResult result,
         IDbTransaction? transaction = null,
         int? commandTimeout = null,
-        CommandType? commandType = null)
+        CommandType? commandType = null,
+        CancellationToken cancellationToken = default)
     {
         return connection.QueryMultipleAsync(
-            result.Sql,
-            ToDynamicParameters(result),
-            transaction,
-            commandTimeout,
-            commandType);
+            ToCommandDefinition(result, transaction, commandTimeout, commandType, cancellationToken));
     }
 
     public static IEnumerable<T> Query<T>(
@@ -185,7 +178,7 @@ public static class SqlInterpolDapperExtensions
     {
         return connection.Query<T>(
             result.Sql,
-            ToDynamicParameters(result),
+            ToParametersOrNull(result),
             transaction,
             buffered,
             commandTimeout,
@@ -201,7 +194,7 @@ public static class SqlInterpolDapperExtensions
     {
         return connection.QueryFirstOrDefault<T>(
             result.Sql,
-            ToDynamicParameters(result),
+            ToParametersOrNull(result),
             transaction,
             commandTimeout,
             commandType);
@@ -216,7 +209,7 @@ public static class SqlInterpolDapperExtensions
     {
         return connection.QuerySingle<T>(
             result.Sql,
-            ToDynamicParameters(result),
+            ToParametersOrNull(result),
             transaction,
             commandTimeout,
             commandType);
@@ -231,7 +224,7 @@ public static class SqlInterpolDapperExtensions
     {
         return connection.QuerySingleOrDefault<T>(
             result.Sql,
-            ToDynamicParameters(result),
+            ToParametersOrNull(result),
             transaction,
             commandTimeout,
             commandType);
@@ -246,7 +239,7 @@ public static class SqlInterpolDapperExtensions
     {
         return connection.Execute(
             result.Sql,
-            ToDynamicParameters(result),
+            ToParametersOrNull(result),
             transaction,
             commandTimeout,
             commandType);
@@ -261,7 +254,7 @@ public static class SqlInterpolDapperExtensions
     {
         return connection.ExecuteScalar<T?>(
             result.Sql,
-            ToDynamicParameters(result),
+            ToParametersOrNull(result),
             transaction,
             commandTimeout,
             commandType);
@@ -275,6 +268,7 @@ public static class SqlInterpolDapperExtensions
         {
             dapperParams.Add(kvp.Key, kvp.Value);
         }
+
         return dapperParams;
     }
 }

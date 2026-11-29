@@ -28,38 +28,52 @@ public class OracleFixture : E2EDatabaseTestSuiteBase
 
     protected override TimeSpan ConnectionTimeout => TimeSpan.FromSeconds(90);
 
-    protected override IDbConnection CreateConnection()
-    {
-        EnsureAppUserPrivileges();
-        return new OracleConnection(E2EConfig.GetConnectionString(SqlDialectKind.Oracle));
-    }
+    protected override IDbConnection CreateConnection() =>
+        new OracleConnection(E2EConfig.GetConnectionString(SqlDialectKind.Oracle));
 
     protected override SqlBuilder ConfigureBuilder(SqlInterpolOptions? options = null) =>
         SqlBuilder.Oracle(options);
 
-    private static void EnsureAppUserPrivileges()
+    public override async Task InitializeAsync()
     {
-        var sysCs = $"Data Source=localhost:1521/FREEPDB1;User Id=sys;Password={E2EConfig.DbPassword};DBA Privilege=SYSDBA;";
-        using var sysConn = new OracleConnection(sysCs);
-        sysConn.Open();
+        await base.InitializeAsync();
 
-        using var cmd = sysConn.CreateCommand();
-        cmd.CommandText = "GRANT DBA TO SQLINTERPOL_USER";
-        cmd.ExecuteNonQuery();
+        if (Connection is OracleConnection oracleConnection)
+        {
+            await EnsureAppUserPrivilegesAsync(oracleConnection);
+        }
     }
 
-    public override async Task ResetDatabaseAsync()
+    private static async Task EnsureAppUserPrivilegesAsync(OracleConnection appConnection)
+    {
+        var sysCs = $"Data Source=localhost:1521/FREEPDB1;User Id=sys;Password={E2EConfig.DbPassword};DBA Privilege=SYSDBA;";
+        await using (var sysConn = new OracleConnection(sysCs))
+        {
+            await sysConn.OpenAsync();
+
+            await using var grantCmd = sysConn.CreateCommand();
+            grantCmd.CommandText = "GRANT DBA TO SQLINTERPOL_USER";
+            await grantCmd.ExecuteNonQueryAsync();
+        }
+
+        // Activate newly granted role on the already-open application connection
+        await using var roleCmd = appConnection.CreateCommand();
+        roleCmd.CommandText = "SET ROLE ALL";
+        await roleCmd.ExecuteNonQueryAsync();
+    }
+
+    public override void ResetDatabase()
     {
         if (Connection is not OracleConnection oracleConnection)
             return;
 
         // 1. Drop any test-created schemas (Oracle users)
         var extraSchemas = new List<string>();
-        await using (var userCmd = oracleConnection.CreateCommand())
+        using (var userCmd = oracleConnection.CreateCommand())
         {
             userCmd.CommandText = "SELECT USERNAME FROM ALL_USERS WHERE ORACLE_MAINTAINED = 'N'";
-            await using var reader = await userCmd.ExecuteReaderAsync();
-            while (await reader.ReadAsync())
+            using var reader = userCmd.ExecuteReader();
+            while (reader.Read())
             {
                 var username = reader.GetString(0);
                 if (!ProtectedUsers.Contains(username))
@@ -71,13 +85,13 @@ public class OracleFixture : E2EDatabaseTestSuiteBase
 
         foreach (var schema in extraSchemas)
         {
-            await using var dropUserCmd = oracleConnection.CreateCommand();
+            using var dropUserCmd = oracleConnection.CreateCommand();
             dropUserCmd.CommandText = $"DROP USER \"{schema.Replace("\"", "\"\"")}\" CASCADE";
-            await dropUserCmd.ExecuteNonQueryAsync();
+            dropUserCmd.ExecuteNonQuery();
         }
 
         // 2. Drop all user tables, views, and sequences in SQLINTERPOL_USER
-        await using var cleanupCmd = oracleConnection.CreateCommand();
+        using var cleanupCmd = oracleConnection.CreateCommand();
         cleanupCmd.CommandText = """
             BEGIN
                 FOR t IN (SELECT table_name FROM user_tables) LOOP
@@ -92,36 +106,203 @@ public class OracleFixture : E2EDatabaseTestSuiteBase
             END;
             """;
 
-        await cleanupCmd.ExecuteNonQueryAsync();
+        cleanupCmd.ExecuteNonQuery();
     }
 
     protected override void ExecuteSql(string sql)
     {
-        if (Connection is not OracleConnection oracleConnection || string.IsNullOrWhiteSpace(sql))
+        if (string.IsNullOrWhiteSpace(sql))
             return;
 
-        var trimmed = sql.Trim();
-
-        // Execute anonymous PL/SQL blocks intact
-        if (trimmed.StartsWith("BEGIN", StringComparison.OrdinalIgnoreCase) ||
-            trimmed.StartsWith("DECLARE", StringComparison.OrdinalIgnoreCase))
+        // Execute PL/SQL anonymous blocks verbatim without splitting on internal semicolons
+        var firstToken = GetFirstSqlToken(sql);
+        if (firstToken.Equals("BEGIN", StringComparison.OrdinalIgnoreCase) ||
+            firstToken.Equals("DECLARE", StringComparison.OrdinalIgnoreCase))
         {
-            using var plsqlCmd = oracleConnection.CreateCommand();
-            plsqlCmd.CommandText = trimmed.TrimEnd('/');
-            plsqlCmd.ExecuteNonQuery();
+            var block = sql.Trim();
+            if (block.EndsWith('/'))
+                block = block[..^1].TrimEnd();
+
+            ExecuteSingleStatement(block);
             return;
         }
 
-        // Split individual SQL DDL/DML statements terminated by ';'
-        var statements = trimmed
-            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(s => !string.IsNullOrWhiteSpace(s));
-
-        foreach (var statement in statements)
+        foreach (var statement in SplitStatements(sql))
         {
-            using var cmd = oracleConnection.CreateCommand();
-            cmd.CommandText = statement;
-            cmd.ExecuteNonQuery();
+            ExecuteSingleStatement(statement);
+        }
+    }
+
+    private void ExecuteSingleStatement(string statement)
+    {
+        if (Connection is not { } connection)
+            throw new InvalidOperationException("Oracle database connection is not initialized.");
+
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = statement;
+        cmd.ExecuteNonQuery();
+    }
+
+    private static ReadOnlySpan<char> GetFirstSqlToken(ReadOnlySpan<char> sql)
+    {
+        int i = 0;
+        while (i < sql.Length)
+        {
+            if (char.IsWhiteSpace(sql[i]))
+            {
+                i++;
+                continue;
+            }
+
+            if (sql[i] == '-' && i + 1 < sql.Length && sql[i + 1] == '-')
+            {
+                i += 2;
+                while (i < sql.Length && sql[i] != '\n') i++;
+                continue;
+            }
+
+            if (sql[i] == '/' && i + 1 < sql.Length && sql[i + 1] == '*')
+            {
+                i += 2;
+                while (i + 1 < sql.Length && !(sql[i] == '*' && sql[i + 1] == '/')) i++;
+                i = Math.Min(i + 2, sql.Length);
+                continue;
+            }
+
+            break;
+        }
+
+        int start = i;
+        while (i < sql.Length && char.IsLetter(sql[i])) i++;
+        return sql[start..i];
+    }
+
+    private static IEnumerable<string> SplitStatements(string sql)
+    {
+        int start = 0;
+        bool hasCode = false;
+        bool inSingleQuote = false;
+        bool inDoubleQuote = false;
+        bool inLineComment = false;
+        bool inBlockComment = false;
+
+        for (int i = 0; i < sql.Length; i++)
+        {
+            char c = sql[i];
+            char next = i + 1 < sql.Length ? sql[i + 1] : '\0';
+
+            if (inLineComment)
+            {
+                if (c == '\n') inLineComment = false;
+                continue;
+            }
+
+            if (inBlockComment)
+            {
+                if (c == '*' && next == '/')
+                {
+                    inBlockComment = false;
+                    i++;
+                }
+                continue;
+            }
+
+            if (inSingleQuote)
+            {
+                if (c == '\'')
+                {
+                    if (next == '\'') i++; // Escaped quote ''
+                    else inSingleQuote = false;
+                }
+                continue;
+            }
+
+            if (inDoubleQuote)
+            {
+                if (c == '"')
+                {
+                    if (next == '"') i++; // Escaped quote ""
+                    else inDoubleQuote = false;
+                }
+                continue;
+            }
+
+            // Comment openings
+            if (c == '-' && next == '-')
+            {
+                inLineComment = true;
+                i++;
+                continue;
+            }
+
+            if (c == '/' && next == '*')
+            {
+                inBlockComment = true;
+                i++;
+                continue;
+            }
+
+            // Oracle alternative quoting: q'[...]', q'(...)', q'{...}', q'<...>', q'!...!'
+            if ((c == 'q' || c == 'Q') && next == '\'' && i + 2 < sql.Length)
+            {
+                hasCode = true;
+                char openDelim = sql[i + 2];
+                char closeDelim = openDelim switch
+                {
+                    '[' => ']',
+                    '(' => ')',
+                    '{' => '}',
+                    '<' => '>',
+                    _ => openDelim
+                };
+
+                i += 3;
+                while (i + 1 < sql.Length && !(sql[i] == closeDelim && sql[i + 1] == '\''))
+                {
+                    i++;
+                }
+
+                if (i + 1 < sql.Length) i++; // Advance onto closing quote
+                continue;
+            }
+
+            // Quote openings
+            if (c == '\'')
+            {
+                inSingleQuote = true;
+                hasCode = true;
+                continue;
+            }
+
+            if (c == '"')
+            {
+                inDoubleQuote = true;
+                hasCode = true;
+                continue;
+            }
+
+            // Statement terminator outside strings and comments
+            if (c == ';')
+            {
+                if (hasCode)
+                {
+                    yield return sql[start..i].Trim();
+                }
+
+                start = i + 1;
+                hasCode = false;
+                continue;
+            }
+
+            if (!char.IsWhiteSpace(c))
+            {
+                hasCode = true;
+            }
+        }
+
+        if (hasCode)
+        {
+            yield return sql[start..].Trim();
         }
     }
 }

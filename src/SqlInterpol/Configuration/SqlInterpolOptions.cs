@@ -139,9 +139,6 @@ public record SqlInterpolOptions
 
     public List<ISqlMapping> Mappings { get; } = [];
 
-
-
-
     /// <summary>
     /// Creates a new instance of options and automatically applies any globally registered extensions.
     /// </summary>
@@ -156,6 +153,35 @@ public record SqlInterpolOptions
     }
 
     /// <summary>
+    /// Copy constructor used by <c>with</c> expressions. Deep-copies mutable collections
+    /// so dialect defaults and caller-supplied overrides never leak mutations across builders.
+    /// </summary>
+    protected SqlInterpolOptions(SqlInterpolOptions original)
+    {
+        ParameterIndexStart = original.ParameterIndexStart;
+        ParameterPrefixOverride = original.ParameterPrefixOverride;
+        CollectionSeparator = original.CollectionSeparator;
+        CollectionLayout = original.CollectionLayout;
+        IndentSize = original.IndentSize;
+        EnumFormat = original.EnumFormat;
+        QueryParametersMaxCount = original.QueryParametersMaxCount;
+        EntityAutoAliasing = original.EntityAutoAliasing;
+        CrossDialectSqlTranspilation = original.CrossDialectSqlTranspilation;
+        Dialect = original.Dialect;
+        Preprocessor = original.Preprocessor;
+        Renderer = original.Renderer;
+        OnQueryBuilt = original.OnQueryBuilt;
+
+        PreprocessorRules = [.. original.PreprocessorRules];
+        KeywordTags = new Dictionary<string, string[]>(original.KeywordTags, StringComparer.OrdinalIgnoreCase);
+        Mappings = [.. original.Mappings];
+
+        Rewriters = [];
+        foreach (var rewriter in original.Rewriters)
+            Rewriters.Add(rewriter);
+    }
+
+    /// <summary>
     /// Resolves the final options by coalescing the user's explicit overrides safely on top of the dialect's baseline defaults.
     /// </summary>
     /// <param name="dialect">The dialect whose defaults provide the baseline.</param>
@@ -164,21 +190,16 @@ public record SqlInterpolOptions
     public static SqlInterpolOptions GetOptions(ISqlDialect dialect, SqlInterpolOptions? overrides = null)
     {
         var defaultOptions = dialect.GetDefaultOptions();
-        
-        if (overrides == null) 
+
+        if (overrides == null)
         {
             return defaultOptions with { Dialect = dialect.Kind };
         }
 
-        // Merge dialect-specific rewriters the user's options may be missing (e.g. SqlServerSyntaxRewriter).
-        // UniqueCollection deduplication makes this safe and idempotent.
-        foreach (var rewriter in defaultOptions.Rewriters)
-            overrides.Rewriters.Add(rewriter);
-
         // Coalesce the user's explicit overrides safely on top of the defaults.
-        // By using `overrides with { ... }`, we also preserve any lists (Rewriters, Rules) they modified!
-        return overrides with 
-        { 
+        // The custom copy constructor clones Rewriters/Rules/Mappings so `overrides` is never mutated.
+        var merged = overrides with
+        {
             Dialect = dialect.Kind,
             ParameterIndexStart = overrides.ParameterIndexStart ?? defaultOptions.ParameterIndexStart,
             ParameterPrefixOverride = overrides.ParameterPrefixOverride ?? defaultOptions.ParameterPrefixOverride,
@@ -193,6 +214,12 @@ public record SqlInterpolOptions
             Renderer = overrides.Renderer ?? defaultOptions.Renderer,
             OnQueryBuilt = overrides.OnQueryBuilt ?? defaultOptions.OnQueryBuilt
         };
+
+        // Merge dialect-specific rewriters into the cloned collection (deduplicated by type).
+        foreach (var rewriter in defaultOptions.Rewriters)
+            merged.Rewriters.Add(rewriter);
+
+        return merged;
     }
 }
 

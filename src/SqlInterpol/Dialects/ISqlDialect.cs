@@ -23,7 +23,7 @@ public interface ISqlDialect
     /// <summary>Gets the closing delimiter for quoted identifiers (e.g. <c>"</c> for PostgreSQL, <c>]</c> for SQL Server).</summary>
     string CloseQuote { get; }
 
-    /// <summary>Gets the prefix character for parameter names (e.g. <c>@</c> for SQL Server/PostgreSQL, <c>:</c> for Oracle).</summary>
+    /// <summary>Gets the prefix character for parameter names (e.g. <c>@</c> for SQL Server/MySQL/SQLite, <c>$</c> for PostgreSQL, <c>:</c> for Oracle).</summary>
     string ParameterPrefix { get; }
 
     /// <summary>
@@ -78,5 +78,6 @@ public interface ISqlDialect
 
     /// <summary>Returns the default <see cref="SqlInterpolOptions"/> for this dialect.</summary>
     /// <returns>A new <see cref="SqlInterpolOptions"/> with dialect-appropriate defaults.</returns>
-    SqlInterpolOptions GetDefaultOptions() => SqlInterpolOptions.DefaultFactory?.Invoke() ?? new SqlInterpolOptions() with { Dialect = Kind };
+    SqlInterpolOptions GetDefaultOptions() =>
+        (SqlInterpolOptions.DefaultFactory?.Invoke() ?? new SqlInterpolOptions()) with { Dialect = Kind };
 }

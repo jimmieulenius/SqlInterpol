@@ -15,7 +15,6 @@ public partial class FirebirdFromTestSuite : FirebirdFromTestSuiteBase
     public FirebirdFromTestSuite(FirebirdFixture fixture)
     {
         _fixture = fixture;
-        SqlTestCase.CurrentConnection.Value = _fixture.Connection;
     }
 
     public override SqlBuilder CreateBuilder(SqlInterpolOptions? options = null)
@@ -25,35 +24,17 @@ public partial class FirebirdFromTestSuite : FirebirdFromTestSuiteBase
     {
         var (seed, expectedData) = testName switch
         {
-            nameof(From_SingleEntity) => (
-                SqlTestDbSeed.Path(testName),
-                new SqlTestDbData
-                {
-                    Data = [
-                        new OrderLine(OrderId: 1, ProductItemNumber: 100, Quantity: 5, Price: 9.99m, ProductId: 200),
-                        new OrderLine(OrderId: 2, ProductItemNumber: 101, Quantity: 10, Price: 14.99m, ProductId: 201),
-                        new OrderLine(OrderId: 3, ProductItemNumber: 102, Quantity: 1, Price: 99.99m, ProductId: 202)
-                    ]
-                }
-            ),
+            nameof(From_SingleEntity) => (SqlTestDbSeed.Path(testName), FromExpectedData.SingleEntity),
+            nameof(From_Entity_WithSqlTableNameOnly) => (SqlTestDbSeed.Path(testName), FromExpectedData.EntityWithSqlTableNameOnly),
 
-            nameof(From_Entity_WithSqlTableNameOnly) => (
-                SqlTestDbSeed.Path(testName),
-                new SqlTestDbData
-                {
-                    Data = [new TableOnlyModel(Id: 1)]
-                }
-            ),
-
+            // Firebird has no SQL schema support and SqlInterpol omits schema qualifiers for Firebird;
+            // reuse From_Entity_WithSqlTableNameOnly to verify the flat-table query executes cleanly.
             nameof(From_Entity_WithSqlTableNameAndSchema) => (
-                SqlTestDbSeed.Path("From_Entity_WithSqlTableNameOnly.sql"),
-                new SqlTestDbData
-                {
-                    Data = [new TableAndSchemaModel(Id: 1)]
-                }
+                SqlTestDbSeed.Path(nameof(From_Entity_WithSqlTableNameOnly)),
+                FromExpectedData.EntityWithSqlTableNameAndSchema
             ),
 
-            _ => (null, null)
+            _ => _fixture.Unmapped(testName)
         };
 
         _fixture.PrepareTest(suiteFolder: "From", seed);

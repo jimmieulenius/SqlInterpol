@@ -24,35 +24,10 @@ public partial class OracleFromTestSuite : OracleFromTestSuiteBase
     {
         var (seed, expectedData) = testName switch
         {
-            nameof(From_SingleEntity) => (
-                SqlTestDbSeed.Path(testName),
-                new SqlTestDbData
-                {
-                    Data = [
-                        new OrderLine(OrderId: 1, ProductItemNumber: 100, Quantity: 5, Price: 9.99m, ProductId: 200),
-                        new OrderLine(OrderId: 2, ProductItemNumber: 101, Quantity: 10, Price: 14.99m, ProductId: 201),
-                        new OrderLine(OrderId: 3, ProductItemNumber: 102, Quantity: 1, Price: 99.99m, ProductId: 202)
-                    ]
-                }
-            ),
-
-            nameof(From_Entity_WithSqlTableNameOnly) => (
-                SqlTestDbSeed.Path(testName),
-                new SqlTestDbData
-                {
-                    Data = [new TableOnlyModel(Id: 1)]
-                }
-            ),
-
-            nameof(From_Entity_WithSqlTableNameAndSchema) => (
-                SqlTestDbSeed.Path(testName),
-                new SqlTestDbData
-                {
-                    Data = [new TableAndSchemaModel(Id: 1)]
-                }
-            ),
-
-            _ => (null, null)
+            nameof(From_SingleEntity) => (SqlTestDbSeed.Path(testName), FromExpectedData.SingleEntity),
+            nameof(From_Entity_WithSqlTableNameOnly) => (SqlTestDbSeed.Path(testName), FromExpectedData.EntityWithSqlTableNameOnly),
+            nameof(From_Entity_WithSqlTableNameAndSchema) => (SqlTestDbSeed.Path(testName), FromExpectedData.EntityWithSqlTableNameAndSchema),
+            _ => _fixture.Unmapped(testName)
         };
 
         _fixture.PrepareTest(suiteFolder: "From", seed);

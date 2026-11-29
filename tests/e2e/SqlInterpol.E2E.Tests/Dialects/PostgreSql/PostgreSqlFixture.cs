@@ -23,12 +23,13 @@ public class PostgreSqlFixture : E2EDatabaseTestSuiteBase
     protected override SqlBuilder ConfigureBuilder(SqlInterpolOptions? options = null) =>
         SqlBuilder.PostgreSql(options);
 
-    public override async Task ResetDatabaseAsync()
+    public override void ResetDatabase()
     {
-        if (Connection is null) return;
+        if (Connection is not NpgsqlConnection npgsqlConnection)
+            return;
 
-        using var command = Connection.CreateCommand();
-        command.CommandText = """
+        using var cmd = npgsqlConnection.CreateCommand();
+        cmd.CommandText = """
             DO $$
             DECLARE
                 r RECORD;
@@ -41,17 +42,10 @@ public class PostgreSqlFixture : E2EDatabaseTestSuiteBase
                 ) LOOP
                     EXECUTE 'DROP SCHEMA IF EXISTS ' || quote_ident(r.nspname) || ' CASCADE';
                 END LOOP;
-                CREATE SCHEMA public;
             END $$;
+            CREATE SCHEMA public;
             """;
 
-        if (command is DbCommand dbCommand)
-        {
-            await dbCommand.ExecuteNonQueryAsync();
-        }
-        else
-        {
-            command.ExecuteNonQuery();
-        }
+        cmd.ExecuteNonQuery();
     }
 }

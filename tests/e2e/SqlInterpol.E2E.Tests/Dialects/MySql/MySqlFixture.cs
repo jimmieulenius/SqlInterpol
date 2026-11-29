@@ -30,44 +30,48 @@ public class MySqlFixture : E2EDatabaseTestSuiteBase
     protected override SqlBuilder ConfigureBuilder(SqlInterpolOptions? options = null) =>
         SqlBuilder.MySql(options);
 
-    public override async Task ResetDatabaseAsync()
+    public override void ResetDatabase()
     {
-        if (Connection is not MySqlConnection mySqlConnection)
+        if (Connection is not MySqlConnection mysqlConnection)
             return;
 
-        var defaultDb = E2EConfig.DbName;
-        var extraSchemas = new List<string>();
+        var dbName = E2EConfig.DbName;
+        var extraDatabases = new List<string>();
 
-        await using (var schemaCmd = mySqlConnection.CreateCommand())
+        using (var listCmd = mysqlConnection.CreateCommand())
         {
-            schemaCmd.CommandText = "SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA;";
-            await using var reader = await schemaCmd.ExecuteReaderAsync();
-            while (await reader.ReadAsync())
+            listCmd.CommandText = """
+                SELECT SCHEMA_NAME
+                FROM INFORMATION_SCHEMA.SCHEMATA
+                WHERE SCHEMA_NAME NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys')
+                """;
+
+            using var reader = listCmd.ExecuteReader();
+            while (reader.Read())
             {
-                var schemaName = reader.GetString(0);
-                if (!SystemSchemas.Contains(schemaName) &&
-                    !string.Equals(schemaName, defaultDb, StringComparison.OrdinalIgnoreCase))
+                var schema = reader.GetString(0);
+                if (!string.Equals(schema, dbName, StringComparison.OrdinalIgnoreCase))
                 {
-                    extraSchemas.Add(schemaName);
+                    extraDatabases.Add(schema);
                 }
             }
         }
 
-        await using var resetCmd = mySqlConnection.CreateCommand();
-        var dropExtraSql = string.Join(
-            "\n",
-            extraSchemas.Select(s => $"DROP SCHEMA IF EXISTS `{s.Replace("`", "``")}`;"));
+        foreach (var schema in extraDatabases)
+        {
+            using var dropExtraCmd = mysqlConnection.CreateCommand();
+            dropExtraCmd.CommandText = $"DROP DATABASE IF EXISTS `{schema.Replace("`", "``")}`;";
+            dropExtraCmd.ExecuteNonQuery();
+        }
 
-        var escapedDb = defaultDb.Replace("`", "``");
+        var escapedDb = dbName.Replace("`", "``");
+        using var resetCmd = mysqlConnection.CreateCommand();
         resetCmd.CommandText = $"""
-            SET FOREIGN_KEY_CHECKS = 0;
-            {dropExtraSql}
             DROP DATABASE IF EXISTS `{escapedDb}`;
             CREATE DATABASE `{escapedDb}`;
             USE `{escapedDb}`;
-            SET FOREIGN_KEY_CHECKS = 1;
             """;
 
-        await resetCmd.ExecuteNonQueryAsync();
+        resetCmd.ExecuteNonQuery();
     }
 }

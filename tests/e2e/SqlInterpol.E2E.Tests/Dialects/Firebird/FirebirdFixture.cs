@@ -37,45 +37,47 @@ public class FirebirdFixture : E2EDatabaseTestSuiteBase
     protected override SqlBuilder ConfigureBuilder(SqlInterpolOptions? options = null) =>
         SqlBuilder.Firebird(options);
 
-    public override async Task ResetDatabaseAsync()
+    public override void ResetDatabase()
     {
-        if (Connection is null) return;
+        if (Connection is not FbConnection fbConnection)
+            return;
 
-        using var command = Connection.CreateCommand();
-        command.CommandText = """
+        using var cmd = fbConnection.CreateCommand();
+        cmd.CommandText = """
             EXECUTE BLOCK AS
             DECLARE VARIABLE stmt VARCHAR(1024);
             BEGIN
+                -- 1. Drop foreign key constraints first
                 FOR SELECT 'ALTER TABLE "' || TRIM(r.RDB$RELATION_NAME) || '" DROP CONSTRAINT "' || TRIM(r.RDB$CONSTRAINT_NAME) || '"'
                     FROM RDB$RELATION_CONSTRAINTS r
                     WHERE r.RDB$CONSTRAINT_TYPE = 'FOREIGN KEY'
-                INTO :stmt DO
-                    EXECUTE STATEMENT :stmt;
+                    INTO :stmt
+                DO EXECUTE STATEMENT :stmt;
 
+                -- 2. Drop user views
                 FOR SELECT 'DROP VIEW "' || TRIM(RDB$RELATION_NAME) || '"'
                     FROM RDB$RELATIONS
-                    WHERE RDB$VIEW_BLR IS NOT NULL
-                      AND (RDB$SYSTEM_FLAG IS NULL OR RDB$SYSTEM_FLAG = 0)
-                INTO :stmt DO
-                    EXECUTE STATEMENT :stmt;
+                    WHERE RDB$SYSTEM_FLAG = 0 AND RDB$VIEW_BLR IS NOT NULL
+                    INTO :stmt
+                DO EXECUTE STATEMENT :stmt;
 
+                -- 3. Drop user tables
                 FOR SELECT 'DROP TABLE "' || TRIM(RDB$RELATION_NAME) || '"'
                     FROM RDB$RELATIONS
-                    WHERE RDB$VIEW_BLR IS NULL
-                      AND (RDB$SYSTEM_FLAG IS NULL OR RDB$SYSTEM_FLAG = 0)
-                INTO :stmt DO
-                    EXECUTE STATEMENT :stmt;
+                    WHERE RDB$SYSTEM_FLAG = 0 AND RDB$VIEW_BLR IS NULL
+                    INTO :stmt
+                DO EXECUTE STATEMENT :stmt;
+
+                -- 4. Drop user generators/sequences
+                FOR SELECT 'DROP GENERATOR "' || TRIM(RDB$GENERATOR_NAME) || '"'
+                    FROM RDB$GENERATORS
+                    WHERE RDB$SYSTEM_FLAG = 0
+                    INTO :stmt
+                DO EXECUTE STATEMENT :stmt;
             END
             """;
 
-        if (command is DbCommand dbCommand)
-        {
-            await dbCommand.ExecuteNonQueryAsync();
-        }
-        else
-        {
-            command.ExecuteNonQuery();
-        }
+        cmd.ExecuteNonQuery();
     }
 
     protected override void ExecuteSql(string sql)

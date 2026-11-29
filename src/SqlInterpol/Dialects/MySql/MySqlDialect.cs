@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Text.RegularExpressions;
 using SqlInterpol.Configuration;
 using SqlInterpol.Dialects.MySql;
@@ -29,9 +30,8 @@ public class MySqlDialect : SqlDialectBase
     public override string ParameterPrefix => "@p";
     
     /// <inheritdoc />
-    public override IReadOnlySet<SqlFeature> SupportedFeatures { get; } =
-        new HashSet<SqlFeature>
-        {
+    public override IReadOnlySet<SqlFeature> SupportedFeatures => FrozenSet.ToFrozenSet(
+        [
             SqlFeature.ForUpdate,
             SqlFeature.MultiTableUpdate,
             SqlFeature.MultiTableDelete,
@@ -41,7 +41,7 @@ public class MySqlDialect : SqlDialectBase
             SqlFeature.DeleteAs,
             SqlFeature.OnConflict,
             SqlFeature.Schemas
-        };
+        ]);
     
     /// <inheritdoc />
     public override int QueryParametersMaxCount => 65535;

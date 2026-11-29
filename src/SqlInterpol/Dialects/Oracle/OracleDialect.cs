@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Text.RegularExpressions;
 using SqlInterpol.Configuration;
 using SqlInterpol.Dialects.Oracle;
@@ -29,9 +30,8 @@ public class OracleDialect : SqlDialectBase
     public override string ParameterPrefix => ":";
     
     /// <inheritdoc />
-    public override IReadOnlySet<SqlFeature> SupportedFeatures { get; } =
-        new HashSet<SqlFeature>
-        {
+    public override IReadOnlySet<SqlFeature> SupportedFeatures => FrozenSet.ToFrozenSet(
+        [
             SqlFeature.ForUpdate,
             SqlFeature.Returning,
             SqlFeature.CreateTableAsSelect,
@@ -39,7 +39,7 @@ public class OracleDialect : SqlDialectBase
             SqlFeature.MultiTableUpdate,
             SqlFeature.MultiTableDelete,
             SqlFeature.Schemas
-        };
+        ]);
     
     /// <inheritdoc />
     public override int QueryParametersMaxCount => 65535;

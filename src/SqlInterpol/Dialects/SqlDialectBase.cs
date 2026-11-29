@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Text;
 using SqlInterpol.Configuration;
 using SqlInterpol.Pipeline;
@@ -33,8 +34,11 @@ public abstract class SqlDialectBase : ISqlDialect
     /// </summary>
     protected static readonly string[] DefaultExpressionKeywords = [SqlKeyword.In, SqlKeyword.Exists, SqlKeyword.Any, SqlKeyword.All, SqlKeyword.Some];
 
+    private static readonly FrozenSet<SqlFeature> EmptyFeatures = FrozenSet<SqlFeature>.Empty;
+
     /// <inheritdoc />
-    public virtual IReadOnlySet<SqlFeature> SupportedFeatures { get; } = new HashSet<SqlFeature>();
+    public virtual IReadOnlySet<SqlFeature> SupportedFeatures => EmptyFeatures;
+
     
     /// <inheritdoc />
     public virtual int QueryParametersMaxCount => 999;

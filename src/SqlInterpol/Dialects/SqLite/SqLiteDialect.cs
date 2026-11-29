@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using SqlInterpol.Configuration;
 using SqlInterpol.Dialects.SqLite;
@@ -37,15 +38,14 @@ public class SqLiteDialect : SqlDialectBase
     }
     
     /// <inheritdoc />
-    public override IReadOnlySet<SqlFeature> SupportedFeatures { get; } =
-        new HashSet<SqlFeature>
-        {
+    public override IReadOnlySet<SqlFeature> SupportedFeatures => FrozenSet.ToFrozenSet(
+        [
             SqlFeature.Returning,
             SqlFeature.OnConflict,
             SqlFeature.CreateTableAsSelect,
             SqlFeature.MultiTableUpdate,
             SqlFeature.MultiTableDelete
-        };
+        ]);
 
     /// <summary>
     /// Injects the SQLite-specific syntax rewriter into the segment processing pipeline.

@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using SqlInterpol.Configuration;
 using SqlInterpol.Dialects.PostgreSql;
 using SqlInterpol.Segments;
@@ -29,9 +30,8 @@ public class PostgreSqlDialect : SqlDialectBase
     private static readonly string[] PostgresSymbols = ["->>", "->", "@>", "<@"];
     
     /// <inheritdoc />
-    public override IReadOnlySet<SqlFeature> SupportedFeatures { get; } =
-        new HashSet<SqlFeature>
-        {
+    public override IReadOnlySet<SqlFeature> SupportedFeatures => FrozenSet.ToFrozenSet(
+        [
             SqlFeature.ForUpdate,
             SqlFeature.ForShare,
             SqlFeature.Returning,
@@ -42,7 +42,7 @@ public class PostgreSqlDialect : SqlDialectBase
             SqlFeature.DeleteAs,
             SqlFeature.UpdateAs,
             SqlFeature.Schemas
-        };
+        ]);
     
     /// <inheritdoc />
     public override int QueryParametersMaxCount => 65535;

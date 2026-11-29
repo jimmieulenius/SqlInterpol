@@ -1,17 +1,22 @@
 namespace SqlInterpol.Testing.Xunit;
 
 /// <summary>
-/// Specifies how an E2E database seed is supplied.
+/// Specifies how an E2E database seed should be resolved and executed.
 /// </summary>
 public enum SqlSeedKind
 {
     /// <summary>
-    /// A relative file or folder path under the suite's <c>Db/Scripts</c> directory.
+    /// Resolves a relative <c>.sql</c> file or directory under <c>Db/Scripts</c>.
     /// </summary>
     Path,
 
     /// <summary>
-    /// Raw SQL text executed directly against the database.
+    /// Executes an inline SQL script string.
     /// </summary>
-    Inline
+    Inline,
+
+    /// <summary>
+    /// Explicitly skips database reset, seeding, and live query execution for the test case.
+    /// </summary>
+    Skip
 }

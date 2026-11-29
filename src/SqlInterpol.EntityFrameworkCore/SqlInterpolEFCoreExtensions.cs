@@ -16,14 +16,16 @@ namespace SqlInterpol.EFCore;
 public static class SqlInterpolEFCoreExtensions
 {
     /// <summary>
-    /// Resolvers for mapping EF Core Provider Names to a SQL Dialect.
+    /// Resolvers for mapping EF Core provider names to a SQL dialect.
+    /// Backed by <see cref="SqlDialectFactory.ProviderResolvers"/>.
     /// </summary>
-    public static IList<Func<string, ISqlDialect?>> ProviderResolvers { get; } = new List<Func<string, ISqlDialect?>>();
+    public static IList<Func<string, ISqlDialect?>> ProviderResolvers => SqlDialectFactory.ProviderResolvers;
 
     /// <summary>
-    /// Resolvers for mapping DbConnection Types to a SQL Dialect.
+    /// Resolvers for mapping <see cref="DbConnection"/> types to a SQL dialect.
+    /// Backed by <see cref="SqlDialectFactory.ConnectionResolvers"/> so registrations are shared across Dapper and EF Core.
     /// </summary>
-    public static IList<Func<Type, ISqlDialect?>> ConnectionResolvers { get; } = new List<Func<Type, ISqlDialect?>>();
+    public static IList<Func<Type, ISqlDialect?>> ConnectionResolvers => SqlDialectFactory.ConnectionResolvers;
 
     /// <summary>
     /// Creates a <see cref="SqlBuilder"/> whose dialect is automatically resolved from
@@ -37,7 +39,19 @@ public static class SqlInterpolEFCoreExtensions
     /// Instantiate <see cref="SqlBuilder"/> manually with a custom <see cref="ISqlDialect"/> in that case.
     /// </exception>
     public static SqlBuilder CreateSqlBuilder(this DbContext context, SqlInterpolOptions? options = null)
-        => new(DetectDialect(context), options);
+    {
+        var providerName = context.Database.ProviderName;
+
+        var dialect = SqlDialectFactory.TryResolveProvider(providerName)
+            ?? (context.Database.IsRelational()
+                ? SqlDialectFactory.TryResolveConnection(context.Database.GetDbConnection())
+                : null)
+            ?? throw new NotSupportedException(
+                $"The EF Core provider '{providerName}' is not automatically mapped to a known SQL dialect. " +
+                "Instantiate SqlBuilder manually and provide a custom ISqlDialect, or register a resolver via SqlDialectFactory.ProviderResolvers.");
+
+        return new SqlBuilder(dialect, options);
+    }
 
     /// <summary>
     /// Materializes all parameters from a <see cref="SqlQueryResult"/> into an array of
@@ -51,6 +65,9 @@ public static class SqlInterpolEFCoreExtensions
     /// <returns>An array of <see cref="DbParameter"/> instances ready for command execution.</returns>
     public static DbParameter[] ToDbParameters(this SqlQueryResult result, DbContext context)
     {
+        if (result.Parameters.Count == 0)
+            return [];
+
         // Spawning parameters from the live connection guarantees the correct concrete type
         // (e.g. SqliteParameter vs NpgsqlParameter) without hardcoding any provider dependency.
         using var command = context.Database.GetDbConnection().CreateCommand();
@@ -81,6 +98,18 @@ public static class SqlInterpolEFCoreExtensions
     public static IQueryable<TEntity> FromSql<TEntity>(this DbContext context, SqlQueryResult result)
         where TEntity : class
         => context.Set<TEntity>().FromSqlRaw(result.Sql, result.ToDbParameters(context));
+
+    /// <summary>
+    /// Returns an <see cref="IQueryable{TResult}"/> for an unmapped DTO, record, or scalar type
+    /// by forwarding <paramref name="result"/> to <c>SqlQueryRaw</c> with all parameters materialized
+    /// into provider-native <see cref="DbParameter"/> instances.
+    /// </summary>
+    /// <typeparam name="TResult">The unmapped projection or scalar type to query.</typeparam>
+    /// <param name="context">The active <see cref="DbContext"/>.</param>
+    /// <param name="result">The SQL query and its bound parameters.</param>
+    /// <returns>A composable <see cref="IQueryable{TResult}"/>.</returns>
+    public static IQueryable<TResult> SqlQuery<TResult>(this DbContext context, SqlQueryResult result)
+        => context.Database.SqlQueryRaw<TResult>(result.Sql, result.ToDbParameters(context));
 
     /// <summary>
     /// Executes a non-query SQL statement and returns the number of rows affected.
@@ -132,15 +161,18 @@ public static class SqlInterpolEFCoreExtensions
         var metadata = SqlMetadataRegistry.GetMetadata<T>();
         options ??= SqlInterpolOptions.DefaultFactory?.Invoke() ?? new SqlInterpolOptions();
 
+        var entityBuilder = modelBuilder.Entity<T>();
+        var schema = string.IsNullOrWhiteSpace(metadata.Schema) ? null : metadata.Schema;
+
         // Respect [SqlView] vs [SqlTable] — views must not be treated as tables by EF Core migrations.
         if (metadata.Type == SqlEntityType.View)
-            modelBuilder.Entity<T>().ToView(metadata.Name, metadata.Schema);
+            entityBuilder.ToView(metadata.Name, schema);
         else
-            modelBuilder.Entity<T>().ToTable(metadata.Name, metadata.Schema);
+            entityBuilder.ToTable(metadata.Name, schema);
 
         foreach (var (propertyInfo, columnName) in metadata.Columns)
         {
-            var propertyBuilder = modelBuilder.Entity<T>()
+            var propertyBuilder = entityBuilder
                 .Property(propertyInfo.Name)
                 .HasColumnName(columnName);
 
@@ -158,94 +190,4 @@ public static class SqlInterpolEFCoreExtensions
 
         return modelBuilder;
     }
-
-    // ── Private helpers ────────────────────────────────────────────────────────
-
-    // Prefers EF Core's stable ProviderName (immune to connection-wrapping middleware),
-    // then falls back to walking the connection's type hierarchy for non-standard providers.
-    private static ISqlDialect DetectDialect(DbContext context)
-    {
-        var providerName = context.Database.ProviderName;
-
-        // 1. Check registered provider resolvers first
-        if (providerName != null)
-        {
-            foreach (var resolver in ProviderResolvers)
-            {
-                if (resolver(providerName) is ISqlDialect customDialect) return customDialect;
-            }
-        }
-
-        // 2. Check built-in provider names
-        var dialect = TryMatchProviderName(providerName);
-        if (dialect != null) return dialect;
-
-        // 3. Defer grabbing the relational connection until we actually need it!
-        // (This prevents InvalidOperationExceptions when using non-relational providers like InMemory)
-        var connection = context.Database.GetDbConnection();
-
-        // 4. Check registered connection hierarchy resolvers
-        var type = connection.GetType();
-        var currentType = type;
-        while (currentType != null && currentType != typeof(object))
-        {
-            foreach (var resolver in ConnectionResolvers)
-            {
-                if (resolver(currentType) is ISqlDialect customDialect) return customDialect;
-            }
-            currentType = currentType.BaseType;
-        }
-
-        // 5. Check built-in connection hierarchy
-        dialect = TryMatchConnectionHierarchy(connection);
-
-        return dialect ?? throw new NotSupportedException(
-            $"The EF Core provider '{providerName}' is not automatically mapped to a known SQL dialect. " +
-            "Instantiate SqlBuilder manually and provide a custom ISqlDialect, or register a resolver via SqlInterpolEFCoreExtensions.ProviderResolvers.");
-    }
-
-    // EF Core provider names are stable, versioned package identifiers — the most reliable signal.
-    private static ISqlDialect? TryMatchProviderName(string? providerName) => providerName switch
-    {
-        "Microsoft.EntityFrameworkCore.SqlServer"   => new SqlServerDialect(),
-        "Npgsql.EntityFrameworkCore.PostgreSQL"     => new PostgreSqlDialect(),
-        "Microsoft.EntityFrameworkCore.Sqlite"      => new SqLiteDialect(),
-        // Both Pomelo (community) and Oracle's official MySQL provider are supported.
-        "Pomelo.EntityFrameworkCore.MySql"
-        or "MySql.EntityFrameworkCore"
-        or "MySql.Data.EntityFrameworkCore"         => new MySqlDialect(),
-        "Oracle.EntityFrameworkCore"                => new OracleDialect(),
-        "FirebirdSql.EntityFrameworkCore.Firebird"  => new FirebirdDialect(),
-        _                                           => null
-    };
-
-    // Fallback: walk the connection type hierarchy so connection-wrapping middleware
-    // (MiniProfiler, OpenTelemetry, etc.) is transparently handled.
-    // This path uses Type.GetType() / BaseType traversal and is not Native AOT-safe.
-    [RequiresUnreferencedCode("Walking DbConnection.GetType().BaseType requires type metadata that may be trimmed in Native AOT.")]
-    private static ISqlDialect? TryMatchConnectionHierarchy(DbConnection connection)
-    {
-        var type = connection.GetType();
-        while (type != null && type != typeof(object))
-        {
-            var dialect = TryMatchConnectionType(type);
-            if (dialect != null) return dialect;
-            type = type.BaseType;
-        }
-        return null;
-    }
-
-    // Namespace-guarded for SqlConnection: both Microsoft.Data.SqlClient and
-    // System.Data.SqlClient expose a class with the same short name.
-    private static ISqlDialect? TryMatchConnectionType(Type type) => type.Name switch
-    {
-        "SqlConnection" when type.Namespace is "Microsoft.Data.SqlClient" or "System.Data.SqlClient"
-            => new SqlServerDialect(),
-        "NpgsqlConnection"  => new PostgreSqlDialect(),
-        "SqliteConnection"  => new SqLiteDialect(),
-        "MySqlConnection"   => new MySqlDialect(),
-        "OracleConnection"  => new OracleDialect(),
-        "FbConnection"      => new FirebirdDialect(),
-        _                   => null
-    };
 }

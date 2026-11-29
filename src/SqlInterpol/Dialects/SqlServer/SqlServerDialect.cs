@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using SqlInterpol.Configuration;
 using SqlInterpol.Dialects.SqlServer;
 using SqlInterpol.Schema;
@@ -28,9 +29,8 @@ public class SqlServerDialect : SqlDialectBase
     public override string ParameterPrefix => "@p";
     
     /// <inheritdoc />
-    public override IReadOnlySet<SqlFeature> SupportedFeatures { get; } =
-        new HashSet<SqlFeature>
-        {
+    public override IReadOnlySet<SqlFeature> SupportedFeatures => FrozenSet.ToFrozenSet(
+        [
             SqlFeature.ForUpdate,
             SqlFeature.ForShare,
             SqlFeature.Returning,
@@ -41,7 +41,7 @@ public class SqlServerDialect : SqlDialectBase
             SqlFeature.DeleteAs,
             SqlFeature.UpdateAs,
             SqlFeature.Schemas
-        };
+        ]);
     
     /// <inheritdoc />
     public override int QueryParametersMaxCount => 2099;

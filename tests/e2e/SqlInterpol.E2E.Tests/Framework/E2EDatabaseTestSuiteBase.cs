@@ -1,6 +1,8 @@
 using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using SqlInterpol.Configuration;
 using SqlInterpol.Dialects;
 using SqlInterpol.Testing.Xunit;
@@ -13,6 +15,7 @@ public abstract class E2EDatabaseTestSuiteBase : IAsyncLifetime
     private const string InitFolderName = "$Init";
 
     private Exception? _connectionError;
+    private bool _isCurrentTestSkipped;
 
     protected virtual TimeSpan ConnectionTimeout => TimeSpan.FromSeconds(45);
 
@@ -26,9 +29,9 @@ public abstract class E2EDatabaseTestSuiteBase : IAsyncLifetime
 
     public IDbConnection? Connection { get; private set; }
 
-    public abstract Task ResetDatabaseAsync();
+    public abstract void ResetDatabase();
 
-    public async Task InitializeAsync()
+    public virtual async Task InitializeAsync()
     {
         var stopwatch = Stopwatch.StartNew();
 
@@ -68,7 +71,7 @@ public abstract class E2EDatabaseTestSuiteBase : IAsyncLifetime
         }
     }
 
-    public Task DisposeAsync()
+    public virtual Task DisposeAsync()
     {
         Connection?.Dispose();
         return Task.CompletedTask;
@@ -76,12 +79,31 @@ public abstract class E2EDatabaseTestSuiteBase : IAsyncLifetime
 
     public SqlBuilder CreateBuilder(SqlInterpolOptions? options = null)
     {
-        SqlTestCase.CurrentConnection.Value = Connection;
+        SqlTestCase.CurrentConnection.Value = _isCurrentTestSkipped ? null : Connection;
         return ConfigureBuilder(options);
     }
 
-    public void PrepareTest(string suiteFolder, SqlTestDbSeed? seed = null)
+    /// <summary>
+    /// Resets the target database and applies <c>$Init</c> plus test-specific seed scripts.
+    /// Multi-file directories execute in case-insensitive ordinal filename order
+    /// (prefix files numerically such as <c>001_CreateTable.sql</c>, <c>002_InsertData.sql</c>).
+    /// </summary>
+    /// <param name="suiteFolder">The suite folder name under <c>Dialects/{Dialect}/</c>.</param>
+    /// <param name="seed">The mandatory seed configuration or explicit <see cref="SqlTestDbSeed.Skip"/> opt-out.</param>
+    public void PrepareTest(string suiteFolder, SqlTestDbSeed seed)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(suiteFolder);
+        ArgumentNullException.ThrowIfNull(seed);
+
+        if (seed.Kind == SqlSeedKind.Skip)
+        {
+            _isCurrentTestSkipped = true;
+            SqlTestCase.CurrentConnection.Value = null;
+            return;
+        }
+
+        _isCurrentTestSkipped = false;
+
         if (Connection is null)
         {
             throw new InvalidOperationException(
@@ -92,7 +114,7 @@ public abstract class E2EDatabaseTestSuiteBase : IAsyncLifetime
         SqlTestCase.CurrentConnection.Value = Connection;
 
         // 1. Wipe database via dialect-specific reset
-        ResetDatabaseAsync().GetAwaiter().GetResult();
+        ResetDatabase();
 
         var scriptsRoot = Path.Combine(
             AppContext.BaseDirectory,
@@ -108,7 +130,7 @@ public abstract class E2EDatabaseTestSuiteBase : IAsyncLifetime
             ExecuteDirectory(Path.Combine(scriptsRoot, InitFolderName));
         }
 
-        if (seed is null || string.IsNullOrWhiteSpace(seed.Value))
+        if (string.IsNullOrWhiteSpace(seed.Value))
             return;
 
         // 3. Run inline SQL or resolve folder/file path
@@ -138,6 +160,26 @@ public abstract class E2EDatabaseTestSuiteBase : IAsyncLifetime
         }
     }
 
+    /// <summary>
+    /// Throws a <see cref="NotImplementedException"/> when a test method in an E2E suite
+    /// has no configured seed or explicit <see cref="SqlTestDbSeed.Skip"/> opt-out.
+    /// </summary>
+    [DoesNotReturn]
+    public (SqlTestDbSeed Seed, SqlTestDbData? ExpectedData) Unmapped(
+        string testName,
+        [CallerFilePath] string callerFilePath = "")
+    {
+        var suiteName = Path.GetFileNameWithoutExtension(callerFilePath);
+        throw new NotImplementedException(
+            $"No E2E configuration defined for '{testName}' in {suiteName}. " +
+            $"Add a seed/assertion mapping or opt out explicitly with {nameof(SqlTestDbSeed)}.{nameof(SqlTestDbSeed.Skip)}().");
+    }
+
+    /// <summary>
+    /// Executes all <c>.sql</c> files in <paramref name="directoryPath"/> ordered by filename
+    /// (<see cref="StringComparer.OrdinalIgnoreCase"/>). Use numeric prefixes
+    /// (<c>001_Schema.sql</c>, <c>002_Seed.sql</c>) to guarantee execution order.
+    /// </summary>
     private void ExecuteDirectory(string directoryPath)
     {
         if (!Directory.Exists(directoryPath)) return;
