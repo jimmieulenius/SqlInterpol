@@ -2,8 +2,7 @@ param(
     [string]$Target,
     [string]$ComposeFile = "docker-compose.e2e.yml",
     [string]$E2ETestsProject = "tests/e2e/SqlInterpol.E2E.Tests/SqlInterpol.E2E.Tests.csproj",
-    [string]$OutputFile = $env:GITHUB_OUTPUT,
-    [string[]]$InProcessDialects = @('SqLite')
+    [string]$OutputFile = $env:GITHUB_OUTPUT
 )
 
 $targetClean = ($Target ?? '').Trim()
@@ -15,10 +14,7 @@ if ([string]::IsNullOrWhiteSpace($targetClean) -or $targetClean -ieq 'all') {
         exit 1
     }
 
-    $candidates = @(
-        $rawServices | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { $_.Trim() }
-        $InProcessDialects
-    )
+    $candidates = @($rawServices | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { $_.Trim() })
 }
 else {
     $candidates = @($targetClean.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })

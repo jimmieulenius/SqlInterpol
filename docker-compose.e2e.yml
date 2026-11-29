@@ -57,7 +57,7 @@ services:
       retries: 15
       start_period: 3s
 
-  # SQLite runs in-process against a local file and needs no container runtime.
+  # SQLite runs in-process against a local file/memory DB and needs no container runtime.
   # This placeholder service exists so `docker compose config --services` remains
   # the single source of truth for dialect discovery in Get-E2EDatabaseMatrix.ps1.
   SqLite:
