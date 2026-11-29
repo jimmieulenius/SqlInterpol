@@ -14,7 +14,7 @@ public sealed class SqLiteFixture : E2EDatabaseTestSuiteBase
     protected override SqlDialectKind Dialect => SqlDialectKind.SqLite;
 
     protected override IDbConnection CreateConnection() =>
-        new SqliteConnection("Data Source=:memory:");
+        new SqliteConnection(E2EConfig.GetConnectionString(SqlDialectKind.SqLite));
 
     protected override SqlBuilder ConfigureBuilder(SqlInterpolOptions? options = null) =>
         SqlBuilder.SqLite(options);

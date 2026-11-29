@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Xunit;
 using Xunit.Sdk;
@@ -9,6 +10,27 @@ namespace SqlInterpol.Testing.Xunit;
 /// </summary>
 public sealed class SqlTestCaseAssert
 {
+    private const double RelativeFloatTolerance = 1e-12;
+
+    private static readonly string[] TemporalFormats =
+    [
+        "yyyy-MM-dd",
+        "yyyy-MM-ddTHH:mm:ss",
+        "yyyy-MM-ddTHH:mm:ss.FFFFFFF",
+        "yyyy-MM-ddTHH:mm:ssK",
+        "yyyy-MM-ddTHH:mm:ss.FFFFFFFK",
+        "yyyy-MM-dd HH:mm:ss",
+        "yyyy-MM-dd HH:mm:ss.FFFFFFF",
+        "yyyy-MM-dd HH:mm:ssK",
+        "yyyy-MM-dd HH:mm:ss.FFFFFFFK"
+    ];
+
+    private static readonly string[] TimeOnlyFormats =
+    [
+        "HH:mm:ss",
+        "HH:mm:ss.FFFFFFF"
+    ];
+
     private readonly SqlTestCase _testCase;
 
     /// <summary>
@@ -90,11 +112,11 @@ public sealed class SqlTestCaseAssert
             throw new XunitException($"Database execution failed with {ex.GetType().Name}: {ex.Message}", ex);
         }
 
-        // Verify the schema structure (column names and order)
+        // Verify the schema structure (column names and order, case-insensitive across engines)
         if (_testCase.ExpectedData.Columns != null)
         {
             Assert.NotNull(_testCase.ActualColumns);
-            Assert.Equal(_testCase.ExpectedData.Columns, _testCase.ActualColumns);
+            Assert.Equal(_testCase.ExpectedData.Columns, _testCase.ActualColumns, StringComparer.OrdinalIgnoreCase);
         }
 
         // Verify the number of rows returned/affected
@@ -160,7 +182,7 @@ public sealed class SqlTestCaseAssert
 
                 foreach (var expProp in expectedProps)
                 {
-                    if (!actual.TryGetProperty(expProp.Name, out var actValue))
+                    if (!TryGetPropertyCaseInsensitive(actual, actualProps, expProp.Name, out var actValue))
                     {
                         var actNames = string.Join(", ", actualProps.Select(p => p.Name));
                         throw new XunitException(
@@ -172,34 +194,11 @@ public sealed class SqlTestCaseAssert
                 break;
 
             case JsonValueKind.Number:
-                if (expected.TryGetDecimal(out var expDec) && actual.TryGetDecimal(out var actDec))
-                {
-                    if (expDec != actDec)
-                    {
-                        throw new XunitException(
-                            $"Numeric mismatch at '{path}': expected {expDec}, but got {actDec}.");
-                    }
-                }
-                else
-                {
-                    var expDouble = expected.GetDouble();
-                    var actDouble = actual.GetDouble();
-                    if (!expDouble.Equals(actDouble))
-                    {
-                        throw new XunitException(
-                            $"Numeric mismatch at '{path}': expected {expDouble}, but got {actDouble}.");
-                    }
-                }
+                AssertNumbersEqual(expected, actual, path);
                 break;
 
             case JsonValueKind.String:
-                var expStr = expected.GetString();
-                var actStr = actual.GetString();
-                if (!string.Equals(expStr, actStr, StringComparison.Ordinal))
-                {
-                    throw new XunitException(
-                        $"String mismatch at '{path}': expected \"{expStr}\", but got \"{actStr}\".");
-                }
+                AssertStringsEqual(expected.GetString(), actual.GetString(), path);
                 break;
 
             case JsonValueKind.True:
@@ -208,6 +207,134 @@ public sealed class SqlTestCaseAssert
                 break;
         }
     }
+
+    private static bool TryGetPropertyCaseInsensitive(
+        JsonElement actual,
+        List<JsonProperty> actualProps,
+        string propertyName,
+        out JsonElement value)
+    {
+        if (actual.TryGetProperty(propertyName, out value))
+            return true;
+
+        foreach (var prop in actualProps)
+        {
+            if (string.Equals(prop.Name, propertyName, StringComparison.OrdinalIgnoreCase))
+            {
+                value = prop.Value;
+                return true;
+            }
+        }
+
+        value = default;
+        return false;
+    }
+
+    private static void AssertNumbersEqual(JsonElement expected, JsonElement actual, string path)
+    {
+        // Fast, exact path for integers so large 64-bit values never lose precision to double tolerance
+        if (expected.TryGetInt64(out var expLong) && actual.TryGetInt64(out var actLong))
+        {
+            if (expLong != actLong)
+            {
+                throw new XunitException(
+                    $"Numeric mismatch at '{path}': expected {expLong}, but got {actLong}.");
+            }
+
+            return;
+        }
+
+        var expRaw = expected.GetRawText();
+        var actRaw = actual.GetRawText();
+        var isExactIntegerLiteral = !HasFractionOrExponent(expRaw) && !HasFractionOrExponent(actRaw);
+
+        if (expected.TryGetDecimal(out var expDec) && actual.TryGetDecimal(out var actDec))
+        {
+            if (expDec == actDec)
+                return;
+
+            if (isExactIntegerLiteral)
+            {
+                throw new XunitException(
+                    $"Numeric mismatch at '{path}': expected {expDec}, but got {actDec}.");
+            }
+        }
+
+        // Handle IEEE 754 floating-point representation differences (e.g., SQLite REAL double vs C# decimal)
+        if (expected.TryGetDouble(out var expDouble) && actual.TryGetDouble(out var actDouble))
+        {
+            if (expDouble.Equals(actDouble))
+                return;
+
+            var scale = Math.Max(1.0, Math.Max(Math.Abs(expDouble), Math.Abs(actDouble)));
+            if (Math.Abs(expDouble - actDouble) <= RelativeFloatTolerance * scale)
+                return;
+        }
+
+        throw new XunitException(
+            $"Numeric mismatch at '{path}': expected {expRaw}, but got {actRaw}.");
+    }
+
+    private static void AssertStringsEqual(string? expected, string? actual, string path)
+    {
+        if (string.Equals(expected, actual, StringComparison.Ordinal))
+            return;
+
+        if (expected is not null && actual is not null)
+        {
+            if (TryParseGuid(expected, out var expGuid) &&
+                TryParseGuid(actual, out var actGuid) &&
+                expGuid == actGuid)
+            {
+                return;
+            }
+
+            if (TryParseTemporal(expected, out var expTime) &&
+                TryParseTemporal(actual, out var actTime) &&
+                expTime == actTime)
+            {
+                return;
+            }
+
+            if (TryParseTimeOnly(expected, out var expTimeOnly) &&
+                TryParseTimeOnly(actual, out var actTimeOnly) &&
+                expTimeOnly == actTimeOnly)
+            {
+                return;
+            }
+        }
+
+        throw new XunitException(
+            $"String mismatch at '{path}': expected \"{expected}\", but got \"{actual}\".");
+    }
+
+    private static bool HasFractionOrExponent(string rawNumber) =>
+        rawNumber.IndexOfAny(['.', 'e', 'E']) >= 0;
+
+    private static bool TryParseGuid(string value, out Guid guid)
+    {
+        if (value.Length is 32 or 36 or 38 && Guid.TryParse(value, out guid))
+            return true;
+
+        guid = default;
+        return false;
+    }
+
+    private static bool TryParseTemporal(string value, out DateTimeOffset result) =>
+        DateTimeOffset.TryParseExact(
+            value,
+            TemporalFormats,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+            out result);
+
+    private static bool TryParseTimeOnly(string value, out TimeOnly result) =>
+        TimeOnly.TryParseExact(
+            value,
+            TimeOnlyFormats,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out result);
 
     private static bool IsEquivalentBoolAndNumber(JsonElement a, JsonElement b)
     {

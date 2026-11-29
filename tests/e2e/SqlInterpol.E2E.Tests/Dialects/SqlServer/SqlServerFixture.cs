@@ -1,4 +1,5 @@
 using System.Data;
+using System.Text.RegularExpressions;
 using Microsoft.Data.SqlClient;
 using SqlInterpol.Configuration;
 using SqlInterpol.Dialects;
@@ -14,6 +15,12 @@ public sealed class SqlServerCollection : ICollectionFixture<SqlServerFixture>
 
 public class SqlServerFixture : E2EDatabaseTestSuiteBase
 {
+    // Matches bare GO and the count variant GO n (e.g. GO 5).
+    // The count is intentionally ignored — seed scripts execute each batch exactly once.
+    private static readonly Regex GoBatchSeparator = new(
+        @"^\s*GO(\s+\d+)?\s*$",
+        RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Compiled);
+
     protected override SqlDialectKind Dialect => SqlDialectKind.SqlServer;
 
     protected override IDbConnection CreateConnection() =>
@@ -72,5 +79,24 @@ public class SqlServerFixture : E2EDatabaseTestSuiteBase
             """;
 
         cmd.ExecuteNonQuery();
+    }
+
+    protected override void ExecuteSql(string sql)
+    {
+        if (string.IsNullOrWhiteSpace(sql))
+            return;
+
+        if (Connection is not { } connection)
+            throw new InvalidOperationException("SQL Server database connection is not initialized.");
+
+        foreach (var batch in GoBatchSeparator.Split(sql))
+        {
+            if (string.IsNullOrWhiteSpace(batch))
+                continue;
+
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = batch;
+            cmd.ExecuteNonQuery();
+        }
     }
 }

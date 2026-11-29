@@ -51,6 +51,8 @@ public class OracleFixture : E2EDatabaseTestSuiteBase
         {
             await sysConn.OpenAsync();
 
+            // Intentionally broad for ephemeral E2E test containers so seed scripts and
+            // ResetDatabase() can freely create/drop test schemas, tables, views, and sequences.
             await using var grantCmd = sysConn.CreateCommand();
             grantCmd.CommandText = "GRANT DBA TO SQLINTERPOL_USER";
             await grantCmd.ExecuteNonQueryAsync();
