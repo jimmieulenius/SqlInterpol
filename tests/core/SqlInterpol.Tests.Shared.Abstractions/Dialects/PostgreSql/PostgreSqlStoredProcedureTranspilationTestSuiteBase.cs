@@ -15,7 +15,7 @@ public abstract partial class PostgreSqlStoredProcedureTranspilationTestSuiteBas
             expectedSql:
             [
                 """
-                CALL process_order($1, $2)
+                CALL process_order(@p0, @p1)
                 """
             ],
             expectedParameters: [1, "Active"]

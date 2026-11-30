@@ -18,7 +18,7 @@ public abstract partial class PostgreSqlCrossDialectSqlTranspilationTestSuiteBas
             new SqlTestCase(
                 expectedSql: [
                     """
-                    SELECT * FROM Products LIMIT $1 OFFSET $2
+                    SELECT * FROM Products LIMIT @p0 OFFSET @p1
                     """
                 ], 
                 expectedParameters: _expectedParameters
@@ -29,7 +29,7 @@ public abstract partial class PostgreSqlCrossDialectSqlTranspilationTestSuiteBas
             new SqlTestCase(
                 expectedSql: [
                     """
-                    SELECT * FROM Products LIMIT $1 OFFSET $2
+                    SELECT * FROM Products LIMIT @p0 OFFSET @p1
                     """
                 ], 
                 expectedParameters: _expectedParameters

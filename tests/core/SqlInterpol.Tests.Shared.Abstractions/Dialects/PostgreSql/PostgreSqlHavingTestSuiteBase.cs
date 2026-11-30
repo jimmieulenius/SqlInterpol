@@ -19,7 +19,7 @@ public abstract partial class PostgreSqlHavingTestSuiteBase : IHavingTestSuite
                 COUNT("dbo"."Products"."Id") AS "ProductCount"
             FROM "dbo"."Products"
             GROUP BY "dbo"."Products"."CategoryId"
-            HAVING COUNT("dbo"."Products"."Id") > $1
+            HAVING COUNT("dbo"."Products"."Id") > @p0
             """
         ],
         expectedParameters: _expectedParameters

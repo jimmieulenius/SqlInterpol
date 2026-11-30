@@ -15,7 +15,7 @@ public abstract partial class PostgreSqlWhereAsTestSuiteBase : IWhereAsTestSuite
             SELECT
                 "p"."Id" AS "ProductId"
             FROM "dbo"."Products" AS "p"
-            WHERE "p"."Id" = $1 AND "p"."CategoryId" = $2
+            WHERE "p"."Id" = @p0 AND "p"."CategoryId" = @p1
             """
         ],
         expectedParameters: [1, 5]

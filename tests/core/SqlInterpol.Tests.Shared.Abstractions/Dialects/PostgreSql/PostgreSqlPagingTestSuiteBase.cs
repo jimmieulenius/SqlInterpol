@@ -17,7 +17,7 @@ public abstract partial class PostgreSqlPagingTestSuiteBase : IPagingTestSuite
             SELECT "dbo"."Products"."Id", "dbo"."Products"."PROD_NAME"
             FROM "dbo"."Products"
             ORDER BY "dbo"."Products"."Id"
-            LIMIT $1 OFFSET $2
+            LIMIT @p0 OFFSET @p1
             """
         ],
         expectedParameters: _expectedParameters

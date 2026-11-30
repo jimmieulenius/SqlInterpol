@@ -11,17 +11,17 @@ public abstract partial class PostgreSqlUpdateTestSuiteBase : IUpdateTestSuite
     public virtual SqlBuilder CreateBuilder(SqlInterpolOptions? options = null) => SqlBuilder.PostgreSql(options);
 
     public static TheoryData<SqlTestCase> UpdateData => [new SqlTestCase(
-        expectedSql: ["UPDATE \"dbo\".\"Orders\"\nSET \"order_status\" = $1, \"Total\" = $2\nWHERE \"dbo\".\"Orders\".\"Id\" = $3"],
+        expectedSql: ["UPDATE \"dbo\".\"Orders\"\nSET \"order_status\" = @p0, \"Total\" = @p1\nWHERE \"dbo\".\"Orders\".\"Id\" = @p2"],
         expectedParameters: ["Shipped", 99.99m, 42]
     )];
 
     public static TheoryData<SqlTestCase> UpdateExplicitData => [new SqlTestCase(
-        expectedSql: ["UPDATE \"dbo\".\"Orders\"\nSET \"dbo\".\"Orders\".\"order_status\" = $1, \"dbo\".\"Orders\".\"Total\" = $2\nWHERE \"dbo\".\"Orders\".\"Id\" = $3"],
+        expectedSql: ["UPDATE \"dbo\".\"Orders\"\nSET \"dbo\".\"Orders\".\"order_status\" = @p0, \"dbo\".\"Orders\".\"Total\" = @p1\nWHERE \"dbo\".\"Orders\".\"Id\" = @p2"],
         expectedParameters: ["Shipped", 99.99m, 42]
     )];
 
     public static TheoryData<SqlTestCase> UpdateWithIgnoreData => [new SqlTestCase(
-        expectedSql: ["UPDATE \"dbo\".\"Orders\"\nSET \"Id\" = $1, \"order_status\" = $2, \"Total\" = $3\nWHERE \"dbo\".\"Orders\".\"Id\" = $4"],
+        expectedSql: ["UPDATE \"dbo\".\"Orders\"\nSET \"Id\" = @p0, \"order_status\" = @p1, \"Total\" = @p2\nWHERE \"dbo\".\"Orders\".\"Id\" = @p3"],
         expectedParameters: [42, "Shipped", 99.99m, 42]
     )];
 
@@ -36,12 +36,12 @@ public abstract partial class PostgreSqlUpdateTestSuiteBase : IUpdateTestSuite
     )];
 
     public static TheoryData<SqlTestCase> MultiTableUpdateData => [new SqlTestCase(
-        expectedSql: ["UPDATE \"dbo\".\"Products\"\nSET \"Price\" = $1\nFROM \"Category\" AS \"c1\"\nWHERE \"dbo\".\"Products\".\"CategoryId\" = c1.Id"],
+        expectedSql: ["UPDATE \"dbo\".\"Products\"\nSET \"Price\" = @p0\nFROM \"Category\" AS \"c1\"\nWHERE \"dbo\".\"Products\".\"CategoryId\" = c1.Id"],
         expectedParameters: [10]
     )];
 
     public static TheoryData<SqlTestCase> UpdateTemplateData => [new SqlTestCase(
-        expectedSql: ["UPDATE \"Users\"\nSET \"Age\" = $1, \"Name\" = $2\nWHERE \"Users\".\"Id\" = $3"],
+        expectedSql: ["UPDATE \"Users\"\nSET \"Age\" = @p0, \"Name\" = @p1\nWHERE \"Users\".\"Id\" = @p2"],
         expectedParameters: [31, "Bob", 1]
     )];
 }

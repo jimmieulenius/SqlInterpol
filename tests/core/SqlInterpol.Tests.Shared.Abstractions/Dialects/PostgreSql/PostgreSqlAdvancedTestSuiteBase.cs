@@ -24,9 +24,9 @@ public abstract partial class PostgreSqlAdvancedTestSuiteBase : IAdvancedTestSui
                     JOIN "OrderLine" AS "ol" ON "o"."Id" = "ol"."OrderId"
                     GROUP BY "o"."CustomerId", "o"."Id"
                 ) AS "stats"
-                WHERE "stats"."CustomerId" = $1
+                WHERE "stats"."CustomerId" = @p0
                 ORDER BY "stats"."TotalAmount" DESC
-                LIMIT $2 OFFSET $3
+                LIMIT @p1 OFFSET @p2
                 """
             ]
         )
@@ -58,9 +58,9 @@ public abstract partial class PostgreSqlAdvancedTestSuiteBase : IAdvancedTestSui
                     JOIN "dbo"."Products" AS "p" ON "ol_agg"."ProductId" = "p"."Id"
                     JOIN "Category" AS "cat" ON "p"."CategoryId" = "cat"."Id"
                 ) AS "stats"
-                WHERE "stats"."ProductName" = $1
+                WHERE "stats"."ProductName" = @p0
                 ORDER BY "stats"."TotalAmount" DESC
-                LIMIT $2 OFFSET $3
+                LIMIT @p1 OFFSET @p2
                 """
             ]
         )
@@ -73,7 +73,7 @@ public abstract partial class PostgreSqlAdvancedTestSuiteBase : IAdvancedTestSui
                 """
                 SELECT "dbo"."Products"."Id", "dbo"."Products"."PROD_NAME"
                 FROM "dbo"."Products"
-                WHERE "dbo"."Products"."Price" > $1
+                WHERE "dbo"."Products"."Price" > @p0
                   AND Products.Status = 'ACTIVE' /* Raw SQL condition */
                 GROUP BY "dbo"."Products"."Id", "dbo"."Products"."PROD_NAME"
                 HAVING COUNT(*) > 1

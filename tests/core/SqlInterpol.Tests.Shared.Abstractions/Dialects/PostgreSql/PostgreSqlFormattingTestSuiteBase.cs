@@ -59,8 +59,8 @@ public abstract partial class PostgreSqlFormattingTestSuiteBase : IFormattingTes
         )
         VALUES
         (
-            $1,
-            $2
+            @p0,
+            @p1
         )
         """
     ])];
@@ -69,8 +69,8 @@ public abstract partial class PostgreSqlFormattingTestSuiteBase : IFormattingTes
         """
         UPDATE "dbo"."Orders"
         SET
-            "order_status" = $1,
-            "Total" = $2
+            "order_status" = @p0,
+            "Total" = @p1
         """
     ])];
 
@@ -84,14 +84,14 @@ public abstract partial class PostgreSqlFormattingTestSuiteBase : IFormattingTes
         )
         VALUES
         (
-            $1,
-            $2,
-            $3
+            @p0,
+            @p1,
+            @p2
         ),
         (
-            $4,
-            $5,
-            $6
+            @p3,
+            @p4,
+            @p5
         )
         """
     ])];
@@ -101,9 +101,9 @@ public abstract partial class PostgreSqlFormattingTestSuiteBase : IFormattingTes
         SELECT *
         FROM "dbo"."Orders"
         WHERE "dbo"."Orders"."Id" IN (
-            $1,
-            $2,
-            $3
+            @p0,
+            @p1,
+            @p2
         )
         """
     ])];

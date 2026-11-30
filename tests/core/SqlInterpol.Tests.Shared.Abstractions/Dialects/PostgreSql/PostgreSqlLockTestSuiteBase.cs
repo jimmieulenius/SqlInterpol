@@ -18,7 +18,7 @@ public abstract partial class PostgreSqlLockTestSuiteBase : ILockTestSuite
                 """
                 SELECT "dbo"."Products"."Id", "dbo"."Products"."PROD_NAME"
                 FROM "dbo"."Products"
-                WHERE "dbo"."Products"."Id" = $1
+                WHERE "dbo"."Products"."Id" = @p0
                 FOR UPDATE
                 """
             ],
@@ -33,7 +33,7 @@ public abstract partial class PostgreSqlLockTestSuiteBase : ILockTestSuite
                 """
                 SELECT "dbo"."Products"."Id", "dbo"."Products"."PROD_NAME"
                 FROM "dbo"."Products"
-                WHERE "dbo"."Products"."Id" = $1
+                WHERE "dbo"."Products"."Id" = @p0
                 FOR SHARE
                 """
             ],

@@ -13,9 +13,9 @@ public abstract partial class PostgreSqlUpsertTestSuiteBase : IUpsertTestSuite
         expectedSql: [
             """
             INSERT INTO "dbo"."Products" ("Id", "PROD_NAME", "CategoryId", "Price")
-            VALUES ($1, $2, $3, $4)
+            VALUES (@p0, @p1, @p2, @p3)
             ON CONFLICT ("Id")
-            DO UPDATE SET "PROD_NAME" = $5, "Price" = $6
+            DO UPDATE SET "PROD_NAME" = @p4, "Price" = @p5
             """
         ],
         expectedParameters: [42, "Apple", 1, 10m, "Apple", 10m]
@@ -25,8 +25,8 @@ public abstract partial class PostgreSqlUpsertTestSuiteBase : IUpsertTestSuite
         expectedSql: [
             """
             INSERT INTO "dbo"."Products" (Id, Price)
-            VALUES ($1, $2)
-            ON DUPLICATE KEY UPDATE Price = $3
+            VALUES (@p0, @p1)
+            ON DUPLICATE KEY UPDATE Price = @p2
             """
         ],
         expectedParameters: [1, 99.99m, 99.99m]
@@ -36,7 +36,7 @@ public abstract partial class PostgreSqlUpsertTestSuiteBase : IUpsertTestSuite
         expectedSql: [
             """
             INSERT INTO "dbo"."Products" (Id)
-            VALUES ($1)
+            VALUES (@p0)
             ON CONFLICT DO NOTHING
             """
         ],
@@ -48,9 +48,9 @@ public abstract partial class PostgreSqlUpsertTestSuiteBase : IUpsertTestSuite
             """
             INSERT INTO "Users"
             ("Age", "Id", "Name")
-            VALUES ($1, $2, $3)
+            VALUES (@p0, @p1, @p2)
             ON CONFLICT ("Id")
-            DO UPDATE SET "Age" = $4, "Name" = $5
+            DO UPDATE SET "Age" = @p3, "Name" = @p4
             """
         ],
         expectedParameters: [32, 1, "Charlie", 32, "Charlie"]

@@ -24,7 +24,7 @@ public abstract partial class PostgreSqlLexicalBoundaryTestSuiteBase : ILexicalB
             """
             SELECT "dbo"."Products"."Id"
             FROM "dbo"."Products"
-            WHERE "dbo"."Products"."PROD_NAME" = $1
+            WHERE "dbo"."Products"."PROD_NAME" = @p0
             """
         ],
         expectedParameters: _parameterizedExpectedParams

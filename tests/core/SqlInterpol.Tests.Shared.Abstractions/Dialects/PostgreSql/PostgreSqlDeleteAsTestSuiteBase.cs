@@ -17,7 +17,7 @@ public abstract partial class PostgreSqlDeleteAsTestSuiteBase : IDeleteAsTestSui
             expectedSql: [
                 """
                 DELETE FROM "dbo"."Orders" AS "o"
-                WHERE "o"."Id" = $1
+                WHERE "o"."Id" = @p0
                 """
             ],
             expectedParameters: _expectedParameters
@@ -30,7 +30,7 @@ public abstract partial class PostgreSqlDeleteAsTestSuiteBase : IDeleteAsTestSui
             expectedSql: [
                 """
                 DELETE FROM "dbo"."Orders"
-                WHERE "dbo"."Orders"."Id" = $1
+                WHERE "dbo"."Orders"."Id" = @p0
                 """
             ],
             expectedParameters: _expectedParameters

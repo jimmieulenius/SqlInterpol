@@ -52,7 +52,7 @@ public abstract partial class PostgreSqlCteTestSuiteBase : ICteTestSuite
             expectedSql: [
                 """
                 WITH ExpensiveProducts AS (
-                    SELECT * FROM "dbo"."Products" WHERE "dbo"."Products"."Price" > $1
+                    SELECT * FROM "dbo"."Products" WHERE "dbo"."Products"."Price" > @p0
                 )
                 SELECT * FROM ExpensiveProducts
                 """

@@ -26,7 +26,7 @@ public abstract partial class PostgreSqlSelectTestSuiteBase : ISelectTestSuite
     ])];
 
     public static TheoryData<SqlTestCase> LiteralParameterData => [new SqlTestCase([
-        "SELECT\n    $1\nFROM \"dbo\".\"Products\""
+        "SELECT\n    @p0\nFROM \"dbo\".\"Products\""
     ])];
 
     public static TheoryData<SqlTestCase> CustomColumnAttributeData => [new SqlTestCase([

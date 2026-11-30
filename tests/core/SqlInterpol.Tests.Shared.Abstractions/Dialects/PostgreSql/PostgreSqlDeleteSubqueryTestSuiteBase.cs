@@ -20,7 +20,7 @@ public abstract partial class PostgreSqlDeleteSubqueryTestSuiteBase : IDeleteSub
                 WHERE "OrderLine"."OrderId" IN (
                     SELECT "dbo"."Orders"."Id"
                     FROM "dbo"."Orders"
-                    WHERE "dbo"."Orders"."order_status" = $1
+                    WHERE "dbo"."Orders"."order_status" = @p0
                 )
                 """
             ],

@@ -14,7 +14,7 @@ public abstract partial class PostgreSqlTemplateTestSuiteBase : ITemplateTestSui
             """
             SELECT "o1"."Id", "o1"."CustomerId"
             FROM "dbo"."Orders" AS "o1"
-            WHERE "o1"."CustomerId" = $1
+            WHERE "o1"."CustomerId" = @p0
             ORDER BY "o1"."Id" DESC
             """
         ]
@@ -24,7 +24,7 @@ public abstract partial class PostgreSqlTemplateTestSuiteBase : ITemplateTestSui
         expectedSql: [
             """
             INSERT INTO "dbo"."Orders" ("Id")
-            VALUES ($1), ($2)
+            VALUES (@p0), (@p1)
             """
         ]
     )];
@@ -32,8 +32,8 @@ public abstract partial class PostgreSqlTemplateTestSuiteBase : ITemplateTestSui
     public static TheoryData<SqlTestCase> TemplateUpdateData => [new SqlTestCase(
         expectedSql: [
             """
-            UPDATE "dbo"."Orders" SET "CustomerId" = $1 WHERE "Id" = $2;
-            UPDATE "dbo"."Orders" SET "CustomerId" = $3 WHERE "Id" = $4
+            UPDATE "dbo"."Orders" SET "CustomerId" = @p0 WHERE "Id" = @p1;
+            UPDATE "dbo"."Orders" SET "CustomerId" = @p2 WHERE "Id" = @p3
             """
         ]
     )];
@@ -41,8 +41,8 @@ public abstract partial class PostgreSqlTemplateTestSuiteBase : ITemplateTestSui
     public static TheoryData<SqlTestCase> TemplateDeleteData => [new SqlTestCase(
         expectedSql: [
             """
-            DELETE FROM "dbo"."Orders" WHERE "Id" = $1;
-            DELETE FROM "dbo"."Orders" WHERE "Id" = $2
+            DELETE FROM "dbo"."Orders" WHERE "Id" = @p0;
+            DELETE FROM "dbo"."Orders" WHERE "Id" = @p1
             """
         ]
     )];
@@ -52,7 +52,7 @@ public abstract partial class PostgreSqlTemplateTestSuiteBase : ITemplateTestSui
             """
             INSERT INTO "dbo"."Orders"
             ("Id", "CustomerId")
-            VALUES ($1, $2)
+            VALUES (@p0, @p1)
             """
         ]
     )];
@@ -61,8 +61,8 @@ public abstract partial class PostgreSqlTemplateTestSuiteBase : ITemplateTestSui
         expectedSql: [
             """
             UPDATE "dbo"."Orders"
-            SET "CustomerId" = $1
-            WHERE "Id" = $2
+            SET "CustomerId" = @p0
+            WHERE "Id" = @p1
             """
         ]
     )];

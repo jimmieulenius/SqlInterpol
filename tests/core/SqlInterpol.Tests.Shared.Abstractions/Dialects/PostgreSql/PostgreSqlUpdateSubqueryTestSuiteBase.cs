@@ -16,7 +16,7 @@ public abstract partial class PostgreSqlUpdateSubqueryTestSuiteBase : IUpdateSub
                 SELECT CategoryId, MAX(Price) AS max_price FROM Products GROUP BY CategoryId
             )
             UPDATE "stats"
-            SET "max_price" = $1
+            SET "max_price" = @p0
             WHERE "stats"."CategoryId" = 5
             """
         ],
@@ -34,7 +34,7 @@ public abstract partial class PostgreSqlUpdateSubqueryTestSuiteBase : IUpdateSub
                 GROUP BY "p"."CategoryId"
             )
             UPDATE "stats"
-            SET "max_price" = $1
+            SET "max_price" = @p0
             WHERE "stats"."CategoryId" = 5
             """
         ],

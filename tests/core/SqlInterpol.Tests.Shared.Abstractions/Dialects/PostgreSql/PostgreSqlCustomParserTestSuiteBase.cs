@@ -18,7 +18,7 @@ public abstract partial class PostgreSqlCustomParserTestSuiteBase : ICustomParse
                 """
                 SELECT *
                 FROM Users
-                WHERE RoleId CUSTOM_IN ($1, $2, $3)
+                WHERE RoleId CUSTOM_IN (@p0, @p1, @p2)
                 """
             ],
             expectedParameters: _expectedParameters

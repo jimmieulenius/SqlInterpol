@@ -13,7 +13,7 @@ public abstract partial class PostgreSqlUpdateAsTestSuiteBase : IUpdateAsTestSui
         expectedSql: [
             """
             UPDATE "dbo"."Orders" AS "ord"
-            SET "order_status" = $1, "Total" = $2
+            SET "order_status" = @p0, "Total" = @p1
             WHERE "ord"."Id" = 1
             """
         ],

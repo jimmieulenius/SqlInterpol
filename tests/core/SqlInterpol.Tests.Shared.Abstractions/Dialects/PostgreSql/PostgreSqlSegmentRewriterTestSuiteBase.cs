@@ -14,7 +14,7 @@ public abstract partial class PostgreSqlSegmentRewriterTestSuiteBase : ISegmentR
             """
             UPDATE "dbo"."Orders"
             SET IsDeleted = 1
-            WHERE "dbo"."Orders"."Id" = $1
+            WHERE "dbo"."Orders"."Id" = @p0
             """
         ],
         expectedParameters: [42]
