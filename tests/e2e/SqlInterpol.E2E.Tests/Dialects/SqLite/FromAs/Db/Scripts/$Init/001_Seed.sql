@@ -1,0 +1,11 @@
+CREATE TABLE "Products" (
+    "Id" INTEGER PRIMARY KEY,
+    "PROD_NAME" TEXT NOT NULL,
+    "IsActive" INTEGER NOT NULL,
+    "CategoryId" INTEGER NOT NULL,
+    "Price" REAL NOT NULL
+);
+
+INSERT INTO "Products" ("Id", "PROD_NAME", "IsActive", "CategoryId", "Price") VALUES
+    (1, 'Keyboard', 1, 10, 49.99),
+    (2, 'Mouse', 0, 20, 19.99);

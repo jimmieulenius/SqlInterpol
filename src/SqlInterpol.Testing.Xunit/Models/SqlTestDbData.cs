@@ -1,4 +1,8 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+using SqlInterpol.Schema;
 
 namespace SqlInterpol.Testing.Xunit;
 
@@ -8,6 +12,14 @@ namespace SqlInterpol.Testing.Xunit;
 /// </summary>
 public sealed class SqlTestDbData
 {
+    private static readonly JsonSerializerOptions SerializerOptions = new()
+    {
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver
+        {
+            Modifiers = { ApplySqlSchemaConventions }
+        }
+    };
+
     /// <summary>
     /// Gets or initializes the exact column names expected to be returned by the database, in order.
     /// </summary>
@@ -32,9 +44,64 @@ public sealed class SqlTestDbData
 
     /// <summary>
     /// Sets the expected records and automatically serializes them to JSON for xUnit cross-domain safety.
+    /// Honors <see cref="SqlColumnAttribute"/> and <see cref="SqlIgnoreAttribute"/> on specification models.
     /// </summary>
-    public IEnumerable<object>? Data 
-    { 
-        init => DataJson = value != null ? JsonSerializer.Serialize(value) : null; 
+    public IEnumerable<object>? Data
+    {
+        init => DataJson = value != null ? JsonSerializer.Serialize(value, SerializerOptions) : null;
+    }
+
+    private static void ApplySqlSchemaConventions(JsonTypeInfo typeInfo)
+    {
+        if (typeInfo.Kind != JsonTypeInfoKind.Object)
+            return;
+
+        ParameterInfo[]? ctorParameters = null;
+
+        for (int i = typeInfo.Properties.Count - 1; i >= 0; i--)
+        {
+            var property = typeInfo.Properties[i];
+            var memberName = (property.AttributeProvider as MemberInfo)?.Name ?? property.Name;
+
+            if (GetAttribute<SqlIgnoreAttribute>(property.AttributeProvider, typeInfo.Type, memberName, ref ctorParameters) is not null)
+            {
+                typeInfo.Properties.RemoveAt(i);
+                continue;
+            }
+
+            if (GetAttribute<SqlColumnAttribute>(property.AttributeProvider, typeInfo.Type, memberName, ref ctorParameters) is { Name.Length: > 0 } sqlColumn)
+            {
+                property.Name = sqlColumn.Name;
+            }
+        }
+    }
+
+    private static TAttribute? GetAttribute<TAttribute>(
+        ICustomAttributeProvider? attributeProvider,
+        Type declaringType,
+        string memberName,
+        ref ParameterInfo[]? ctorParameters)
+        where TAttribute : Attribute
+    {
+        if (attributeProvider?.GetCustomAttributes(typeof(TAttribute), inherit: true).FirstOrDefault() is TAttribute directAttr)
+        {
+            return directAttr;
+        }
+
+        if (declaringType.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false))
+        {
+            return null;
+        }
+
+        ctorParameters ??= declaringType
+            .GetConstructors(BindingFlags.Public | BindingFlags.Instance)
+            .OrderByDescending(c => c.GetParameters().Length)
+            .FirstOrDefault()?
+            .GetParameters() ?? [];
+
+        var matchingParam = ctorParameters.FirstOrDefault(
+            p => string.Equals(p.Name, memberName, StringComparison.OrdinalIgnoreCase));
+
+        return matchingParam?.GetCustomAttribute<TAttribute>(inherit: true);
     }
 }
