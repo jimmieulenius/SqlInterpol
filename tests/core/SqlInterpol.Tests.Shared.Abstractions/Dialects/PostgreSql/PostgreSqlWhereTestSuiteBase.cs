@@ -15,7 +15,7 @@ public abstract partial class PostgreSqlWhereTestSuiteBase : IWhereTestSuite
             SELECT
                 "dbo"."Products"."Id"
             FROM "dbo"."Products"
-            WHERE "dbo"."Products"."Id" = $1
+            WHERE "dbo"."Products"."Id" = @p0
             """
         ],
         expectedParameters: [42]
@@ -27,7 +27,7 @@ public abstract partial class PostgreSqlWhereTestSuiteBase : IWhereTestSuite
             SELECT
                 "dbo"."Products"."Id"
             FROM "dbo"."Products"
-            WHERE "dbo"."Products"."CategoryId" IN ($1, $2, $3)
+            WHERE "dbo"."Products"."CategoryId" IN (@p0, @p1, @p2)
             """
         ],
         expectedParameters: [10, 20, 30]

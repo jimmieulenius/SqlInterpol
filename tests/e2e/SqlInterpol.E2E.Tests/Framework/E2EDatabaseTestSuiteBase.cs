@@ -104,12 +104,7 @@ public abstract class E2EDatabaseTestSuiteBase : IAsyncLifetime
 
         _isCurrentTestSkipped = false;
 
-        if (Connection is null)
-        {
-            throw new InvalidOperationException(
-                $"E2E connection for '{Dialect}' is not open. Root cause: {_connectionError?.Message}",
-                _connectionError);
-        }
+        EnsureConnectionOpen();
 
         SqlTestCase.CurrentConnection.Value = Connection;
 
@@ -157,6 +152,49 @@ public abstract class E2EDatabaseTestSuiteBase : IAsyncLifetime
         else
         {
             throw new FileNotFoundException($"E2E seed path not found: {targetPath}");
+        }
+    }
+
+    private void EnsureConnectionOpen()
+    {
+        if (Connection is null)
+        {
+            throw new InvalidOperationException(
+                $"E2E connection for '{Dialect}' is not open. Root cause: {_connectionError?.Message}",
+                _connectionError);
+        }
+
+        if (Connection.State == ConnectionState.Open)
+            return;
+
+        try
+        {
+            if (Connection.State != ConnectionState.Closed)
+            {
+                Connection.Close();
+            }
+
+            Connection.Open();
+        }
+        catch
+        {
+            Connection.Dispose();
+            Connection = null;
+
+            var replacement = CreateConnection();
+            try
+            {
+                replacement.Open();
+                Connection = replacement;
+            }
+            catch (Exception reopenEx)
+            {
+                replacement.Dispose();
+                _connectionError = reopenEx;
+                throw new InvalidOperationException(
+                    $"Failed to reopen E2E connection for '{Dialect}': {reopenEx.Message}",
+                    reopenEx);
+            }
         }
     }
 

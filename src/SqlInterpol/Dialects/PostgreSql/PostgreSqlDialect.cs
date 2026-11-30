@@ -6,8 +6,8 @@ using SqlInterpol.Segments;
 namespace SqlInterpol.Dialects;
 
 /// <summary>
-/// The PostgreSQL dialect: <c>$N</c>-style parameters, double-quote identifiers, and dialect-specific
-/// rendering for row locking, multi-table DELETE (USING), and SELECT INTO.
+/// The PostgreSQL dialect: <c>@pN</c>-style named parameters for Npgsql compatibility, double-quote identifiers,
+/// and dialect-specific rendering for row locking, multi-table DELETE (USING), and SELECT INTO.
 /// </summary>
 [SqlDialect(OpenQuote = _openQuote, CloseQuote = _closeQuote)]
 public class PostgreSqlDialect : SqlDialectBase
@@ -17,18 +17,15 @@ public class PostgreSqlDialect : SqlDialectBase
 
     /// <inheritdoc />
     public override SqlDialectKind Kind => SqlDialectKind.PostgreSql;
-    
+
     /// <inheritdoc />
     public override string OpenQuote => _openQuote;
-    
+
     /// <inheritdoc />
     public override string CloseQuote => _closeQuote;
-    
-    /// <inheritdoc />
-    public override string ParameterPrefix => "$";
-    
+
     private static readonly string[] PostgresSymbols = ["->>", "->", "@>", "<@"];
-    
+
     /// <inheritdoc />
     public override IReadOnlySet<SqlFeature> SupportedFeatures => FrozenSet.ToFrozenSet(
         [
@@ -43,16 +40,18 @@ public class PostgreSqlDialect : SqlDialectBase
             SqlFeature.UpdateAs,
             SqlFeature.Schemas
         ]);
-    
+
     /// <inheritdoc />
     public override int QueryParametersMaxCount => 65535;
+
+    public override string ParameterPrefix => "@p";
 
     /// <summary>
     /// Injects the PostgreSQL-specific syntax rewriter into the segment processing pipeline.
     /// </summary>
     public override SqlInterpolOptions GetDefaultOptions()
     {
-        var options = base.GetDefaultOptions() with { ParameterIndexStart = 1 };
+        var options = base.GetDefaultOptions();
         options.Rewriters.Add(new PostgreSqlSyntaxRewriter());
         return options;
     }
