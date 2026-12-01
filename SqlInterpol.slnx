@@ -20,6 +20,7 @@
 
   <Folder Name="/tests/e2e/">
     <Project Path="tests/e2e/SqlInterpol.E2E.Tests/SqlInterpol.E2E.Tests.csproj" />
+    <Project Path="tests/e2e/SqlInterpol.E2E.Tests.Shared/SqlInterpol.E2E.Tests.Shared.csproj" />
   </Folder>
 
   <Folder Name="/tests/extensibility/">

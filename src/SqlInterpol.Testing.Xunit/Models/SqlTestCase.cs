@@ -17,6 +17,13 @@ public sealed class SqlTestCase : IXunitSerializable
     public static AsyncLocal<IDbConnection?> CurrentConnection { get; } = new();
 
     /// <summary>
+    /// Holds the active post-execution verification SQL query for the current E2E test case.
+    /// When populated by an E2E test fixture, the generated statement runs as a mutation first and this query
+    /// executes afterward to verify the resulting database state without mutating shared <see cref="ExpectedData"/> instances.
+    /// </summary>
+    public static AsyncLocal<string?> CurrentVerifySql { get; } = new();
+
+    /// <summary>
     /// Gets a helper instance used to assert that the actual execution results match the expected state.
     /// </summary>
     public SqlTestCaseAssert Assert => new(this);
@@ -150,12 +157,13 @@ public sealed class SqlTestCase : IXunitSerializable
                     command.Parameters.Add(param);
                 }
 
-                // If a VerifySql is provided, execute the main query as a mutation first
-                if (ExpectedData?.VerifySql != null)
+                // If a verification query is provided, execute the main query as a mutation first
+                var verifySql = CurrentVerifySql.Value ?? ExpectedData?.VerifySql;
+                if (!string.IsNullOrWhiteSpace(verifySql))
                 {
                     ActualRowCount = command.ExecuteNonQuery();
-                    
-                    command.CommandText = ExpectedData.VerifySql;
+
+                    command.CommandText = verifySql;
                     command.Parameters.Clear(); // Verify query is assumed parameterless
                 }
 
@@ -178,10 +186,12 @@ public sealed class SqlTestCase : IXunitSerializable
                     actualRows.Add(row);
                 }
 
-                // If no VerifySql was executed, the row count is the number of fetched rows
-                if (ExpectedData?.VerifySql == null)
+                // If no verification query was executed, use affected rows for mutations or fetched row count for queries
+                if (string.IsNullOrWhiteSpace(verifySql))
                 {
-                    ActualRowCount = actualRows.Count;
+                    ActualRowCount = reader.FieldCount == 0 && reader.RecordsAffected >= 0
+                        ? reader.RecordsAffected
+                        : actualRows.Count;
                 }
                 
                 // Serialize actual results if we have data expectations to compare against

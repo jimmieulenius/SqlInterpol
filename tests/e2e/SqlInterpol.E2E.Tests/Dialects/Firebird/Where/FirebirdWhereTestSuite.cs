@@ -1,3 +1,5 @@
+using SqlInterpol.E2E.Tests.Shared.Fixtures;
+using SqlInterpol.E2E.Tests.Shared;
 using SqlInterpol.Configuration;
 using SqlInterpol.Testing.Xunit;
 using SqlInterpol.Tests.Dialects.Firebird;
@@ -22,14 +24,13 @@ public partial class FirebirdWhereTestSuite : FirebirdWhereTestSuiteBase
 
     protected override void ConfigureE2E(SqlTestCase testCase, string testName)
     {
-        var (seed, expectedData) = testName switch
+        SqlTestE2EConfig config = testName switch
         {
-            nameof(Where_SimpleParameter) => (SqlTestDbSeed.Path(testName), WhereExpectedData.SimpleParameter),
-            nameof(Where_InCollection) => (SqlTestDbSeed.Path(testName), WhereExpectedData.InCollection),
+            nameof(Where_SimpleParameter) => new(SqlScriptExecute.Seed(testName), WhereExpectedData.SimpleParameter),
+            nameof(Where_InCollection) => new(SqlScriptExecute.Seed(testName), WhereExpectedData.InCollection),
             _ => _fixture.Unmapped(testName)
         };
 
-        _fixture.PrepareTest(suiteFolder: "Where", seed);
-        testCase.ExpectedData = expectedData;
+        _fixture.PrepareTest(suiteFolder: "Where", config, testCase);
     }
 }

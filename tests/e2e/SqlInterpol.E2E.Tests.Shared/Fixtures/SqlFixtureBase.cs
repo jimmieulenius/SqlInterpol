@@ -8,9 +8,13 @@ using SqlInterpol.Dialects;
 using SqlInterpol.Testing.Xunit;
 using Xunit;
 
-namespace SqlInterpol.E2E.Tests.Framework;
+namespace SqlInterpol.E2E.Tests.Shared;
 
-public abstract class E2EDatabaseTestSuiteBase : IAsyncLifetime
+/// <summary>
+/// Base fixture for live end-to-end (E2E) database test collections, managing connection lifecycle,
+/// per-test database resets, seed script execution, and optional post-execution verification queries.
+/// </summary>
+public abstract class SqlFixtureBase : IAsyncLifetime
 {
     private const string InitFolderName = "$Init";
 
@@ -27,10 +31,19 @@ public abstract class E2EDatabaseTestSuiteBase : IAsyncLifetime
 
     protected abstract SqlDialectKind Dialect { get; }
 
+    /// <summary>
+    /// Gets the active live database connection for the fixture, or <see langword="null"/> if initialization failed.
+    /// </summary>
     public IDbConnection? Connection { get; private set; }
 
+    /// <summary>
+    /// Resets the target database to a clean state before executing seed scripts for the next test case.
+    /// </summary>
     public abstract void ResetDatabase();
 
+    /// <summary>
+    /// Opens and verifies the live database connection, retrying until <see cref="ConnectionTimeout"/> elapses.
+    /// </summary>
     public virtual async Task InitializeAsync()
     {
         var stopwatch = Stopwatch.StartNew();
@@ -71,12 +84,21 @@ public abstract class E2EDatabaseTestSuiteBase : IAsyncLifetime
         }
     }
 
+    /// <summary>
+    /// Disposes the live database connection when the xUnit test collection completes.
+    /// </summary>
     public virtual Task DisposeAsync()
     {
         Connection?.Dispose();
         return Task.CompletedTask;
     }
 
+    /// <summary>
+    /// Creates a dialect-configured <see cref="SqlBuilder"/> and binds the active E2E connection
+    /// to <see cref="SqlTestCase.CurrentConnection"/> unless the current test was explicitly skipped.
+    /// </summary>
+    /// <param name="options">Optional builder configuration overrides.</param>
+    /// <returns>A configured <see cref="SqlBuilder"/> instance.</returns>
     public SqlBuilder CreateBuilder(SqlInterpolOptions? options = null)
     {
         SqlTestCase.CurrentConnection.Value = _isCurrentTestSkipped ? null : Connection;
@@ -84,21 +106,28 @@ public abstract class E2EDatabaseTestSuiteBase : IAsyncLifetime
     }
 
     /// <summary>
-    /// Resets the target database and applies <c>$Init</c> plus test-specific seed scripts.
-    /// Multi-file directories execute in case-insensitive ordinal filename order
+    /// Resets the target database, applies <c>$Init</c> plus the configured seed script,
+    /// binds <see cref="SqlTestE2EConfig.ExpectedData"/> to <paramref name="testCase"/>,
+    /// and loads any optional verification query into <see cref="SqlTestCase.CurrentVerifySql"/>.
+    /// Multi-file seed directories execute in case-insensitive ordinal filename order
     /// (prefix files numerically such as <c>001_CreateTable.sql</c>, <c>002_InsertData.sql</c>).
     /// </summary>
     /// <param name="suiteFolder">The suite folder name under <c>Dialects/{Dialect}/</c>.</param>
-    /// <param name="seed">The mandatory seed configuration or explicit <see cref="SqlTestDbSeed.Skip"/> opt-out.</param>
-    public void PrepareTest(string suiteFolder, SqlTestDbSeed seed)
+    /// <param name="config">The E2E execution, expected data, and optional verification configuration.</param>
+    /// <param name="testCase">The active <see cref="SqlTestCase"/> instance to bind expected data onto.</param>
+    public void PrepareTest(string suiteFolder, SqlTestE2EConfig config, SqlTestCase testCase)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(suiteFolder);
-        ArgumentNullException.ThrowIfNull(seed);
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentNullException.ThrowIfNull(testCase);
 
-        if (seed.Kind == SqlSeedKind.Skip)
+        SqlTestCase.CurrentVerifySql.Value = null;
+
+        if (config.Seed.Kind == SqlScriptExecuteKind.Skip)
         {
             _isCurrentTestSkipped = true;
             SqlTestCase.CurrentConnection.Value = null;
+            testCase.ExpectedData = null;
             return;
         }
 
@@ -125,34 +154,29 @@ public abstract class E2EDatabaseTestSuiteBase : IAsyncLifetime
             ExecuteDirectory(Path.Combine(scriptsRoot, InitFolderName));
         }
 
-        if (seed.Kind == SqlSeedKind.None || string.IsNullOrWhiteSpace(seed.Value))
-            return;
+        // 3. Run test-specific seed script or inline SQL
+        ExecuteTarget(scriptsRoot, config.Seed);
 
-        // 3. Run inline SQL or resolve folder/file path
-        if (seed.Kind == SqlSeedKind.Inline)
-        {
-            ExecuteSql(seed.Value);
-            return;
-        }
+        // 4. Bind expected data and optional post-execution verification query
+        testCase.ExpectedData = config.ExpectedData;
+        SqlTestCase.CurrentVerifySql.Value = ResolveVerifySql(scriptsRoot, config.Verify);
+    }
 
-        var targetPath = Path.Combine(scriptsRoot, seed.Value);
-
-        if (Directory.Exists(targetPath))
-        {
-            ExecuteDirectory(targetPath);
-        }
-        else if (File.Exists(targetPath))
-        {
-            ExecuteFile(targetPath);
-        }
-        else if (File.Exists($"{targetPath}.sql"))
-        {
-            ExecuteFile($"{targetPath}.sql");
-        }
-        else
-        {
-            throw new FileNotFoundException($"E2E seed path not found: {targetPath}");
-        }
+    /// <summary>
+    /// Throws a <see cref="NotImplementedException"/> when a test method in an E2E suite
+    /// has no configured <see cref="SqlTestE2EConfig"/> mapping or explicit <see cref="SqlTestE2EConfig.Skip"/> opt-out.
+    /// </summary>
+    /// <param name="testName">The unmapped test method name.</param>
+    /// <param name="callerFilePath">Automatically populated by the compiler with the calling suite file path.</param>
+    [DoesNotReturn]
+    public SqlTestE2EConfig Unmapped(
+        string testName,
+        [CallerFilePath] string callerFilePath = "")
+    {
+        var suiteName = Path.GetFileNameWithoutExtension(callerFilePath);
+        throw new NotImplementedException(
+            $"No E2E configuration defined for '{testName}' in {suiteName}. " +
+            $"Add a {nameof(SqlTestE2EConfig)} mapping or opt out explicitly with {nameof(SqlTestE2EConfig)}.{nameof(SqlTestE2EConfig.Skip)}().");
     }
 
     private void EnsureConnectionOpen()
@@ -198,19 +222,60 @@ public abstract class E2EDatabaseTestSuiteBase : IAsyncLifetime
         }
     }
 
-    /// <summary>
-    /// Throws a <see cref="NotImplementedException"/> when a test method in an E2E suite
-    /// has no configured seed or explicit <see cref="SqlTestDbSeed.Skip"/> opt-out.
-    /// </summary>
-    [DoesNotReturn]
-    public (SqlTestDbSeed Seed, SqlTestDbData? ExpectedData) Unmapped(
-        string testName,
-        [CallerFilePath] string callerFilePath = "")
+    private void ExecuteTarget(string scriptsRoot, SqlScriptExecute target)
     {
-        var suiteName = Path.GetFileNameWithoutExtension(callerFilePath);
-        throw new NotImplementedException(
-            $"No E2E configuration defined for '{testName}' in {suiteName}. " +
-            $"Add a seed/assertion mapping or opt out explicitly with {nameof(SqlTestDbSeed)}.{nameof(SqlTestDbSeed.Skip)}().");
+        if (target.Kind == SqlScriptExecuteKind.None || string.IsNullOrWhiteSpace(target.Value))
+            return;
+
+        if (target.Kind == SqlScriptExecuteKind.Inline)
+        {
+            ExecuteSql(target.Value);
+            return;
+        }
+
+        var targetPath = Path.Combine(scriptsRoot, target.Value);
+
+        if (Directory.Exists(targetPath))
+        {
+            ExecuteDirectory(targetPath);
+        }
+        else if (File.Exists(targetPath))
+        {
+            ExecuteFile(targetPath);
+        }
+        else if (File.Exists($"{targetPath}.sql"))
+        {
+            ExecuteFile($"{targetPath}.sql");
+        }
+        else
+        {
+            throw new FileNotFoundException($"E2E seed path not found: {targetPath}");
+        }
+    }
+
+    private static string? ResolveVerifySql(string scriptsRoot, SqlScriptExecute? verify)
+    {
+        if (verify is null || verify.Kind is SqlScriptExecuteKind.None or SqlScriptExecuteKind.Skip)
+            return null;
+
+        if (verify.Kind == SqlScriptExecuteKind.Inline)
+            return verify.Value;
+
+        var targetPath = Path.Combine(scriptsRoot, verify.Value);
+
+        if (File.Exists(targetPath))
+            return File.ReadAllText(targetPath);
+
+        if (File.Exists($"{targetPath}.sql"))
+            return File.ReadAllText($"{targetPath}.sql");
+
+        if (Directory.Exists(targetPath))
+        {
+            throw new InvalidOperationException(
+                $"E2E verify target must be a single .sql file, not a directory: {targetPath}");
+        }
+
+        throw new FileNotFoundException($"E2E verify script not found: {targetPath}");
     }
 
     /// <summary>

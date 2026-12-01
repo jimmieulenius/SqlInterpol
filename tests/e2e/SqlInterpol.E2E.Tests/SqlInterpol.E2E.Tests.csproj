@@ -11,7 +11,7 @@
     <IsTestProject Condition="'$(RUN_E2E)' != 'true'">false</IsTestProject>
   </PropertyGroup>
 
-  <!-- Only include the test execution engine if we are running E2E -->
+  <!-- Only include the test execution engine when explicitly running E2E -->
   <ItemGroup Condition="'$(RUN_E2E)' == 'true'">
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.10.1" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.0">
@@ -22,25 +22,14 @@
 
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
-    <PackageReference Include="Dapper" Version="2.1.89" />
-    <PackageReference Include="FirebirdSql.Data.FirebirdClient" Version="10.3.4" />
-    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.0" />
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.12" />
-    <PackageReference Include="MySqlConnector" Version="2.6.2" />
-    <PackageReference Include="Npgsql" Version="10.0.3" />
-    <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="23.26.301" />
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
     <PackageReference Include="xunit" Version="2.9.3" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Using Include="Xunit" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\SqlInterpol\SqlInterpol.csproj" />
     <ProjectReference Include="..\..\..\src\SqlInterpol.Testing.Specifications\SqlInterpol.Testing.Specifications.csproj" />
     <ProjectReference Include="..\..\..\src\SqlInterpol.Testing.Xunit\SqlInterpol.Testing.Xunit.csproj" />
+    <ProjectReference Include="..\SqlInterpol.E2E.Tests.Shared\SqlInterpol.E2E.Tests.Shared.csproj" />
   </ItemGroup>
 
   <ItemGroup>

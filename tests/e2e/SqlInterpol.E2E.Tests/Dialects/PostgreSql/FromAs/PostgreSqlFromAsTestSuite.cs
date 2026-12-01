@@ -1,3 +1,5 @@
+using SqlInterpol.E2E.Tests.Shared.Fixtures;
+using SqlInterpol.E2E.Tests.Shared;
 using SqlInterpol.Configuration;
 using SqlInterpol.Testing.Xunit;
 using SqlInterpol.Tests.Dialects.PostgreSql;
@@ -22,21 +24,20 @@ public partial class PostgreSqlFromAsTestSuite : PostgreSqlFromAsTestSuiteBase
 
     protected override void ConfigureE2E(SqlTestCase testCase, string testName)
     {
-        var (seed, expectedData) = testName switch
+        SqlTestE2EConfig config = testName switch
         {
-            nameof(From_EntityManualAlias) => (SqlTestDbSeed.None, FromAsExpectedData.EntityManualAlias),
-            nameof(From_EntitySqlTableAttribute) => (SqlTestDbSeed.None, FromAsExpectedData.EntitySqlTableAttribute),
-            nameof(From_LiteralTableAsEntityWithoutAttribute) => (SqlTestDbSeed.Path(testName), FromAsExpectedData.LiteralTableAsEntityWithoutAttribute),
-            nameof(From_LiteralTableAsExplicitAliasedEntity) => (SqlTestDbSeed.Path(testName), FromAsExpectedData.LiteralTableAsExplicitAliasedEntity),
-            nameof(From_EntityAsEntityWithSchema) => (SqlTestDbSeed.None, FromAsExpectedData.EntityAsEntityWithSchema),
-            nameof(From_As_EntityAsItsOwnAlias_Inception) => (SqlTestDbSeed.None, FromAsExpectedData.AsEntityAsItsOwnAliasInception),
-            nameof(From_EntityAutoAliasing) => (SqlTestDbSeed.None, FromAsExpectedData.EntityAutoAliasing),
-            nameof(From_EntityAutoAliasing_ManualOverride) => (SqlTestDbSeed.None, FromAsExpectedData.EntityAutoAliasingManualOverride),
-            nameof(From_AutoAliasing_Inception) => (SqlTestDbSeed.None, FromAsExpectedData.AutoAliasingInception),
+            nameof(From_EntityManualAlias) => new(SqlScriptExecute.None, FromAsExpectedData.EntityManualAlias),
+            nameof(From_EntitySqlTableAttribute) => new(SqlScriptExecute.None, FromAsExpectedData.EntitySqlTableAttribute),
+            nameof(From_LiteralTableAsEntityWithoutAttribute) => new(SqlScriptExecute.Seed(testName), FromAsExpectedData.LiteralTableAsEntityWithoutAttribute),
+            nameof(From_LiteralTableAsExplicitAliasedEntity) => new(SqlScriptExecute.Seed(testName), FromAsExpectedData.LiteralTableAsExplicitAliasedEntity),
+            nameof(From_EntityAsEntityWithSchema) => new(SqlScriptExecute.None, FromAsExpectedData.EntityAsEntityWithSchema),
+            nameof(From_As_EntityAsItsOwnAlias_Inception) => new(SqlScriptExecute.None, FromAsExpectedData.AsEntityAsItsOwnAliasInception),
+            nameof(From_EntityAutoAliasing) => new(SqlScriptExecute.None, FromAsExpectedData.EntityAutoAliasing),
+            nameof(From_EntityAutoAliasing_ManualOverride) => new(SqlScriptExecute.None, FromAsExpectedData.EntityAutoAliasingManualOverride),
+            nameof(From_AutoAliasing_Inception) => new(SqlScriptExecute.None, FromAsExpectedData.AutoAliasingInception),
             _ => _fixture.Unmapped(testName)
         };
 
-        _fixture.PrepareTest(suiteFolder: "FromAs", seed);
-        testCase.ExpectedData = expectedData;
+        _fixture.PrepareTest(suiteFolder: "FromAs", config, testCase);
     }
 }

@@ -1,3 +1,5 @@
+using SqlInterpol.E2E.Tests.Shared.Fixtures;
+using SqlInterpol.E2E.Tests.Shared;
 using SqlInterpol.Configuration;
 using SqlInterpol.Testing.Xunit;
 using SqlInterpol.Tests.Dialects.PostgreSql;
@@ -22,15 +24,14 @@ public partial class PostgreSqlFromTestSuite : PostgreSqlFromTestSuiteBase
 
     protected override void ConfigureE2E(SqlTestCase testCase, string testName)
     {
-        var (seed, expectedData) = testName switch
+        SqlTestE2EConfig config = testName switch
         {
-            nameof(From_SingleEntity) => (SqlTestDbSeed.Path(testName), FromExpectedData.SingleEntity),
-            nameof(From_Entity_WithSqlTableNameOnly) => (SqlTestDbSeed.Path(testName), FromExpectedData.EntityWithSqlTableNameOnly),
-            nameof(From_Entity_WithSqlTableNameAndSchema) => (SqlTestDbSeed.Path(testName), FromExpectedData.EntityWithSqlTableNameAndSchema),
+            nameof(From_SingleEntity) => new(SqlScriptExecute.Seed(testName), FromExpectedData.SingleEntity),
+            nameof(From_Entity_WithSqlTableNameOnly) => new(SqlScriptExecute.Seed(testName), FromExpectedData.EntityWithSqlTableNameOnly),
+            nameof(From_Entity_WithSqlTableNameAndSchema) => new(SqlScriptExecute.Seed(testName), FromExpectedData.EntityWithSqlTableNameAndSchema),
             _ => _fixture.Unmapped(testName)
         };
 
-        _fixture.PrepareTest(suiteFolder: "From", seed);
-        testCase.ExpectedData = expectedData;
+        _fixture.PrepareTest(suiteFolder: "From", config, testCase);
     }
 }

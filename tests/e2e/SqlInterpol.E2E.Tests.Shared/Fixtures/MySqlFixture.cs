@@ -1,0 +1,69 @@
+using System.Data;
+using MySqlConnector;
+using SqlInterpol.Configuration;
+using SqlInterpol.Dialects;
+
+namespace SqlInterpol.E2E.Tests.Shared.Fixtures;
+
+/// <summary>
+/// Live E2E database fixture for MySQL, handling connection setup and full schema resets
+/// across the test database and any auxiliary test schemas.
+/// </summary>
+public class MySqlFixture : SqlFixtureBase
+{
+    protected override SqlDialectKind Dialect => SqlDialectKind.MySql;
+
+    protected override IDbConnection CreateConnection() =>
+        new MySqlConnection(SqlFixtureConfig.GetConnectionString(SqlDialectKind.MySql));
+
+    protected override SqlBuilder ConfigureBuilder(SqlInterpolOptions? options = null) =>
+        SqlBuilder.MySql(options);
+
+    /// <summary>
+    /// Drops any non-system schemas created during test execution and recreates the primary MySQL test database.
+    /// </summary>
+    public override void ResetDatabase()
+    {
+        if (Connection is not MySqlConnection mysqlConnection)
+            return;
+
+        var dbName = SqlFixtureConfig.DbName;
+        var extraDatabases = new List<string>();
+
+        using (var listCmd = mysqlConnection.CreateCommand())
+        {
+            listCmd.CommandText = """
+                SELECT SCHEMA_NAME
+                FROM INFORMATION_SCHEMA.SCHEMATA
+                WHERE SCHEMA_NAME NOT IN ('mysql', 'information_schema', 'performance_schema', 'sys')
+                """;
+
+            using var reader = listCmd.ExecuteReader();
+            while (reader.Read())
+            {
+                var schema = reader.GetString(0);
+                if (!string.Equals(schema, dbName, StringComparison.OrdinalIgnoreCase))
+                {
+                    extraDatabases.Add(schema);
+                }
+            }
+        }
+
+        foreach (var schema in extraDatabases)
+        {
+            using var dropExtraCmd = mysqlConnection.CreateCommand();
+            dropExtraCmd.CommandText = $"DROP DATABASE IF EXISTS `{schema.Replace("`", "``")}`;";
+            dropExtraCmd.ExecuteNonQuery();
+        }
+
+        var escapedDb = dbName.Replace("`", "``");
+        using var resetCmd = mysqlConnection.CreateCommand();
+        resetCmd.CommandText = $"""
+            DROP DATABASE IF EXISTS `{escapedDb}`;
+            CREATE DATABASE `{escapedDb}`;
+            USE `{escapedDb}`;
+            """;
+
+        resetCmd.ExecuteNonQuery();
+    }
+}
