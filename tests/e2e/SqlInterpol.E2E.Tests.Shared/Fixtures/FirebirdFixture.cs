@@ -47,30 +47,30 @@ public class FirebirdFixture : SqlFixtureBase
             DECLARE VARIABLE stmt VARCHAR(1024);
             BEGIN
                 -- 1. Drop foreign key constraints first
-                FOR SELECT 'ALTER TABLE "' || TRIM(r.RDB$RELATION_NAME) || '" DROP CONSTRAINT "' || TRIM(r.RDB$CONSTRAINT_NAME) || '"'
-                    FROM RDB$RELATION_CONSTRAINTS r
-                    WHERE r.RDB$CONSTRAINT_TYPE = 'FOREIGN KEY'
+                FOR SELECT 'ALTER TABLE "' || TRIM(rc.RDB$RELATION_NAME) || '" DROP CONSTRAINT "' || TRIM(rc.RDB$CONSTRAINT_NAME) || '"'
+                    FROM RDB$RELATION_CONSTRAINTS rc
+                    WHERE rc.RDB$CONSTRAINT_TYPE = 'FOREIGN KEY'
                     INTO :stmt
                 DO EXECUTE STATEMENT :stmt;
 
                 -- 2. Drop user views
                 FOR SELECT 'DROP VIEW "' || TRIM(r.RDB$RELATION_NAME) || '"'
-                    FROM RDB$RELATIONS
-                    WHERE RDB$SYSTEM_FLAG = 0 AND RDB$VIEW_BLR IS NOT NULL
+                    FROM RDB$RELATIONS r
+                    WHERE COALESCE(r.RDB$SYSTEM_FLAG, 0) = 0 AND r.RDB$VIEW_BLR IS NOT NULL
                     INTO :stmt
                 DO EXECUTE STATEMENT :stmt;
 
                 -- 3. Drop user tables
                 FOR SELECT 'DROP TABLE "' || TRIM(r.RDB$RELATION_NAME) || '"'
-                    FROM RDB$RELATIONS
-                    WHERE RDB$SYSTEM_FLAG = 0 AND RDB$VIEW_BLR IS NULL
+                    FROM RDB$RELATIONS r
+                    WHERE COALESCE(r.RDB$SYSTEM_FLAG, 0) = 0 AND r.RDB$VIEW_BLR IS NULL
                     INTO :stmt
                 DO EXECUTE STATEMENT :stmt;
 
                 -- 4. Drop user generators/sequences
-                FOR SELECT 'DROP GENERATOR "' || TRIM(r.RDB$GENERATOR_NAME) || '"'
-                    FROM RDB$GENERATORS
-                    WHERE RDB$SYSTEM_FLAG = 0
+                FOR SELECT 'DROP GENERATOR "' || TRIM(g.RDB$GENERATOR_NAME) || '"'
+                    FROM RDB$GENERATORS g
+                    WHERE COALESCE(g.RDB$SYSTEM_FLAG, 0) = 0
                     INTO :stmt
                 DO EXECUTE STATEMENT :stmt;
             END
