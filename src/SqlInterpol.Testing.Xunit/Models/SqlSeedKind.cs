@@ -6,6 +6,11 @@ namespace SqlInterpol.Testing.Xunit;
 public enum SqlSeedKind
 {
     /// <summary>
+    /// Indicates that no seeding should be performed.
+    /// </summary>
+    None,
+
+    /// <summary>
     /// Resolves a relative <c>.sql</c> file or directory under <c>Db/Scripts</c>.
     /// </summary>
     Path,

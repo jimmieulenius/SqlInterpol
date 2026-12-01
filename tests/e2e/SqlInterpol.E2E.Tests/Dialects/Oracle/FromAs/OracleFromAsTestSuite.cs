@@ -24,15 +24,15 @@ public partial class OracleFromAsTestSuite : OracleFromAsTestSuiteBase
     {
         var (seed, expectedData) = testName switch
         {
-            nameof(From_EntityManualAlias) => (SqlTestDbSeed.Inline(string.Empty), FromAsExpectedData.EntityManualAlias),
-            nameof(From_EntitySqlTableAttribute) => (SqlTestDbSeed.Inline(string.Empty), FromAsExpectedData.EntitySqlTableAttribute),
+            nameof(From_EntityManualAlias) => (SqlTestDbSeed.None, FromAsExpectedData.EntityManualAlias),
+            nameof(From_EntitySqlTableAttribute) => (SqlTestDbSeed.None, FromAsExpectedData.EntitySqlTableAttribute),
             nameof(From_LiteralTableAsEntityWithoutAttribute) => (SqlTestDbSeed.Path(testName), FromAsExpectedData.LiteralTableAsEntityWithoutAttribute),
             nameof(From_LiteralTableAsExplicitAliasedEntity) => (SqlTestDbSeed.Path(testName), FromAsExpectedData.LiteralTableAsExplicitAliasedEntity),
-            nameof(From_EntityAsEntityWithSchema) => (SqlTestDbSeed.Inline(string.Empty), FromAsExpectedData.EntityAsEntityWithSchema),
-            nameof(From_As_EntityAsItsOwnAlias_Inception) => (SqlTestDbSeed.Inline(string.Empty), FromAsExpectedData.AsEntityAsItsOwnAliasInception),
-            nameof(From_EntityAutoAliasing) => (SqlTestDbSeed.Inline(string.Empty), FromAsExpectedData.EntityAutoAliasing),
-            nameof(From_EntityAutoAliasing_ManualOverride) => (SqlTestDbSeed.Inline(string.Empty), FromAsExpectedData.EntityAutoAliasingManualOverride),
-            nameof(From_AutoAliasing_Inception) => (SqlTestDbSeed.Inline(string.Empty), FromAsExpectedData.AutoAliasingInception),
+            nameof(From_EntityAsEntityWithSchema) => (SqlTestDbSeed.None, FromAsExpectedData.EntityAsEntityWithSchema),
+            nameof(From_As_EntityAsItsOwnAlias_Inception) => (SqlTestDbSeed.None, FromAsExpectedData.AsEntityAsItsOwnAliasInception),
+            nameof(From_EntityAutoAliasing) => (SqlTestDbSeed.None, FromAsExpectedData.EntityAutoAliasing),
+            nameof(From_EntityAutoAliasing_ManualOverride) => (SqlTestDbSeed.None, FromAsExpectedData.EntityAutoAliasingManualOverride),
+            nameof(From_AutoAliasing_Inception) => (SqlTestDbSeed.None, FromAsExpectedData.AutoAliasingInception),
             _ => _fixture.Unmapped(testName)
         };
 

@@ -22,6 +22,12 @@ public sealed record SqlTestDbSeed
     }
 
     /// <summary>
+    /// Indicates that no test-specific seed script is required beyond database reset
+    /// and any optional suite-level <c>$Init</c> scripts.
+    /// </summary>
+    public static SqlTestDbSeed None { get; } = new(string.Empty, SqlSeedKind.None);
+
+    /// <summary>
     /// Creates a seed targeting a relative file or folder inside the suite's <c>Db/Scripts</c> directory.
     /// When targeting a folder, <c>.sql</c> files execute in case-insensitive ordinal filename order
     /// (use numeric prefixes such as <c>001_CreateTable.sql</c>, <c>002_InsertData.sql</c>).

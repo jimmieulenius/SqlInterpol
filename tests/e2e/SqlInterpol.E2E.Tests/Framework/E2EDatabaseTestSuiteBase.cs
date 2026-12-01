@@ -125,7 +125,7 @@ public abstract class E2EDatabaseTestSuiteBase : IAsyncLifetime
             ExecuteDirectory(Path.Combine(scriptsRoot, InitFolderName));
         }
 
-        if (string.IsNullOrWhiteSpace(seed.Value))
+        if (seed.Kind == SqlSeedKind.None || string.IsNullOrWhiteSpace(seed.Value))
             return;
 
         // 3. Run inline SQL or resolve folder/file path
