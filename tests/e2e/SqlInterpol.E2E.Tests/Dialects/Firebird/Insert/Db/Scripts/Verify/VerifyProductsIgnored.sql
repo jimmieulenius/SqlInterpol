@@ -1,0 +1,3 @@
+SELECT "Id", "PROD_NAME"
+FROM "Products"
+ORDER BY "Id"

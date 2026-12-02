@@ -1,0 +1,25 @@
+CREATE SCHEMA `dbo`;
+
+CREATE TABLE `dbo`.`Products` (
+    `Id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    `PROD_NAME` VARCHAR(100) NOT NULL,
+    `IsActive` TINYINT(1) NOT NULL DEFAULT 0,
+    `CategoryId` INT NOT NULL DEFAULT 0,
+    `Price` DECIMAL(10, 2) NOT NULL DEFAULT 0
+);
+
+CREATE TABLE `dbo`.`Orders` (
+    `Id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    `CustomerId` INT NOT NULL DEFAULT 0,
+    `order_status` VARCHAR(50) NOT NULL,
+    `Total` DECIMAL(10, 2) NOT NULL,
+    `CategoryId` INT NOT NULL DEFAULT 0,
+    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE `tbl_complex_products` (
+    `Id` INT PRIMARY KEY,
+    `Name` VARCHAR(100) NOT NULL,
+    `Status` INT NOT NULL,
+    `Category` VARCHAR(50) NOT NULL
+);

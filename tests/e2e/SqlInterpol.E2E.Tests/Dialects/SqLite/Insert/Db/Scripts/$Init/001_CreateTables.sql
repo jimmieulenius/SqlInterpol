@@ -1,0 +1,23 @@
+CREATE TABLE "Products" (
+    "Id" INTEGER PRIMARY KEY,
+    "PROD_NAME" TEXT NOT NULL,
+    "IsActive" INTEGER NOT NULL DEFAULT 0,
+    "CategoryId" INTEGER NOT NULL DEFAULT 0,
+    "Price" DECIMAL(10, 2) NOT NULL DEFAULT 0
+);
+
+CREATE TABLE "Orders" (
+    "Id" INTEGER PRIMARY KEY,
+    "CustomerId" INTEGER NOT NULL DEFAULT 0,
+    "order_status" TEXT NOT NULL,
+    "Total" DECIMAL(10, 2) NOT NULL,
+    "CategoryId" INTEGER NOT NULL DEFAULT 0,
+    "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE "tbl_complex_products" (
+    "Id" INTEGER PRIMARY KEY,
+    "Name" TEXT NOT NULL,
+    "Status" INTEGER NOT NULL,
+    "Category" TEXT NOT NULL
+);
