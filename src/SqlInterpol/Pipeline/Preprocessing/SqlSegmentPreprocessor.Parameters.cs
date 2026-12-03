@@ -1,4 +1,5 @@
 using System.Collections;
+using SqlInterpol.Configuration;
 using SqlInterpol.Schema;
 using SqlInterpol.Segments;
 
@@ -8,6 +9,16 @@ public partial class SqlSegmentPreprocessor
 {
     private bool ProcessUnresolved(SqlSegment segment, IReadOnlyList<SqlSegment> segments, SqlPreprocessorState state)
     {
+        // Wrapped parameters (db.In(...) / db.Out<T>()) carry explicit ClrType + Metadata and are guaranteed scalars.
+        if (segment.Type == SqlSegmentType.Parameter && segment.ClrType is not null)
+        {
+            string key = state.Context is ISqlContextInternal internalCtx
+                ? internalCtx.AddParameter(segment.Value, segment.ClrType, segment.Metadata)
+                : state.Context.AddParameter(segment.Value, segment.ClrType);
+            state.Refined.Add(new SqlSegment(SqlSegmentType.Parameter, key, segment.RenderMode, segment.Tags));
+            return true;
+        }
+
         if (segment.Type != SqlSegmentType.Unresolved) return false;
         var value = segment.Value;
         
@@ -25,7 +36,6 @@ public partial class SqlSegmentPreprocessor
                 var entityMeta = SqlMetadataRegistry.GetMetadata(entity.ModelType);
                 var columns = new List<ISqlFragment>(entityMeta.Columns.Count);
                 
-                // FIX: Deterministic alphabetical sorting for SELECT * queries to guarantee JIT matches AOT test assertions!
                 var sortedCols = entityMeta.Columns.OrderBy(c => c.Key.Name).ToList();
 
                 foreach (var col in sortedCols)
@@ -66,7 +76,7 @@ public partial class SqlSegmentPreprocessor
                 if (entityMember != null)
                 {
                     var colRef = new SqlColumnReference(state.ActiveEntityTarget.Reference, entityMeta.Columns[entityMember], prop.Name);
-                    assignments.Add(new SqlAssignmentFragment(colRef, Sql.Arg(prop.Name)));
+                    assignments.Add(new SqlAssignmentFragment(colRef, Sql.Arg(prop.Name), prop.PropertyType));
                 }
             }
 
@@ -84,7 +94,6 @@ public partial class SqlSegmentPreprocessor
         if (value != null && value.GetType().IsClass && value is not string && value is not ISqlFragment)
         {
             bool isIterable = value is IEnumerable && value is not byte[];
-            // Determine context comprehensively using ActiveDmlKeyword for safety
             bool isInsertContext = string.Equals(state.ActiveDmlKeyword, SqlKeyword.Insert.Value, StringComparison.OrdinalIgnoreCase) ||
                                    string.Equals(state.CurrentKeyword, SqlKeyword.Insert.Value, StringComparison.OrdinalIgnoreCase) ||
                                    string.Equals(state.CurrentKeyword, SqlKeyword.Into.Value, StringComparison.OrdinalIgnoreCase) ||
@@ -160,14 +169,37 @@ public partial class SqlSegmentPreprocessor
                 return true;
             }
 
+            var elementClrType = TryGetEnumerableElementType(segment.ClrType ?? databaseIterable.GetType());
             var parameterizedKeys = new List<string>(estimatedCount);
-            foreach (var element in databaseIterable) parameterizedKeys.Add(state.Context.AddParameter(element));
+            foreach (var element in databaseIterable)
+            {
+                parameterizedKeys.Add(state.Context.AddParameter(element, elementClrType ?? element?.GetType() ?? typeof(object)));
+            }
             state.Refined.Add(new SqlSegment(SqlSegmentType.Raw, new SqlRawCollectionFragment(parameterizedKeys), segment.RenderMode, segment.Tags));
             return true;
         }
 
-        string registeredParamKey = state.Context.AddParameter(value);
+        var clrType = segment.ClrType ?? value?.GetType() ?? typeof(object);
+        string registeredParamKey = state.Context is ISqlContextInternal scalarCtx
+            ? scalarCtx.AddParameter(value, clrType, segment.Metadata)
+            : state.Context.AddParameter(value, clrType);
         state.Refined.Add(new SqlSegment(SqlSegmentType.Parameter, registeredParamKey, segment.RenderMode, segment.Tags));
         return true;
+    }
+
+    private static Type? TryGetEnumerableElementType(Type? type)
+    {
+        if (type is null || type == typeof(string)) return null;
+        if (type.IsArray) return type.GetElementType();
+        if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IEnumerable<>))
+            return type.GetGenericArguments()[0];
+
+        foreach (var iface in type.GetInterfaces())
+        {
+            if (iface.IsGenericType && iface.GetGenericTypeDefinition() == typeof(IEnumerable<>))
+                return iface.GetGenericArguments()[0];
+        }
+
+        return null;
     }
 }

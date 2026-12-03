@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Data;
 using System.Runtime.CompilerServices;
 using SqlInterpol.Pipeline;
 using SqlInterpol.Schema;
@@ -36,6 +37,18 @@ public ref struct SqlQueryInterpolatedStringHandler
         public object? ObjectValue;
 
         /// <summary>
+        /// The declared CLR type captured at <c>AppendFormatted&lt;T&gt;</c>, preserved even when
+        /// <see cref="ObjectValue"/> is <see langword="null"/>.
+        /// </summary>
+        public Type? ClrType;
+
+        /// <summary>
+        /// Optional cold-path metadata sidecar populated for <see cref="SqlQueryInputParameter{T}"/>
+        /// overrides and <see cref="SqlQueryOutputParameter{T}"/> handles.
+        /// </summary>
+        internal SqlQueryParameterMetadata? Metadata;
+
+        /// <summary>
         /// The C# source expression captured via
         /// <see cref="System.Runtime.CompilerServices.CallerArgumentExpressionAttribute"/>
         /// (e.g., <c>"p.Name"</c>), used for entity variable and property column resolution.
@@ -65,8 +78,71 @@ public ref struct SqlQueryInterpolatedStringHandler
     public void AppendFormatted<T>(T value, string? format = null, [CallerArgumentExpression("value")] string? expression = null)
     {
         if (_count >= _holes.Length) GrowBuffer();
-        // DEFERRED EXECUTION: Zero allocations here except for necessary value boxing!
-        _holes[_count++] = new PendingHole { IsLiteral = false, ObjectValue = value, StringValue = format, Expression = expression };
+        _holes[_count++] = new PendingHole
+        {
+            IsLiteral = false,
+            ObjectValue = value,
+            ClrType = typeof(T),
+            StringValue = format,
+            Expression = expression
+        };
+    }
+
+    /// <summary>
+    /// Captures a stack-only <see cref="SqlQueryInputParameter{T}"/> without boxing the wrapper struct.
+    /// </summary>
+    public void AppendFormatted<T>(SqlQueryInputParameter<T> param, string? format = null, [CallerArgumentExpression("param")] string? expression = null)
+    {
+        if (_count >= _holes.Length) GrowBuffer();
+
+        SqlQueryParameterMetadata? metadata =
+            param.DbType.HasValue || param.Size.HasValue || param.Precision.HasValue || param.Scale.HasValue
+                ? new SqlQueryParameterMetadata
+                {
+                    Direction = ParameterDirection.Input,
+                    DbType = param.DbType,
+                    Size = param.Size,
+                    Precision = param.Precision,
+                    Scale = param.Scale
+                }
+                : null;
+
+        _holes[_count++] = new PendingHole
+        {
+            IsLiteral = false,
+            ObjectValue = param.Value,
+            ClrType = typeof(T),
+            Metadata = metadata,
+            StringValue = format,
+            Expression = expression
+        };
+    }
+
+    /// <summary>
+    /// Captures a <see cref="SqlQueryOutputParameter{T}"/> handle for Output, InputOutput, or ReturnValue binding.
+    /// </summary>
+    public void AppendFormatted<T>(SqlQueryOutputParameter<T> param, string? format = null, [CallerArgumentExpression("param")] string? expression = null)
+    {
+        ArgumentNullException.ThrowIfNull(param);
+        if (_count >= _holes.Length) GrowBuffer();
+
+        _holes[_count++] = new PendingHole
+        {
+            IsLiteral = false,
+            ObjectValue = param.Direction == ParameterDirection.InputOutput ? param.Value : null,
+            ClrType = typeof(T),
+            Metadata = new SqlQueryParameterMetadata
+            {
+                Direction = param.Direction,
+                DbType = param.DbType,
+                Size = param.Size,
+                Precision = param.Precision,
+                Scale = param.Scale,
+                OutputTarget = param
+            },
+            StringValue = format,
+            Expression = expression
+        };
     }
 
     private void GrowBuffer()
@@ -74,14 +150,13 @@ public ref struct SqlQueryInterpolatedStringHandler
         int newSize = _holes.Length * 2;
         var newArray = ArrayPool<PendingHole>.Shared.Rent(newSize);
         _holes.AsSpan(0, _count).CopyTo(newArray);
+        _holes.AsSpan(0, _count).Clear();
         ArrayPool<PendingHole>.Shared.Return(_holes);
         _holes = newArray;
     }
 
     /// <summary>
     /// Retrieves the raw, unevaluated object passed into the interpolation hole.
-    /// Used by the AOT compiler to safely extract schema metadata (like FallbackAlias)
-    /// without triggering runtime column expansions or value mutations.
     /// </summary>
     public object? GetRawObject(int formattedHoleIndex)
     {
@@ -107,15 +182,8 @@ public ref struct SqlQueryInterpolatedStringHandler
     }
 
     /// <summary>
-    /// Evaluates a specific formatted hole on demand. Used exclusively by the AOT interceptor
-    /// to access individual holes by index without iterating the full buffer.
+    /// Evaluates a specific formatted hole on demand. Used exclusively by the AOT interceptor.
     /// </summary>
-    /// <param name="formattedHoleIndex">The zero-based index into the formatted (non-literal) holes only.</param>
-    /// <returns>The evaluated <see cref="SqlSegment"/> for the requested hole.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">
-    /// Thrown when <paramref name="formattedHoleIndex"/> exceeds the number of formatted holes
-    /// captured by this handler.
-    /// </exception>
     public SqlSegment GetSegment(int formattedHoleIndex)
     {
         int holeCount = 0;
@@ -135,9 +203,7 @@ public ref struct SqlQueryInterpolatedStringHandler
     }
 
     /// <summary>
-    /// Invoked by the JIT engine to lazily evaluate the full segment structure when AOT
-    /// interception is not available. Transfers all accumulated holes into
-    /// <paramref name="destination"/> and returns the pooled buffer to <see cref="System.Buffers.ArrayPool{T}"/>.
+    /// Evaluates all accumulated holes into <paramref name="destination"/> and clears/returns the pooled buffer.
     /// </summary>
     internal void TransferSegments(List<SqlSegment> destination)
     {
@@ -152,7 +218,6 @@ public ref struct SqlQueryInterpolatedStringHandler
             {
                 var segment = EvaluateHole(ref hole);
 
-                // Formatting indentation
                 if (segment.Type == SqlSegmentType.Raw && segment.Value is SqlSegmentCollectionFragment collection)
                 {
                     string indent = string.Empty;
@@ -186,20 +251,30 @@ public ref struct SqlQueryInterpolatedStringHandler
 
         if (_holes != null)
         {
+            _holes.AsSpan(0, _count).Clear();
             ArrayPool<PendingHole>.Shared.Return(_holes);
             _holes = null!;
         }
     }
 
-    // SEGMENT EVALUATION AND REFLECTION ARE DEFERRED HERE
     private SqlSegment EvaluateHole(ref PendingHole hole)
     {
+        // Fast path: db.In(...) / db.Out<T>() holes carry explicit metadata and are guaranteed scalars.
+        if (hole.Metadata is not null)
+        {
+            var metaClrType = hole.ClrType ?? hole.ObjectValue?.GetType() ?? typeof(object);
+            return new SqlSegment(SqlSegmentType.Parameter, hole.ObjectValue)
+            {
+                ClrType = metaClrType,
+                Metadata = hole.Metadata
+            };
+        }
+
         var value = hole.ObjectValue;
         var format = hole.StringValue;
         var expression = hole.Expression;
         SqlRenderMode? explicitMode = null;
 
-        // Automatically unwrap strongly-typed render extensions
         if (value is ISqlRenderModifier modifier)
         {
             value = modifier.Value;
@@ -207,13 +282,10 @@ public ref struct SqlQueryInterpolatedStringHandler
             
             if (!string.IsNullOrEmpty(modifier.OriginalExpression))
             {
-                // The compiler's CallerArgumentExpression cleanly extracted the base (e.g. "p" or "p.Name")
                 expression = modifier.OriginalExpression;
             }
             else if (!string.IsNullOrEmpty(expression))
             {
-                // Fallback: compiler bug where it only captured the outer AppendFormatted expression.
-                // We have "p.AsDeclaration()" or "p.Name.AsColumn()". We need to strip the method call.
                 int lastDot = expression!.LastIndexOf('.');
                 if (lastDot > 0)
                 {
@@ -289,15 +361,12 @@ public ref struct SqlQueryInterpolatedStringHandler
                             }
                         }
 
-                        // PREVENT JIT FROM EXPANDING INTO COLUMNS FOR ALIAS/BASE EXPLICIT MODES
                         if (mode == SqlRenderMode.AliasOnly || mode == SqlRenderMode.BaseName)
                         {
                             var refSegment = _builder.ProcessValue(standardEntityBase.Reference);
                             return new SqlSegment(refSegment.Type, refSegment.Value, mode.Value, refSegment.Tags);
                         }
 
-                        // FULL ENTITY PASS-THROUGH FOR DECLARATIONS AND DEFAULTS 
-                        // (Allows SqlBuilder to natively detect DML context and safely strip auto-aliases)
                         var segmentResult = _builder.ProcessValue(tableEntity);
                         if (mode != null)
                         {
@@ -347,6 +416,7 @@ public ref struct SqlQueryInterpolatedStringHandler
             }
         }
 
-        return _builder.ProcessValue(value);
+        var plainClrType = hole.ClrType ?? value?.GetType() ?? typeof(object);
+        return _builder.ProcessValue(value, plainClrType, null);
     }
 }

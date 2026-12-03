@@ -18,11 +18,6 @@ public partial class SqlBuilder : ISqlEntityRegistry
     private List<SqlSegment> _segments = [];
     private readonly List<ISqlEntityBase> _entities = [];
 
-    /// <summary>
-    /// Maps well-known segment tags to their required <see cref="SqlFeature"/> and human-readable
-    /// feature name. Adding a new feature only requires a new entry here — no changes to the
-    /// validation loop in <see cref="BuildSegments"/>.
-    /// </summary>
     private static readonly IReadOnlyDictionary<string, (SqlFeature Feature, string Name)> _tagFeatureMap =
         new Dictionary<string, (SqlFeature, string)>(StringComparer.OrdinalIgnoreCase)
         {
@@ -34,10 +29,6 @@ public partial class SqlBuilder : ISqlEntityRegistry
             [SqlSegmentTag.UpdateAsKeyword]   = (SqlFeature.UpdateAs,   "UPDATE with target alias"),
         };
 
-
-    /// <summary>
-    /// Tracks variable names mapped from caller argument expressions for zero-allocation property routing.
-    /// </summary>
     internal Dictionary<string, ISqlEntityBase> ScopedVariables { get; } = new(StringComparer.Ordinal);
 
     /// <summary>
@@ -63,15 +54,12 @@ public partial class SqlBuilder : ISqlEntityRegistry
     
     /// <summary>
     /// Gets the current index of the segment being rendered within the timeline. 
-    /// Used natively by dialects to calculate subquery and CTE declaration layouts.
     /// </summary>
     public int CurrentRenderIndex { get; internal set; }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SqlBuilder"/> class for the specified dialect.
     /// </summary>
-    /// <param name="dialect">The SQL dialect that controls identifier quoting, feature support, and segment rewriting.</param>
-    /// <param name="options">Optional configuration options. Falls back to dialect defaults if null.</param>
     public SqlBuilder(ISqlDialect dialect, SqlInterpolOptions? options = null)
     {
         var finalOptions = SqlInterpolOptions.GetOptions(dialect, options);
@@ -93,10 +81,7 @@ public partial class SqlBuilder : ISqlEntityRegistry
 
     /// <summary>
     /// Appends an interpolated SQL string to the current query being built.
-    /// Interpolated values are automatically parameterized; SQL literals are passed through as-is.
     /// </summary>
-    /// <param name="handler">The interpolated string handler capturing SQL text literals and typed interpolation holes.</param>
-    /// <returns>The current builder instance for method chaining.</returns>
     public SqlBuilder Append([InterpolatedStringHandlerArgument("")] ref SqlQueryInterpolatedStringHandler handler)
     {
         handler.TransferSegments(_segments);
@@ -106,14 +91,11 @@ public partial class SqlBuilder : ISqlEntityRegistry
     /// <summary>
     /// Appends a newline to the current query.
     /// </summary>
-    /// <returns>The current builder instance for method chaining.</returns>
     public SqlBuilder AppendLine() => Append(Environment.NewLine);
 
     /// <summary>
     /// Appends an interpolated SQL string followed by a newline to the current query.
     /// </summary>
-    /// <param name="handler">The interpolated string handler capturing SQL text literals and typed interpolation holes.</param>
-    /// <returns>The current builder instance for method chaining.</returns>
     public SqlBuilder AppendLine([InterpolatedStringHandlerArgument("")] ref SqlQueryInterpolatedStringHandler handler)
     {
         Append(ref handler);
@@ -123,21 +105,17 @@ public partial class SqlBuilder : ISqlEntityRegistry
     /// <summary>
     /// Clears all accumulated segments and resets the builder's internal parameter state, making it ready for a new query.
     /// </summary>
-    /// <returns>The current builder instance for method chaining.</returns>
     public virtual SqlBuilder Clear()
     {
         _segments.Clear();
         Context.Reset();
-        IsAotIntercepted = false; // Reset the telemetry tracking flag
+        IsAotIntercepted = false;
         return this;
     }
 
     /// <summary>
-    /// Parses an inline interpolated SQL string into a frozen, lightweight intermediate representation fragment
-    /// without modifying this builder's master statement stream.
+    /// Parses an inline interpolated SQL string into a frozen intermediate representation fragment.
     /// </summary>
-    /// <param name="handler">The compiler-routed interpolation handler tracking the token stream.</param>
-    /// <returns>A fragment representing the parsed string.</returns>
     public ISqlFragment Fragment([InterpolatedStringHandlerArgument("")] ref SqlQueryInterpolatedStringHandler handler)
     {
         var segments = new List<SqlSegment>();
@@ -147,11 +125,8 @@ public partial class SqlBuilder : ISqlEntityRegistry
     }
 
     /// <summary>
-    /// Builds a frozen sequence fragment imperatively via a callback. Useful for dynamic loops 
-    /// while securely sharing the parent's entity scopes.
+    /// Builds a frozen sequence fragment imperatively via a callback.
     /// </summary>
-    /// <param name="buildAction">The delegate used to conditionally append fragments.</param>
-    /// <returns>A fragment representing the parsed sequence.</returns>
     public ISqlFragment Fragment(Action<SqlBuilder> buildAction)
     {
         var subBuilder = new SqlBuilder(Context.Dialect, Context.Options);
@@ -167,11 +142,8 @@ public partial class SqlBuilder : ISqlEntityRegistry
     }
 
     /// <summary>
-    /// Compiles an interpolated SQL string into a high-performance, reusable template.
-    /// The resulting template bypasses stream processing during execution, natively injecting arguments in O(1) time.
+    /// Compiles an interpolated SQL string into a reusable template.
     /// </summary>
-    /// <param name="handler">The compiler-routed interpolation handler tracking the token stream.</param>
-    /// <returns>The compiled SQL template.</returns>
     public ISqlTemplate Template([InterpolatedStringHandlerArgument("")] ref SqlQueryInterpolatedStringHandler handler)
     {
         var segments = new List<SqlSegment>();
@@ -225,12 +197,8 @@ public partial class SqlBuilder : ISqlEntityRegistry
     }
 
     /// <summary>
-    /// Compiles an interpolated SQL string into a high-performance, reusable template,
-    /// assigning it to the output parameter and returning the builder to allow fluent chaining.
+    /// Compiles an interpolated SQL string into a reusable template, assigning it to the output parameter.
     /// </summary>
-    /// <param name="template">The compiled SQL template.</param>
-    /// <param name="handler">The compiler-routed interpolation handler tracking the token stream.</param>
-    /// <returns>The current builder instance for method chaining.</returns>
     public SqlBuilder Template(out ISqlTemplate template, [InterpolatedStringHandlerArgument("")] ref SqlQueryInterpolatedStringHandler handler)
     {
 #pragma warning disable SQLIA07
@@ -240,11 +208,8 @@ public partial class SqlBuilder : ISqlEntityRegistry
     }
 
     /// <summary>
-    /// Captures the SQL written by the action into an isolated buildable query scope,
-    /// without affecting the segments accumulated on the outer builder.
+    /// Captures the SQL written by the action into an isolated buildable query scope.
     /// </summary>
-    /// <param name="action">The delegate defining the query.</param>
-    /// <returns>The captured SQL query.</returns>
     public ISqlQuery Query(Action action)
     {
         var mainSegments = _segments;
@@ -264,15 +229,8 @@ public partial class SqlBuilder : ISqlEntityRegistry
     }
 
     /// <summary>
-    /// Builds all accumulated segments into a result containing the rendered SQL string
-    /// and the dictionary of extracted parameters.
+    /// Builds all accumulated segments into a result containing the rendered SQL string and typed parameters.
     /// </summary>
-    /// <param name="arguments">An optional anonymous object containing global template arguments.</param>
-    /// <param name="clear">When <see langword="true"/> (default), <see cref="Clear"/> is called after building.</param>
-    /// <param name="callerMemberName">Automatically populated by the compiler for telemetry tracking.</param>
-    /// <param name="callerFilePath">Automatically populated by the compiler for telemetry tracking.</param>
-    /// <param name="callerLineNumber">Automatically populated by the compiler for telemetry tracking.</param>
-    /// <returns>The query result ready for execution.</returns>
     public SqlQueryResult Build(
         object? arguments = null, 
         bool clear = true,
@@ -284,13 +242,11 @@ public partial class SqlBuilder : ISqlEntityRegistry
         {
             var options = Context.Options;
 
-            // Fast path: No telemetry requested
             if (options.OnQueryBuilt == null)
             {
                 return BuildSegments(_segments, arguments);
             }
 
-            // Telemetry path
             var sw = Stopwatch.StartNew();
             var result = BuildSegments(_segments, arguments);
             sw.Stop();
@@ -308,7 +264,6 @@ public partial class SqlBuilder : ISqlEntityRegistry
         }
         finally
         {
-            // ALWAYS capture the AOT state and clean up, even if dialect validation throws!
             LastBuildWasAotIntercepted = IsAotIntercepted;
             
             if (clear)
@@ -321,12 +276,6 @@ public partial class SqlBuilder : ISqlEntityRegistry
     /// <summary>
     /// Builds a previously captured query into a result.
     /// </summary>
-    /// <param name="query">The isolated query to build.</param>
-    /// <param name="arguments">An optional anonymous object containing global template arguments.</param>
-    /// <param name="callerMemberName">Automatically populated by the compiler for telemetry tracking.</param>
-    /// <param name="callerFilePath">Automatically populated by the compiler for telemetry tracking.</param>
-    /// <param name="callerLineNumber">Automatically populated by the compiler for telemetry tracking.</param>
-    /// <returns>The query result ready for execution.</returns>
     public SqlQueryResult Build(
         ISqlQuery query, 
         object? arguments = null,
@@ -338,13 +287,11 @@ public partial class SqlBuilder : ISqlEntityRegistry
         {
             var options = Context.Options;
 
-            // Fast path: No telemetry requested
             if (options.OnQueryBuilt == null)
             {
                 return BuildSegments(query.Segments, arguments);
             }
 
-            // Telemetry path
             var sw = Stopwatch.StartNew();
             var result = BuildSegments(query.Segments, arguments);
             sw.Stop();
@@ -362,7 +309,6 @@ public partial class SqlBuilder : ISqlEntityRegistry
         }
         finally
         {
-            // ALWAYS capture the AOT state, even if dialect validation throws!
             LastBuildWasAotIntercepted = IsAotIntercepted;
         }
     }
@@ -396,7 +342,10 @@ public partial class SqlBuilder : ISqlEntityRegistry
                     if (getters != null && getters.TryGetValue(argName, out var getter))
                     {
                         object? val = getter(arguments!);
-                        resolvedSegments[i] = new SqlSegment(SqlSegmentType.Unresolved, val);
+                        resolvedSegments[i] = new SqlSegment(SqlSegmentType.Unresolved, val)
+                        {
+                            ClrType = val?.GetType() ?? typeof(object)
+                        };
                         resolved = true;
                     }
 
@@ -453,7 +402,7 @@ public partial class SqlBuilder : ISqlEntityRegistry
                     CurrentRenderIndex = i;
                     vsb.Append(Renderer.Render(Context, compiledSegments[i], i, compiledSegments) ?? string.Empty);
                 }
-                return new SqlQueryResult(vsb.ToString(), Context.Parameters.AsReadOnly());
+                return new SqlQueryResult(vsb.ToString(), Context.GetParameters());
             }
             finally
             {
@@ -462,7 +411,6 @@ public partial class SqlBuilder : ISqlEntityRegistry
         }
         finally
         {
-            // Restore context to prevent cross-thread test pollution
             SqlMetadataRegistry.ActiveOptions.Value = previousOptions;
         }
     }
@@ -480,11 +428,21 @@ public partial class SqlBuilder : ISqlEntityRegistry
         if (value is ISqlEntityBase entity) 
             return new SqlSegment(SqlSegmentType.Unresolved, entity);
 
-        // Explicit structural fragments bypass parameterization
         if (value is ISqlFragment fragment) 
             return new SqlSegment(SqlSegmentType.Raw, fragment);
 
         return new SqlSegment(SqlSegmentType.Unresolved, value);
+    }
+
+    internal SqlSegment ProcessValue(object? value, Type clrType, SqlQueryParameterMetadata? metadata)
+    {
+        if (value is SqlSegment or ISqlFragment or ISqlEntityBase)
+            return ProcessValue(value);
+
+        if (metadata is null)
+            return new SqlSegment(SqlSegmentType.Unresolved, value) { ClrType = clrType };
+
+        return new SqlSegment(SqlSegmentType.Parameter, value) { ClrType = clrType, Metadata = metadata };
     }
 
     ISqlEntityBase<T> ISqlEntityRegistry.RegisterEntity<T>(string? name, string? schema, string? alias)

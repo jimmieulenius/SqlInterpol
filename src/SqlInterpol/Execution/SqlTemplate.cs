@@ -47,8 +47,7 @@ public class SqlTemplate(string formatString, SqlTemplateArgument[] arguments) :
                 }
             }
             
-            // Injects the value into the parent timeline and generates a native marker (e.g. @p5)
-            paramNames[i] = context.AddParameter(val);
+            paramNames[i] = context.AddParameter(val, val?.GetType() ?? typeof(object));
         }
         
         return string.Format(_formatString, (object[])paramNames);

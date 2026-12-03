@@ -7,7 +7,7 @@ namespace SqlInterpol.Pipeline;
 /// <summary>
 /// The default implementation of <see cref="ISqlSegmentRenderer"/> that converts individual
 /// <see cref="SqlSegment"/> instances to their rendered SQL strings, handling entity promotion,
-/// subquery alias injection, and render-mode resolution.
+/// subquery alias injection, deferred parameter registration, and render-mode resolution.
 /// </summary>
 public class SqlSegmentRenderer : ISqlSegmentRenderer
 {
@@ -33,7 +33,6 @@ public class SqlSegmentRenderer : ISqlSegmentRenderer
                 {
                     bool isCte = false;
                     int lookahead = index + 1;
-                    // 🌟 FIX: Allow Raw strings
                     while (lookahead < segments.Count && (segments[lookahead].Type == SqlSegmentType.Literal || segments[lookahead].Type == SqlSegmentType.Raw) && string.IsNullOrWhiteSpace(segments[lookahead].Value as string)) lookahead++;
 
                     if (lookahead < segments.Count && (segments[lookahead].Type == SqlSegmentType.Literal || segments[lookahead].Type == SqlSegmentType.Raw))
@@ -158,6 +157,13 @@ public class SqlSegmentRenderer : ISqlSegmentRenderer
             }
 
             case SqlSegmentType.Parameter:
+                // Deferred parameter segment emitted by a rewriter (e.g. Oracle RETURNING ... INTO).
+                if (segment.ClrType is not null)
+                {
+                    return context is ISqlContextInternal internalCtx
+                        ? internalCtx.AddParameter(segment.Value, segment.ClrType, segment.Metadata)
+                        : context.AddParameter(segment.Value, segment.ClrType);
+                }
                 return segment.Value?.ToString() ?? string.Empty;
 
             case SqlSegmentType.Raw:
@@ -198,7 +204,6 @@ public class SqlSegmentRenderer : ISqlSegmentRenderer
     {
         if (segment.Value is SqlColumnReferenceBase)
         {
-            // 🌟 FIX: Allow Raw strings
             if (index > 0 && (segments[index - 1].Type == SqlSegmentType.Literal || segments[index - 1].Type == SqlSegmentType.Raw))
             {
                 var prevText = segments[index - 1].Value?.ToString()?.TrimEnd();
@@ -215,7 +220,6 @@ public class SqlSegmentRenderer : ISqlSegmentRenderer
 
         if (segment.Value is not ISqlEntityBase entity) return SqlRenderMode.Default;
 
-        // 🌟 FIX: Allow Raw strings
         if (index > 0 && (segments[index - 1].Type == SqlSegmentType.Literal || segments[index - 1].Type == SqlSegmentType.Raw))
         {
             var prevText = segments[index - 1].Value?.ToString()?.TrimEnd();
@@ -226,13 +230,11 @@ public class SqlSegmentRenderer : ISqlSegmentRenderer
         }
 
         int lookahead = index + 1;
-        // 🌟 FIX: Allow Raw strings
         while (lookahead < segments.Count && (segments[lookahead].Type == SqlSegmentType.Literal || segments[lookahead].Type == SqlSegmentType.Raw) && string.IsNullOrWhiteSpace(segments[lookahead].Value as string))
         {
             lookahead++;
         }
 
-        // 🌟 FIX: Allow Raw strings
         if (lookahead < segments.Count && (segments[lookahead].Type == SqlSegmentType.Literal || segments[lookahead].Type == SqlSegmentType.Raw))
         {
             var text = segments[lookahead].Value?.ToString()?.TrimStart();

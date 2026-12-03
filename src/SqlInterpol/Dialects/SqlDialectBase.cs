@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Globalization;
 using System.Text;
 using SqlInterpol.Configuration;
 using SqlInterpol.Pipeline;
@@ -12,6 +13,8 @@ namespace SqlInterpol.Dialects;
 /// </summary>
 public abstract class SqlDialectBase : ISqlDialect
 {
+    private string[]? _paramNameCache;
+
     /// <inheritdoc />
     public abstract SqlDialectKind Kind { get; }
     
@@ -39,7 +42,6 @@ public abstract class SqlDialectBase : ISqlDialect
     /// <inheritdoc />
     public virtual IReadOnlySet<SqlFeature> SupportedFeatures => EmptyFeatures;
 
-    
     /// <inheritdoc />
     public virtual int QueryParametersMaxCount => 999;
 
@@ -77,7 +79,31 @@ public abstract class SqlDialectBase : ISqlDialect
     }
 
     /// <inheritdoc />
-    public virtual string GetParameterName(int index) => $"{ParameterPrefix}{index}";
+    public virtual string GetParameterName(int index)
+    {
+        var cache = Volatile.Read(ref _paramNameCache);
+        if (cache is null)
+        {
+            cache = BuildParameterNameCache();
+            Volatile.Write(ref _paramNameCache, cache);
+        }
+
+        return (uint)index < (uint)cache.Length
+            ? cache[index]
+            : string.Concat(ParameterPrefix, index.ToString(CultureInfo.InvariantCulture));
+    }
+
+    private string[] BuildParameterNameCache()
+    {
+        var cache = new string[128];
+        string prefix = ParameterPrefix;
+        for (int i = 0; i < cache.Length; i++)
+        {
+            cache[i] = string.Concat(prefix, i.ToString(CultureInfo.InvariantCulture));
+        }
+
+        return cache;
+    }
 
     /// <inheritdoc />
     public virtual bool IsExpressionContext(string textBeforeParen)

@@ -98,7 +98,7 @@ public abstract partial class UpdateTestSuite
             var dummyEntity = DispatchProxy.Create<ISqlEntityBase, DummyEntityProxy>();
             
             Sql.BuildAssignments(dummyEntity, new { Name = "Test" }, db.Context);
-            return new SqlQueryResult(string.Empty, new Dictionary<string, object?>());
+            return new SqlQueryResult(string.Empty);
         });
 
         testCase.Assert();

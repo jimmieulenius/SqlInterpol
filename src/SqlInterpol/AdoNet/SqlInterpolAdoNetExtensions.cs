@@ -9,63 +9,123 @@ public static class SqlInterpolAdoNetExtensions
 {
     public static IList<Func<Type, ISqlDialect?>> ConnectionResolvers { get; } = new List<Func<Type, ISqlDialect?>>();
 
+    /// <summary>
+    /// Optional provider strategy resolvers keyed by <see cref="DbCommand"/> runtime type
+    /// (e.g. registering <c>OracleParameterBinderStrategy</c> for <c>OracleCommand</c>).
+    /// </summary>
+    public static IList<Func<Type, IParameterBinderStrategy?>> BinderStrategyResolvers { get; } = new List<Func<Type, IParameterBinderStrategy?>>();
+
+    /// <summary>
+    /// Resolves a registered <see cref="IParameterBinderStrategy"/> matching <paramref name="command"/>'s type hierarchy,
+    /// or <see langword="null"/> if none is registered.
+    /// </summary>
+    public static IParameterBinderStrategy? ResolveBinderStrategy(DbCommand command)
+    {
+        if (BinderStrategyResolvers.Count == 0) return null;
+
+        var type = command.GetType();
+        while (type != null && type != typeof(object))
+        {
+            for (int i = 0; i < BinderStrategyResolvers.Count; i++)
+            {
+                if (BinderStrategyResolvers[i](type) is IParameterBinderStrategy resolved)
+                    return resolved;
+            }
+            type = type.BaseType;
+        }
+        return null;
+    }
+
     public static SqlBuilder CreateSqlBuilder(this IDbConnection connection, SqlInterpolOptions? options = null)
         => new(DetectDialect(connection), options);
 
-    public static void BindParameters(this DbCommand command, SqlQueryResult result)
+    public static (int BindStartIndex, bool HasOutputParams) BindParameters(
+        this DbCommand command,
+        SqlQueryResult result,
+        ISqlDialect? dialect = null,
+        IParameterBinderStrategy? strategy = null)
     {
-        foreach (var kvp in result.Parameters)
-        {
-            var parameter = command.CreateParameter();
-            parameter.ParameterName = kvp.Key;
-            parameter.Value = kvp.Value ?? DBNull.Value;
-            command.Parameters.Add(parameter);
-        }
+        strategy ??= ResolveBinderStrategy(command);
+        dialect ??= command.Connection is not null ? TryMatchConnectionHierarchy(command.Connection) : null;
+        return SqlParameterBinder.Bind(command, result.Parameters, dialect, strategy);
     }
 
     // ── DbConnection Direct Execution Overloads ────────────────────────────────
 
-    public static int ExecuteNonQuery(this DbConnection connection, SqlQueryResult result, DbTransaction? transaction = null)
+    public static int ExecuteNonQuery(
+        this DbConnection connection,
+        SqlQueryResult result,
+        DbTransaction? transaction = null,
+        IParameterBinderStrategy? strategy = null)
     {
-        using var command = connection.CreateBoundCommand(result, transaction);
-        return command.ExecuteNonQuery();
+        var (command, startIndex, hasOutputs) = connection.CreateBoundCommand(result, transaction, strategy);
+        using (command)
+        {
+            int affected = command.ExecuteNonQuery();
+            if (hasOutputs) SqlParameterBinder.ReadOutputParameters(command, result.Parameters, startIndex);
+            return affected;
+        }
     }
 
     public static async Task<int> ExecuteNonQueryAsync(
         this DbConnection connection, 
         SqlQueryResult result, 
         DbTransaction? transaction = null, 
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IParameterBinderStrategy? strategy = null)
     {
-        using var command = connection.CreateBoundCommand(result, transaction);
-        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        var (command, startIndex, hasOutputs) = connection.CreateBoundCommand(result, transaction, strategy);
+        await using (command.ConfigureAwait(false))
+        {
+            int affected = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            if (hasOutputs) SqlParameterBinder.ReadOutputParameters(command, result.Parameters, startIndex);
+            return affected;
+        }
     }
 
-    public static object? ExecuteScalar(this DbConnection connection, SqlQueryResult result, DbTransaction? transaction = null)
+    public static object? ExecuteScalar(
+        this DbConnection connection,
+        SqlQueryResult result,
+        DbTransaction? transaction = null,
+        IParameterBinderStrategy? strategy = null)
     {
-        using var command = connection.CreateBoundCommand(result, transaction);
-        return command.ExecuteScalar();
+        var (command, startIndex, hasOutputs) = connection.CreateBoundCommand(result, transaction, strategy);
+        using (command)
+        {
+            var value = command.ExecuteScalar();
+            if (hasOutputs) SqlParameterBinder.ReadOutputParameters(command, result.Parameters, startIndex);
+            return value;
+        }
     }
 
     public static async Task<object?> ExecuteScalarAsync(
         this DbConnection connection, 
         SqlQueryResult result, 
         DbTransaction? transaction = null, 
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IParameterBinderStrategy? strategy = null)
     {
-        using var command = connection.CreateBoundCommand(result, transaction);
-        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        var (command, startIndex, hasOutputs) = connection.CreateBoundCommand(result, transaction, strategy);
+        await using (command.ConfigureAwait(false))
+        {
+            var value = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+            if (hasOutputs) SqlParameterBinder.ReadOutputParameters(command, result.Parameters, startIndex);
+            return value;
+        }
     }
 
     public static DbDataReader ExecuteReader(
         this DbConnection connection, 
         SqlQueryResult result, 
         CommandBehavior behavior = CommandBehavior.Default, 
-        DbTransaction? transaction = null)
+        DbTransaction? transaction = null,
+        IParameterBinderStrategy? strategy = null)
     {
-        // Readers require the command to stay alive, so we do not use 'using' here.
-        var command = connection.CreateBoundCommand(result, transaction);
-        return command.ExecuteReader(behavior);
+        var (command, startIndex, hasOutputs) = connection.CreateBoundCommand(result, transaction, strategy);
+        var reader = command.ExecuteReader(behavior);
+        return hasOutputs
+            ? new OutputAwareDbDataReader(reader, command, result.Parameters, startIndex, ownsCommand: true)
+            : reader;
     }
 
     public static async Task<DbDataReader> ExecuteReaderAsync(
@@ -73,52 +133,85 @@ public static class SqlInterpolAdoNetExtensions
         SqlQueryResult result, 
         CommandBehavior behavior = CommandBehavior.Default, 
         DbTransaction? transaction = null, 
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IParameterBinderStrategy? strategy = null)
     {
-        var command = connection.CreateBoundCommand(result, transaction);
-        return await command.ExecuteReaderAsync(behavior, cancellationToken).ConfigureAwait(false);
+        var (command, startIndex, hasOutputs) = connection.CreateBoundCommand(result, transaction, strategy);
+        var reader = await command.ExecuteReaderAsync(behavior, cancellationToken).ConfigureAwait(false);
+        return hasOutputs
+            ? new OutputAwareDbDataReader(reader, command, result.Parameters, startIndex, ownsCommand: true)
+            : reader;
     }
 
     // ── DbCommand Execution Overloads ──────────────────────────────────────────
 
-    public static int ExecuteNonQuery(this DbCommand command, SqlQueryResult result)
+    public static int ExecuteNonQuery(
+        this DbCommand command,
+        SqlQueryResult result,
+        IParameterBinderStrategy? strategy = null)
     {
-        command.ApplyResult(result);
-        return command.ExecuteNonQuery();
+        var (startIndex, hasOutputs) = command.ApplyResult(result, strategy);
+        int affected = command.ExecuteNonQuery();
+        if (hasOutputs) SqlParameterBinder.ReadOutputParameters(command, result.Parameters, startIndex);
+        return affected;
     }
 
-    public static Task<int> ExecuteNonQueryAsync(this DbCommand command, SqlQueryResult result, CancellationToken cancellationToken = default)
+    public static async Task<int> ExecuteNonQueryAsync(
+        this DbCommand command,
+        SqlQueryResult result,
+        CancellationToken cancellationToken = default,
+        IParameterBinderStrategy? strategy = null)
     {
-        command.ApplyResult(result);
-        return command.ExecuteNonQueryAsync(cancellationToken);
+        var (startIndex, hasOutputs) = command.ApplyResult(result, strategy);
+        int affected = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        if (hasOutputs) SqlParameterBinder.ReadOutputParameters(command, result.Parameters, startIndex);
+        return affected;
     }
 
-    public static object? ExecuteScalar(this DbCommand command, SqlQueryResult result)
+    public static object? ExecuteScalar(
+        this DbCommand command,
+        SqlQueryResult result,
+        IParameterBinderStrategy? strategy = null)
     {
-        command.ApplyResult(result);
-        return command.ExecuteScalar();
+        var (startIndex, hasOutputs) = command.ApplyResult(result, strategy);
+        var value = command.ExecuteScalar();
+        if (hasOutputs) SqlParameterBinder.ReadOutputParameters(command, result.Parameters, startIndex);
+        return value;
     }
 
-    public static Task<object?> ExecuteScalarAsync(this DbCommand command, SqlQueryResult result, CancellationToken cancellationToken = default)
+    public static async Task<object?> ExecuteScalarAsync(
+        this DbCommand command,
+        SqlQueryResult result,
+        CancellationToken cancellationToken = default,
+        IParameterBinderStrategy? strategy = null)
     {
-        command.ApplyResult(result);
-        return command.ExecuteScalarAsync(cancellationToken);
+        var (startIndex, hasOutputs) = command.ApplyResult(result, strategy);
+        var value = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        if (hasOutputs) SqlParameterBinder.ReadOutputParameters(command, result.Parameters, startIndex);
+        return value;
     }
 
-    // ── Private Helpers ────────────────────────────────────────────────────
+    // ── Private Helpers ────────────────────────────────────────────────────────
 
-    private static DbCommand CreateBoundCommand(this DbConnection connection, SqlQueryResult result, DbTransaction? transaction)
+    private static (DbCommand Command, int BindStartIndex, bool HasOutputs) CreateBoundCommand(
+        this DbConnection connection,
+        SqlQueryResult result,
+        DbTransaction? transaction,
+        IParameterBinderStrategy? strategy)
     {
         var command = connection.CreateCommand();
         if (transaction != null) command.Transaction = transaction;
-        command.ApplyResult(result);
-        return command;
+        var (startIndex, hasOutputs) = command.ApplyResult(result, strategy);
+        return (command, startIndex, hasOutputs);
     }
 
-    private static void ApplyResult(this DbCommand command, SqlQueryResult result)
+    private static (int BindStartIndex, bool HasOutputs) ApplyResult(
+        this DbCommand command,
+        SqlQueryResult result,
+        IParameterBinderStrategy? strategy)
     {
         command.CommandText = result.Sql;
-        command.BindParameters(result);
+        return command.BindParameters(result, strategy: strategy);
     }
 
     // ── Dialect Detection Private Helpers ──────────────────────────────────────

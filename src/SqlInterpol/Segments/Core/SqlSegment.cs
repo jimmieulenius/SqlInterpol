@@ -7,10 +7,23 @@ public class SqlSegment(SqlSegmentType type, object? value, SqlRenderMode? rende
 {
     /// <summary>Gets the kind of content this segment holds.</summary>
     public SqlSegmentType Type { get; } = type;
+
     /// <summary>Gets the raw value carried by this segment.</summary>
     public object? Value { get; } = value;
+
     /// <summary>Gets the optional render-mode hint that overrides default rendering behaviour.</summary>
     public SqlRenderMode? RenderMode { get; } = renderMode;
+
+    /// <summary>
+    /// Gets the declared CLR type of the interpolated value, preserved even when <see cref="Value"/> is <see langword="null"/>.
+    /// </summary>
+    public Type? ClrType { get; init; }
+
+    /// <summary>
+    /// Gets optional cold-path parameter metadata (direction, explicit DbType/Size/Precision/Scale, or output sink).
+    /// Remains <see langword="null"/> for standard input holes.
+    /// </summary>
+    internal SqlQueryParameterMetadata? Metadata { get; init; }
 
     /// <summary>
     /// Semantic tags assigned to this segment by the preprocessor. 

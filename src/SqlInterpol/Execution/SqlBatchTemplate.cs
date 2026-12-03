@@ -10,10 +10,12 @@ namespace SqlInterpol.Execution;
 /// </summary>
 /// <param name="statementFormat">The baseline statement format string to loop over.</param>
 /// <param name="rowExtractor">A delegate used to extract parameter values from a given row payload.</param>
-public class SqlBatchTemplate(string statementFormat, Func<object, object?[]> rowExtractor) : ISqlTemplate
+/// <param name="columnTypes">Optional declared CLR types corresponding to each extracted column value.</param>
+public class SqlBatchTemplate(string statementFormat, Func<object, object?[]> rowExtractor, Type[]? columnTypes = null) : ISqlTemplate
 {
     private readonly string _statementFormat = statementFormat;
     private readonly Func<object, object?[]> _rowExtractor = rowExtractor;
+    private readonly Type[]? _columnTypes = columnTypes;
 
     /// <inheritdoc />
     public string Render(ISqlContext context, object? arguments = null)
@@ -31,7 +33,10 @@ public class SqlBatchTemplate(string statementFormat, Func<object, object?[]> ro
             var paramNames = new string[vals.Length];
             for (int i = 0; i < vals.Length; i++) 
             {
-                paramNames[i] = context.AddParameter(vals[i]);
+                var clrType = _columnTypes is not null && i < _columnTypes.Length
+                    ? _columnTypes[i]
+                    : vals[i]?.GetType() ?? typeof(object);
+                paramNames[i] = context.AddParameter(vals[i], clrType);
             }
             
             sb.AppendFormat(_statementFormat, (object[])paramNames);

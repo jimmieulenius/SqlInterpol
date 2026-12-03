@@ -13,52 +13,36 @@ public class SqlBulkTemplate : ISqlTemplate
     private readonly string _rowFormat;
     private readonly Func<object, object?[]> _rowExtractor;
     private readonly string? _customSeparator;
+    private readonly Type[]? _columnTypes;
 
     /// <summary>
     /// Initializes a new <see cref="SqlBulkTemplate"/> from a pre-rendered INSERT prefix.
     /// </summary>
-    /// <remarks>
-    /// The <paramref name="insertPrefix"/> should contain everything up to (but not including)
-    /// the <c>VALUES</c> keyword, e.g. <c>"INSERT INTO [Products] ([Id], [Name])"</c>.
-    /// This constructor is used by the pipeline-based template cache so that dialect rewriters
-    /// can customize the INSERT structure without modifying the cache.
-    /// </remarks>
-    /// <param name="insertPrefix">
-    /// The pre-rendered INSERT prefix, e.g. <c>"INSERT INTO [Products] ([Id], [Name])"</c>.
-    /// </param>
-    /// <param name="rowFormat">
-    /// The single-row values format string with positional holes, e.g. <c>"({0}, {1})"</c>.
-    /// </param>
-    /// <param name="rowExtractor">The delegate used to extract field values from each payload item.</param>
-    /// <param name="customSeparator">An optional custom row separator override.</param>
     public SqlBulkTemplate(
         string insertPrefix,
         string rowFormat,
         Func<object, object?[]> rowExtractor,
-        string? customSeparator = null)
+        string? customSeparator = null,
+        Type[]? columnTypes = null)
     {
         _insertPrefix = insertPrefix;
         _rowFormat = rowFormat;
         _rowExtractor = rowExtractor;
         _customSeparator = customSeparator;
+        _columnTypes = columnTypes;
     }
 
     /// <summary>
     /// Initializes a new <see cref="SqlBulkTemplate"/> from explicit table name and column list.
-    /// Provided for backward compatibility; delegates to the prefix-based constructor.
     /// </summary>
-    /// <param name="tableName">The fully quoted target table name.</param>
-    /// <param name="columnNames">The list of fully quoted column names being targeted.</param>
-    /// <param name="rowFormat">The single-row values format string.</param>
-    /// <param name="rowExtractor">The delegate used to extract field values from the payload item.</param>
-    /// <param name="customSeparator">An optional custom row separator override.</param>
     public SqlBulkTemplate(
         string tableName,
         IReadOnlyList<string> columnNames,
         string rowFormat,
         Func<object, object?[]> rowExtractor,
-        string? customSeparator = null)
-        : this($"INSERT INTO {tableName} ({string.Join(", ", columnNames)})", rowFormat, rowExtractor, customSeparator) { }
+        string? customSeparator = null,
+        Type[]? columnTypes = null)
+        : this($"INSERT INTO {tableName} ({string.Join(", ", columnNames)})", rowFormat, rowExtractor, customSeparator, columnTypes) { }
 
     /// <inheritdoc />
     public string Render(ISqlContext context, object? arguments = null)
@@ -83,7 +67,12 @@ public class SqlBulkTemplate : ISqlTemplate
                 var vals = _rowExtractor(item);
                 var paramNames = new string[vals.Length];
                 for (int i = 0; i < vals.Length; i++)
-                    paramNames[i] = context.AddParameter(vals[i]);
+                {
+                    var clrType = _columnTypes is not null && i < _columnTypes.Length
+                        ? _columnTypes[i]
+                        : vals[i]?.GetType() ?? typeof(object);
+                    paramNames[i] = context.AddParameter(vals[i], clrType);
+                }
                 sb.Append('(');
                 sb.AppendFormat(_rowFormat.Trim('(', ')'), (object[])paramNames);
                 sb.Append(Environment.NewLine);
@@ -103,7 +92,12 @@ public class SqlBulkTemplate : ISqlTemplate
                 var vals = _rowExtractor(item);
                 var paramNames = new string[vals.Length];
                 for (int i = 0; i < vals.Length; i++)
-                    paramNames[i] = context.AddParameter(vals[i]);
+                {
+                    var clrType = _columnTypes is not null && i < _columnTypes.Length
+                        ? _columnTypes[i]
+                        : vals[i]?.GetType() ?? typeof(object);
+                    paramNames[i] = context.AddParameter(vals[i], clrType);
+                }
                 sb.AppendFormat(_rowFormat, (object[])paramNames);
                 first = false;
             }

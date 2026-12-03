@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
 using SqlInterpol.Configuration;
@@ -10,10 +11,6 @@ namespace SqlInterpol;
 /// Provides static helper methods and properties for constructing dialect-aware SQL fragments
 /// that can be interpolated directly into a <see cref="SqlBuilder"/> query.
 /// </summary>
-/// <remarks>
-/// Most members on this class produce deferred fragments that are resolved against the active
-/// dialect at build time, ensuring the correct quoting style is used regardless of the target database.
-/// </remarks>
 public static class Sql
 {
     /// <summary>
@@ -50,7 +47,7 @@ public static class Sql
     /// Emits a macro that the processing pipeline expands into structural sequence fragments.
     /// </summary>
     /// <typeparam name="TDto">The data transfer object type to expand into SQL columns and assignments.</typeparam>
-    /// <param name="keys">An optional list of property names representing primary keys. The pipeline uses this context to automatically route properties (e.g., excluding these keys from SET clauses).</param>
+    /// <param name="keys">An optional list of property names representing primary keys.</param>
     /// <returns>An expandable structural fragment.</returns>
     public static SqlExpandable<TDto> Expand<TDto>(params string[] keys) => new(keys);
 
@@ -66,10 +63,6 @@ public static class Sql
     /// Creates a fragment that emits the provided value verbatim into the SQL output,
     /// bypassing parameterization and identifier quoting.
     /// </summary>
-    /// <remarks>
-    /// Use this only for trusted, developer-controlled strings (e.g., hard-coded SQL expressions).
-    /// Never pass user input to this method to avoid SQL injection vulnerabilities.
-    /// </remarks>
     /// <param name="value">The raw SQL string to emit.</param>
     /// <returns>A fragment that renders the raw string unchanged.</returns>
     public static ISqlFragment Raw(string? value) => 
@@ -88,9 +81,6 @@ public static class Sql
         var properties = SqlMetadataRegistry.GetDtoProperties(dto.GetType());
         var assignments = new List<ISqlAssignmentFragment>(properties.Length);
 
-        // Guard: only ISqlEntityBase<T> implementations carry a concrete CLR type binding.
-        // Walk interfaces once — validate and confirm in a single pass, then use the
-        // purpose-built ModelType property (typeof(T)) to avoid a second GetGenericArguments() call.
         bool hasGenericBinding = false;
         foreach (var i in entity.GetType().GetInterfaces())
         {
@@ -107,7 +97,7 @@ public static class Sql
         }
 
         var meta = SqlMetadataRegistry.GetMetadata(entity.ModelType);
-        var globalEnumFormat = context.Options.EnumFormat;
+        var globalEnumFormat = context.Options.Value.EnumFormat;
         
         foreach (var prop in properties)
         {
@@ -122,27 +112,30 @@ public static class Sql
             var reference = new SqlColumnReference(entity.Reference, columnName, prop.Name);
 
             var value = prop.GetValue(dto);
-            
-            if (value != null)
+            var clrType = prop.PropertyType;
+            var underlyingType = Nullable.GetUnderlyingType(prop.PropertyType) ?? prop.PropertyType;
+
+            if (underlyingType.IsEnum)
             {
-                var underlyingType = Nullable.GetUnderlyingType(prop.PropertyType) ?? prop.PropertyType;
-                if (underlyingType.IsEnum)
+                var enumAttr = prop.GetCustomAttribute<SqlEnumFormatAttribute>();
+                var format = enumAttr?.Format ?? globalEnumFormat;
+
+                if (format == SqlEnumFormat.String)
                 {
-                    var enumAttr = prop.GetCustomAttribute<SqlEnumFormatAttribute>();
-                    var format = enumAttr?.Format ?? globalEnumFormat;
-                    
-                    if (format == SqlEnumFormat.String)
-                    {
-                        value = value.ToString();
-                    }
-                    else
-                    {
-                        value = Convert.ChangeType(value, Enum.GetUnderlyingType(underlyingType));
-                    }
+                    value = value?.ToString();
+                    clrType = typeof(string);
+                }
+                else
+                {
+                    var enumUnderlying = Enum.GetUnderlyingType(underlyingType);
+                    value = value is not null
+                        ? Convert.ChangeType(value, enumUnderlying, CultureInfo.InvariantCulture)
+                        : null;
+                    clrType = enumUnderlying;
                 }
             }
             
-            assignments.Add(new SqlAssignmentFragment(reference, value));
+            assignments.Add(new SqlAssignmentFragment(reference, value, clrType));
         }
         
         return assignments;

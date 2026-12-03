@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
+using SqlInterpol.AdoNet;
 using SqlInterpol.Configuration;
 using SqlInterpol.Dialects;
 using SqlInterpol.Schema;
@@ -31,13 +32,6 @@ public static class SqlInterpolEFCoreExtensions
     /// Creates a <see cref="SqlBuilder"/> whose dialect is automatically resolved from
     /// the EF Core provider configured on <paramref name="context"/>.
     /// </summary>
-    /// <param name="context">The active <see cref="DbContext"/> whose provider is inspected.</param>
-    /// <param name="options">Optional interpolation configuration; uses defaults when <see langword="null"/>.</param>
-    /// <returns>A <see cref="SqlBuilder"/> pre-configured with the detected SQL dialect.</returns>
-    /// <exception cref="NotSupportedException">
-    /// Thrown when the provider cannot be mapped to a known dialect.
-    /// Instantiate <see cref="SqlBuilder"/> manually with a custom <see cref="ISqlDialect"/> in that case.
-    /// </exception>
     public static SqlBuilder CreateSqlBuilder(this DbContext context, SqlInterpolOptions? options = null)
     {
         var providerName = context.Database.ProviderName;
@@ -55,32 +49,30 @@ public static class SqlInterpolEFCoreExtensions
 
     /// <summary>
     /// Materializes all parameters from a <see cref="SqlQueryResult"/> into an array of
-    /// provider-native <see cref="DbParameter"/> instances by delegating creation to the
-    /// connection's own <see cref="DbCommand.CreateParameter"/> factory. This guarantees
-    /// the correct concrete type (e.g. <c>NpgsqlParameter</c>) without hardcoding any
-    /// provider dependency.
+    /// provider-native <see cref="DbParameter"/> instances with full direction, size, precision,
+    /// scale, and gated <see cref="System.Data.DbType"/> fidelity.
     /// </summary>
-    /// <param name="result">The query result whose <see cref="SqlQueryResult.Parameters"/> are materialized.</param>
-    /// <param name="context">The active <see cref="DbContext"/> whose connection factory is used.</param>
-    /// <returns>An array of <see cref="DbParameter"/> instances ready for command execution.</returns>
-    public static DbParameter[] ToDbParameters(this SqlQueryResult result, DbContext context)
+    public static DbParameter[] ToDbParameters(
+        this SqlQueryResult result,
+        DbContext context,
+        IParameterBinderStrategy? strategy = null)
     {
-        if (result.Parameters.Count == 0)
+        var span = result.Parameters.AsSpan();
+        if (span.Length == 0)
             return [];
 
-        // Spawning parameters from the live connection guarantees the correct concrete type
-        // (e.g. SqliteParameter vs NpgsqlParameter) without hardcoding any provider dependency.
-        using var command = context.Database.GetDbConnection().CreateCommand();
+        var connection = context.Database.GetDbConnection();
+        using var command = connection.CreateCommand();
 
-        var parameters = new DbParameter[result.Parameters.Count];
-        int index = 0;
+        strategy ??= SqlInterpolAdoNetExtensions.ResolveBinderStrategy(command);
+        var dialect = SqlDialectFactory.TryResolveProvider(context.Database.ProviderName)
+            ?? SqlDialectFactory.TryResolveConnection(connection);
 
-        foreach (var kvp in result.Parameters)
+        var parameters = new DbParameter[span.Length];
+        for (int i = 0; i < span.Length; i++)
         {
-            var parameter = command.CreateParameter();
-            parameter.ParameterName = kvp.Key;
-            parameter.Value = kvp.Value ?? DBNull.Value;
-            parameters[index++] = parameter;
+            ref readonly var p = ref span[i];
+            parameters[i] = SqlParameterBinder.CreateParameter(command, in p, dialect, strategy);
         }
 
         return parameters;
@@ -91,10 +83,6 @@ public static class SqlInterpolEFCoreExtensions
     /// to <c>FromSqlRaw</c> with all parameters materialized into provider-native
     /// <see cref="DbParameter"/> instances.
     /// </summary>
-    /// <typeparam name="TEntity">The EF Core entity type to query.</typeparam>
-    /// <param name="context">The active <see cref="DbContext"/>.</param>
-    /// <param name="result">The SQL query and its bound parameters.</param>
-    /// <returns>A composable <see cref="IQueryable{TEntity}"/>.</returns>
     public static IQueryable<TEntity> FromSql<TEntity>(this DbContext context, SqlQueryResult result)
         where TEntity : class
         => context.Set<TEntity>().FromSqlRaw(result.Sql, result.ToDbParameters(context));
@@ -104,55 +92,53 @@ public static class SqlInterpolEFCoreExtensions
     /// by forwarding <paramref name="result"/> to <c>SqlQueryRaw</c> with all parameters materialized
     /// into provider-native <see cref="DbParameter"/> instances.
     /// </summary>
-    /// <typeparam name="TResult">The unmapped projection or scalar type to query.</typeparam>
-    /// <param name="context">The active <see cref="DbContext"/>.</param>
-    /// <param name="result">The SQL query and its bound parameters.</param>
-    /// <returns>A composable <see cref="IQueryable{TResult}"/>.</returns>
     public static IQueryable<TResult> SqlQuery<TResult>(this DbContext context, SqlQueryResult result)
         => context.Database.SqlQueryRaw<TResult>(result.Sql, result.ToDbParameters(context));
 
     /// <summary>
-    /// Executes a non-query SQL statement and returns the number of rows affected.
+    /// Executes a non-query SQL statement and returns the number of rows affected,
+    /// populating any bound output parameter handles after execution.
     /// </summary>
-    /// <param name="context">The active <see cref="DbContext"/>.</param>
-    /// <param name="result">The SQL statement and its bound parameters.</param>
-    /// <returns>The number of state entries written to the database.</returns>
     public static int ExecuteSql(this DbContext context, SqlQueryResult result)
-        => context.Database.ExecuteSqlRaw(result.Sql, result.ToDbParameters(context));
+    {
+        var dbParams = result.ToDbParameters(context);
+        int affected = context.Database.ExecuteSqlRaw(result.Sql, dbParams);
+        if (dbParams.Length > 0 && SqlParameterBinder.HasOutputParameters(result.Parameters))
+            SqlParameterBinder.ReadOutputParameters(result.Parameters, dbParams);
+        return affected;
+    }
 
     /// <summary>
-    /// Asynchronously executes a non-query SQL statement and returns the number of rows affected.
+    /// Asynchronously executes a non-query SQL statement and returns the number of rows affected,
+    /// populating any bound output parameter handles after execution.
     /// </summary>
-    /// <param name="context">The active <see cref="DbContext"/>.</param>
-    /// <param name="result">The SQL statement and its bound parameters.</param>
-    /// <param name="cancellationToken">A token to observe while waiting for the task to complete.</param>
-    /// <returns>
-    /// A <see cref="Task{TResult}"/> representing the asynchronous operation,
-    /// containing the number of rows affected.
-    /// </returns>
     public static Task<int> ExecuteSqlAsync(
         this DbContext context,
         SqlQueryResult result,
         CancellationToken cancellationToken = default)
-        => context.Database.ExecuteSqlRawAsync(result.Sql, result.ToDbParameters(context), cancellationToken);
+    {
+        var dbParams = result.ToDbParameters(context);
+        var task = context.Database.ExecuteSqlRawAsync(result.Sql, dbParams, cancellationToken);
+        if (dbParams.Length == 0 || !SqlParameterBinder.HasOutputParameters(result.Parameters))
+            return task;
+
+        return ReadOutputsAfterExecuteAsync(task, result, dbParams);
+    }
+
+    private static async Task<int> ReadOutputsAfterExecuteAsync(
+        Task<int> operation,
+        SqlQueryResult result,
+        DbParameter[] dbParams)
+    {
+        int affected = await operation.ConfigureAwait(false);
+        SqlParameterBinder.ReadOutputParameters(result.Parameters, dbParams);
+        return affected;
+    }
 
     /// <summary>
     /// Configures an EF Core entity mapping from <see cref="SqlMetadataRegistry"/> metadata,
     /// including table/view routing, column name overrides, and enum format conversions.
     /// </summary>
-    /// <remarks>
-    /// Column metadata is resolved via <see cref="SqlMetadataRegistry.GetMetadata{T}"/>, which
-    /// uses reflection internally. This method is safe for JIT but is not compatible with
-    /// Native AOT or full IL trimming, as both EF Core model building and the metadata registry
-    /// rely on runtime reflection.
-    /// </remarks>
-    /// <typeparam name="T">The entity class to configure.</typeparam>
-    /// <param name="modelBuilder">The EF Core <see cref="ModelBuilder"/> to configure.</param>
-    /// <param name="options">
-    /// Optional interpolation options that control global defaults such as enum formatting.
-    /// Uses <see cref="SqlInterpolOptions.DefaultFactory"/> when <see langword="null"/>.
-    /// </param>
-    /// <returns>The same <see cref="ModelBuilder"/> for fluent chaining.</returns>
     [RequiresDynamicCode("EF Core model building uses reflection internally. This method is not compatible with Native AOT.")]
     [RequiresUnreferencedCode("Column metadata is resolved via SqlMetadataRegistry which accesses member metadata that may be trimmed in Native AOT.")]
     public static ModelBuilder MapSqlEntity<T>(this ModelBuilder modelBuilder, SqlInterpolOptions? options = null)
@@ -164,7 +150,6 @@ public static class SqlInterpolEFCoreExtensions
         var entityBuilder = modelBuilder.Entity<T>();
         var schema = string.IsNullOrWhiteSpace(metadata.Schema) ? null : metadata.Schema;
 
-        // Respect [SqlView] vs [SqlTable] — views must not be treated as tables by EF Core migrations.
         if (metadata.Type == SqlEntityType.View)
             entityBuilder.ToView(metadata.Name, schema);
         else

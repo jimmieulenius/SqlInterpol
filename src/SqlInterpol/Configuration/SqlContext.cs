@@ -1,3 +1,4 @@
+using System.Globalization;
 using SqlInterpol.Dialects;
 using SqlInterpol.Pipeline;
 
@@ -5,14 +6,17 @@ namespace SqlInterpol.Configuration;
 
 /// <summary>
 /// Default implementation of <see cref="ISqlContext"/>, holding the runtime state for a
-/// <see cref="SqlBuilder"/> query build: dialect, renderer, options, and parameters.
+/// <see cref="SqlBuilder"/> query build: dialect, renderer, options, and typed parameters.
 /// </summary>
 /// <param name="builder">The <see cref="SqlBuilder"/> that owns this context.</param>
 /// <param name="dialect">The active SQL dialect.</param>
 /// <param name="renderer">The renderer used to convert segments to SQL strings.</param>
 /// <param name="options">The configuration options for this context.</param>
-public class SqlContext(SqlBuilder builder, ISqlDialect dialect, ISqlSegmentRenderer renderer, SqlInterpolOptions? options = null) : ISqlContext
+public class SqlContext(SqlBuilder builder, ISqlDialect dialect, ISqlSegmentRenderer renderer, SqlInterpolOptions? options = null)
+    : ISqlContextInternal
 {
+    private readonly List<SqlQueryParameter> _params = new(8);
+
     /// <summary>Gets the <see cref="SqlBuilder"/> that owns this context.</summary>
     public SqlBuilder Builder { get; } = builder;
 
@@ -25,32 +29,118 @@ public class SqlContext(SqlBuilder builder, ISqlDialect dialect, ISqlSegmentRend
     /// <summary>Gets the configuration options for this context.</summary>
     public SqlInterpolOptions Options { get; } = options ?? new SqlInterpolOptions { Dialect = dialect.Kind };
 
-    /// <summary>Gets the accumulated dictionary of named parameters extracted from interpolated values.</summary>
-    public IDictionary<string, object?> Parameters { get; private set; } = new Dictionary<string, object?>();
+    /// <inheritdoc />
+    public int ParameterCount => _params.Count;
 
     /// <inheritdoc />
-    public string AddParameter(object? value)
-    {
-        int maxParams = Options.QueryParametersMaxCount ?? Dialect.QueryParametersMaxCount;
-        int currentCount = Parameters.Count; // Pure, zero-allocation tracking via the collection itself!
+    public string AddParameter<T>(T value) => CoreAddParameter(value, null);
 
-        if (currentCount >= maxParams)
-        {
-            throw new SqlParameterLimitException(maxParams, currentCount + 1);
-        }
+    /// <inheritdoc />
+    public string AddParameter(object? value, Type clrType) => CoreAddParameter(value, clrType, null);
 
-        int index = Options.Value.ParameterIndexStart + currentCount;
-        string prefix = Options.ParameterPrefixOverride ?? Dialect.ParameterPrefix;
-        string paramKey = $"{prefix}{index}";
-        
-        Parameters[paramKey] = value ?? DBNull.Value;
-        
-        return paramKey;
-    }
+    string ISqlContextInternal.AddParameter<T>(T value, SqlQueryParameterMetadata? metadata) =>
+        CoreAddParameter(value, metadata);
+
+    string ISqlContextInternal.AddParameter(object? value, Type clrType, SqlQueryParameterMetadata? metadata) =>
+        CoreAddParameter(value, clrType, metadata);
+
+    /// <inheritdoc />
+    public SqlQueryParameterCollection GetParameters() =>
+        _params.Count == 0
+            ? SqlQueryParameterCollection.Empty
+            : new SqlQueryParameterCollection(_params.ToArray());
 
     /// <inheritdoc />
     public void Reset()
     {
-        Parameters = new Dictionary<string, object?>();
+        _params.Clear();
+    }
+
+    private string CoreAddParameter<T>(T value, SqlQueryParameterMetadata? metadata)
+    {
+        CheckParameterLimit();
+        int index = Options.Value.ParameterIndexStart + _params.Count;
+        string name = GetParameterName(index);
+
+        var (resolvedValue, resolvedClrType) = ResolveEnumValue(value);
+        _params.Add(new SqlQueryParameter(name, resolvedValue, resolvedClrType, metadata));
+        return name;
+    }
+
+    private string CoreAddParameter(object? value, Type clrType, SqlQueryParameterMetadata? metadata)
+    {
+        CheckParameterLimit();
+        int index = Options.Value.ParameterIndexStart + _params.Count;
+        string name = GetParameterName(index);
+
+        if (clrType == typeof(object) && value is Enum)
+        {
+            clrType = value.GetType();
+        }
+
+        var effectiveEnumType = Nullable.GetUnderlyingType(clrType) is { IsEnum: true } underlyingEnum
+            ? underlyingEnum
+            : clrType.IsEnum ? clrType : null;
+
+        if (effectiveEnumType is not null)
+        {
+            if (Options.Value.EnumFormat == SqlEnumFormat.String)
+            {
+                value = value?.ToString();
+                clrType = typeof(string);
+            }
+            else
+            {
+                var underlyingType = Enum.GetUnderlyingType(effectiveEnumType);
+                value = value is not null
+                    ? Convert.ChangeType(value, underlyingType, CultureInfo.InvariantCulture)
+                    : null;
+                clrType = underlyingType;
+            }
+        }
+
+        _params.Add(new SqlQueryParameter(name, value, clrType, metadata));
+        return name;
+    }
+
+    private (object? Value, Type ClrType) ResolveEnumValue<T>(T value)
+    {
+        var declaredType = typeof(T);
+        var effectiveType = Nullable.GetUnderlyingType(declaredType) ?? declaredType;
+
+        if (!effectiveType.IsEnum)
+        {
+            return (value is null ? null : (object)value, declaredType);
+        }
+
+        if (Options.Value.EnumFormat == SqlEnumFormat.String)
+        {
+            return (value?.ToString(), typeof(string));
+        }
+
+        var underlyingType = Enum.GetUnderlyingType(effectiveType);
+        return (
+            value is not null ? Convert.ChangeType(value, underlyingType, CultureInfo.InvariantCulture) : null,
+            underlyingType);
+    }
+
+    private void CheckParameterLimit()
+    {
+        int maxParams = Options.QueryParametersMaxCount ?? Dialect.QueryParametersMaxCount;
+        if (_params.Count >= maxParams)
+        {
+            throw new SqlParameterLimitException(maxParams, _params.Count + 1);
+        }
+    }
+
+    private string GetParameterName(int index)
+    {
+        var prefixOverride = Options.ParameterPrefixOverride;
+        if (prefixOverride is not null)
+        {
+            return string.Concat(prefixOverride, index.ToString(CultureInfo.InvariantCulture));
+        }
+
+        return Dialect.GetParameterName(index);
     }
 }

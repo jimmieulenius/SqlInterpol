@@ -107,7 +107,7 @@ public abstract partial class SelectTestSuite
         
         Assert.NotNull(result);
         Assert.Single(result.Parameters);
-        Assert.Equal(1, result.Parameters.Values.First());
+        Assert.Equal(1, result.Parameters[0].Value);
     }
 
     [SqlTest(nameof(ISelectTestSuite.CustomColumnAttributeData))]

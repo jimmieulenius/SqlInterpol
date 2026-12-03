@@ -1,5 +1,6 @@
 using System.Data;
 using Oracle.ManagedDataAccess.Client;
+using SqlInterpol.AdoNet;
 using SqlInterpol.Configuration;
 using SqlInterpol.Dialects;
 
@@ -11,6 +12,13 @@ namespace SqlInterpol.E2E.Tests.Shared.Fixtures;
 /// </summary>
 public class OracleFixture : SqlFixtureBase
 {
+    static OracleFixture()
+    {
+        SqlInterpolAdoNetExtensions.BinderStrategyResolvers.Add(
+            static commandType => typeof(OracleCommand).IsAssignableFrom(commandType)
+                ? OracleParameterBinderStrategy.Instance
+                : null);
+    }
     private static readonly HashSet<string> ProtectedUsers = new(StringComparer.OrdinalIgnoreCase)
     {
         "SYS", "SYSTEM", "OUTLN", "DIP", "XS$NULL", "DBSFWUSER", "ORACLE_OCM",
