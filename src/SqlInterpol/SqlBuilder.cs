@@ -17,6 +17,7 @@ public partial class SqlBuilder : ISqlEntityRegistry
 {
     private List<SqlSegment> _segments = [];
     private readonly List<ISqlEntityBase> _entities = [];
+    private bool _hasDeferredParameters;
 
     private static readonly IReadOnlyDictionary<string, (SqlFeature Feature, string Name)> _tagFeatureMap =
         new Dictionary<string, (SqlFeature, string)>(StringComparer.OrdinalIgnoreCase)
@@ -85,7 +86,19 @@ public partial class SqlBuilder : ISqlEntityRegistry
     /// </summary>
     public SqlBuilder Append([InterpolatedStringHandlerArgument("")] ref SqlQueryInterpolatedStringHandler handler)
     {
+        int beforeCount = _segments.Count;
         handler.TransferSegments(_segments);
+        if (!_hasDeferredParameters)
+        {
+            for (int i = beforeCount; i < _segments.Count; i++)
+            {
+                if (SegmentDefersParameters(_segments[i]))
+                {
+                    _hasDeferredParameters = true;
+                    break;
+                }
+            }
+        }
         return this;
     }
 
@@ -111,6 +124,7 @@ public partial class SqlBuilder : ISqlEntityRegistry
         _segments.Clear();
         Context.Reset();
         IsAotIntercepted = false;
+        _hasDeferredParameters = false;
         return this;
     }
 
@@ -416,8 +430,25 @@ public partial class SqlBuilder : ISqlEntityRegistry
         }
     }
 
+    internal static bool SegmentDefersParameters(SqlSegment segment)
+    {
+        if (segment.Type == SqlSegmentType.Unresolved)
+            return segment.Value is not ISqlEntityBase || segment.Value is ISqlQuery or ISqlQueryFragment;
+
+        if (segment.Type == SqlSegmentType.Parameter)
+            return segment.ClrType is not null;
+
+        if (segment.Type == SqlSegmentType.Raw)
+            return segment.Value is ISqlFragment;
+
+        return segment.Value is ISqlQuery or ISqlQueryFragment;
+    }
+
     internal void AppendSegment(SqlSegment segment)
     {
+        if (SegmentDefersParameters(segment))
+            _hasDeferredParameters = true;
+
         _segments.Add(segment);
     }
 

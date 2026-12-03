@@ -174,6 +174,9 @@ public class OracleSyntaxRewriter : SqlSyntaxRewriterBase
             }
         }
 
+        if (!IsEligibleForReturningInto(rewritten, out var unsupportedFeature))
+            throw new SqlDialectException(SqlDialectKind.Oracle.ToString(), unsupportedFeature);
+
         var returnColumns = ExtractReturningColumns(clauseSegments);
         if (returnColumns.Count == 0)
             return false;
@@ -213,6 +216,156 @@ public class OracleSyntaxRewriter : SqlSyntaxRewriterBase
             rewritten.Add(new SqlSegment(SqlSegmentType.Literal, trailingWhitespace));
 
         i = endIndex;
+        return true;
+    }
+
+    private static bool IsEligibleForReturningInto(List<SqlSegment> rewritten, out string unsupportedFeature)
+    {
+        int stmtStart = 0;
+        for (int j = rewritten.Count - 1; j >= 0; j--)
+        {
+            if (rewritten[j].Type == SqlSegmentType.Literal && rewritten[j].Value is string semiLit)
+            {
+                int semiIdx = semiLit.LastIndexOf(';');
+                if (semiIdx >= 0)
+                {
+                    stmtStart = string.IsNullOrWhiteSpace(semiLit[(semiIdx + 1)..]) ? j + 1 : j;
+                    break;
+                }
+            }
+        }
+
+        bool hasInsert = false;
+        bool hasTopLevelSelect = false;
+        SqlInsertValuesFragment? insertValuesFrag = null;
+        int valuesKeywordIdx = -1;
+
+        for (int j = stmtStart; j < rewritten.Count; j++)
+        {
+            var seg = rewritten[j];
+
+            if (seg.HasTag(SqlSegmentTag.UpdateKeyword) ||
+                seg.Value is SqlMultiTableUpdateFragment or SqlUpdateSubqueryFragment or SqlUpdateCteFragment or SqlUpdateAsFragment)
+            {
+                unsupportedFeature = "UPDATE ... RETURNING";
+                return false;
+            }
+
+            if (seg.HasTag(SqlSegmentTag.DeleteKeyword) ||
+                seg.Value is SqlMultiTableDeleteFragment or SqlDeleteAsFragment)
+            {
+                unsupportedFeature = "DELETE ... RETURNING";
+                return false;
+            }
+
+            if (seg.HasTag(SqlSegmentTag.InsertKeyword))
+                hasInsert = true;
+
+            if (seg.HasTag(SqlSegmentTag.SelectKeyword) ||
+                seg.HasTag(SqlSegmentTag.SelectDistinctKeyword) ||
+                seg.Value is SqlSelectFragment)
+            {
+                hasTopLevelSelect = true;
+            }
+
+            if (seg.Value is SqlInsertValuesFragment ivf)
+                insertValuesFrag = ivf;
+
+            if (seg.HasTag(SqlSegmentTag.InsertValuesKeyword))
+                valuesKeywordIdx = j;
+        }
+
+        if (!hasInsert)
+        {
+            unsupportedFeature = "RETURNING";
+            return false;
+        }
+
+        if (hasTopLevelSelect)
+        {
+            unsupportedFeature = "INSERT ... SELECT ... RETURNING";
+            return false;
+        }
+
+        if (insertValuesFrag is not null)
+        {
+            if (insertValuesFrag.Assignments.Count != 1)
+            {
+                unsupportedFeature = "multi-row INSERT ... RETURNING";
+                return false;
+            }
+
+            unsupportedFeature = string.Empty;
+            return true;
+        }
+
+        if (valuesKeywordIdx < 0)
+        {
+            unsupportedFeature = "INSERT ... RETURNING";
+            return false;
+        }
+
+        int depth = 0;
+        int tupleCount = 0;
+        bool inSingleQuote = false;
+
+        for (int j = valuesKeywordIdx + 1; j < rewritten.Count; j++)
+        {
+            var seg = rewritten[j];
+            if (seg.Type != SqlSegmentType.Literal || seg.Value is not string text)
+                continue;
+
+            for (int c = 0; c < text.Length; c++)
+            {
+                char ch = text[c];
+                if (inSingleQuote)
+                {
+                    if (ch == '\'')
+                    {
+                        if (c + 1 < text.Length && text[c + 1] == '\'') c++;
+                        else inSingleQuote = false;
+                    }
+                    continue;
+                }
+
+                if (ch == '\'')
+                {
+                    inSingleQuote = true;
+                    continue;
+                }
+
+                if (ch == '(')
+                {
+                    if (depth == 0)
+                    {
+                        tupleCount++;
+                        if (tupleCount > 1)
+                        {
+                            unsupportedFeature = "multi-row INSERT ... RETURNING";
+                            return false;
+                        }
+                    }
+                    depth++;
+                }
+                else if (ch == ')' && depth > 0)
+                {
+                    depth--;
+                }
+                else if (ch == ',' && depth == 0 && tupleCount >= 1)
+                {
+                    unsupportedFeature = "multi-row INSERT ... RETURNING";
+                    return false;
+                }
+            }
+        }
+
+        if (tupleCount != 1 || depth != 0)
+        {
+            unsupportedFeature = "INSERT ... RETURNING";
+            return false;
+        }
+
+        unsupportedFeature = string.Empty;
         return true;
     }
 

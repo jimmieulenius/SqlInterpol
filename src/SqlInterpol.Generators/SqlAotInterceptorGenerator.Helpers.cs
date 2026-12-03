@@ -9,6 +9,113 @@ public partial class SqlAotInterceptorGenerator
     private static string Escape(string s) => s.Replace("\"", "\\\"");
 
     /// <summary>
+    /// Detects <c>SqlInterpol.SqlQueryInputParameter&lt;T&gt;</c> and <c>SqlInterpol.SqlQueryOutputParameter&lt;T&gt;</c>
+    /// and extracts their element type argument <c>T</c>.
+    /// </summary>
+    private static bool TryGetParameterWrapperElementType(ITypeSymbol? type, out ITypeSymbol elementType)
+    {
+        if (type is INamedTypeSymbol named &&
+            named.TypeArguments.Length == 1 &&
+            named.ContainingNamespace?.ToDisplayString() == "SqlInterpol" &&
+            named.Name is "SqlQueryInputParameter" or "SqlQueryOutputParameter")
+        {
+            elementType = named.TypeArguments[0];
+            return true;
+        }
+
+        elementType = null!;
+        return false;
+    }
+
+    /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="type"/> is a known scalar CLR type
+    /// (primitive, string, decimal, DateTime, Guid, DateOnly, TimeOnly, DateTimeOffset, TimeSpan,
+    /// <c>byte[]</c>, enum, or <see cref="Nullable{T}"/> thereof) that can be registered directly via
+    /// <c>AddParameter&lt;T&gt;</c> without DTO/collection expansion.
+    /// </summary>
+    private static bool IsDirectScalarParameterType(ITypeSymbol? type)
+    {
+        if (type is null || type.TypeKind == TypeKind.Error)
+            return false;
+
+        if (type is INamedTypeSymbol nullable &&
+            nullable.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T &&
+            nullable.TypeArguments.Length == 1)
+        {
+            type = nullable.TypeArguments[0];
+        }
+
+        if (type.TypeKind == TypeKind.Enum)
+            return true;
+
+        if (type is IArrayTypeSymbol arrayType)
+            return arrayType.ElementType.SpecialType == SpecialType.System_Byte;
+
+        switch (type.SpecialType)
+        {
+            case SpecialType.System_Boolean:
+            case SpecialType.System_Char:
+            case SpecialType.System_SByte:
+            case SpecialType.System_Byte:
+            case SpecialType.System_Int16:
+            case SpecialType.System_UInt16:
+            case SpecialType.System_Int32:
+            case SpecialType.System_UInt32:
+            case SpecialType.System_Int64:
+            case SpecialType.System_UInt64:
+            case SpecialType.System_Single:
+            case SpecialType.System_Double:
+            case SpecialType.System_Decimal:
+            case SpecialType.System_String:
+            case SpecialType.System_DateTime:
+                return true;
+        }
+
+        if (type is INamedTypeSymbol named && named.ContainingNamespace?.ToDisplayString() == "System")
+        {
+            return named.Name is "Guid" or "DateTimeOffset" or "TimeSpan" or "DateOnly" or "TimeOnly" or "Half" or "Int128" or "UInt128";
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Verifies that <paramref name="type"/> (and all containing/generic argument types) is accessible from
+    /// the generated <c>SqlInterpol.Generators.Generated.AotInterceptors</c> class in the same assembly.
+    /// </summary>
+    private static bool IsAccessibleFromInterceptor(ITypeSymbol? type)
+    {
+        if (type is null || type.TypeKind == TypeKind.Error || type.TypeKind == TypeKind.TypeParameter)
+            return false;
+
+        if (type is IArrayTypeSymbol arrayType)
+            return IsAccessibleFromInterceptor(arrayType.ElementType);
+
+        if (type is INamedTypeSymbol named)
+        {
+            if (named.IsAnonymousType || named.IsFileLocal)
+                return false;
+
+            foreach (var arg in named.TypeArguments)
+            {
+                if (!IsAccessibleFromInterceptor(arg))
+                    return false;
+            }
+        }
+
+        ISymbol? current = type;
+        while (current is ITypeSymbol currentType)
+        {
+            if (currentType.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal))
+                return false;
+
+            current = currentType.ContainingType;
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Replaces content inside SQL string literals (<c>'...'</c>) and comments
     /// (<c>-- ...</c> and <c>/* ... */</c>) with spaces so that keyword regexes
     /// do not fire on non-structural text (e.g., <c>RETURNING</c> inside a string).

@@ -73,21 +73,21 @@ Track progress across all phases of the `SqlQueryParameter` redesign. Update `[ 
 ---
 
 ## Phase 5 — Oracle `RETURNING ... INTO` Rewriter
-- [ ] Ensure `SqlColumnReference` carries column CLR `Type` from entity metadata
-- [ ] Add `IsEligibleForReturningInto` guard in `OracleSyntaxRewriter` (allow single-row `INSERT ... VALUES` only; throw `SqlDialectException` on `UPDATE`, `DELETE`, `INSERT ... SELECT`, and multi-row `VALUES`)
-- [ ] Emit deferred `SqlSegment` output nodes (`SqlSegmentType.Parameter`, `Value = null`, `Direction = Output`, `SourceColumn`, `Size = 4000` for `string`) so renderer assigns sequential indices after `VALUES`
-- [ ] Synthesize single-row result when `reader.FieldCount == 0` and `SourceColumn` output parameters exist (bridge + `SqlTestCase.Act`)
-- [ ] Update `OracleInsertTestSuiteBase` (`ReturningSingleData` / `ReturningMultipleData`) and un-skip both tests in `OracleInsertTestSuite.cs`
-- [ ] **Gate:** Oracle `ReturningSingle` & `ReturningMultiple` pass E2E; `UPDATE`/`DELETE`/multi-row `INSERT` `RETURNING` throw `SqlDialectException`
+- [x] Ensure `SqlColumnReference` carries column CLR `Type` from entity metadata
+- [x] Add `IsEligibleForReturningInto` guard in `OracleSyntaxRewriter` (allow single-row `INSERT ... VALUES` only; throw `SqlDialectException` on `UPDATE`, `DELETE`, `INSERT ... SELECT`, and multi-row `VALUES`)
+- [x] Emit deferred `SqlSegment` output nodes (`SqlSegmentType.Parameter`, `Value = null`, `Direction = Output`, `SourceColumn`, `Size = 4000` for `string`) so renderer assigns sequential indices after `VALUES`
+- [x] Synthesize single-row result when `reader.FieldCount == 0` and `SourceColumn` output parameters exist (bridge + `SqlTestCase.Act`)
+- [x] Update `OracleInsertTestSuiteBase` (`ReturningSingleData` / `ReturningMultipleData`) and un-skip both tests in `OracleInsertTestSuite.cs`
+- [x] **Gate:** Oracle `ReturningSingle` & `ReturningMultiple` pass E2E; `UPDATE`/`DELETE`/multi-row `INSERT` `RETURNING` throw `SqlDialectException`
 
 ---
 
 ## Phase 6 — AOT Source Generator (`SqlInterpol.Generators`)
-- [ ] Inspect `SqlAotInterceptorGenerator.Emitter.cs` for `GetSegment`/`GetRawObject` and `ITypeSymbol` extraction
-- [ ] Emit typed `AddParameter<ExactType>(...)` using Roslyn `ITypeSymbol`
-- [ ] Support `SqlQueryInputParameter<T>` and `SqlQueryOutputParameter<T>` holes in AOT interceptors
-- [ ] Update generator snapshot tests in `SqlInterpol.Generators.Tests`
-- [ ] **Gate:** All `IsAotIntercepted == true` tests pass; chained `Append(...)` calls sequence parameter names cleanly with 0 string allocations
+- [x] Inspect `SqlAotInterceptorGenerator.Emitter.cs` for `GetSegment`/`GetRawObject` and `ITypeSymbol` extraction
+- [x] Emit typed `AddParameter<ExactType>(...)` using Roslyn `ITypeSymbol`
+- [x] Support `SqlQueryInputParameter<T>` and `SqlQueryOutputParameter<T>` holes in AOT interceptors
+- [x] Update generator snapshot tests in `SqlInterpol.Generators.Tests`
+- [x] **Gate:** All `IsAotIntercepted == true` tests pass; chained `Append(...)` calls sequence parameter names cleanly with 0 string allocations
 
 ---
 

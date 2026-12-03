@@ -92,4 +92,55 @@ public abstract partial class OracleParametersTestSuiteBase : IParametersTestSui
             """],
         expectedParameters: ["Widget", 5, 14.50m, null]
     )];
+
+    public static TheoryData<SqlTestCase> MultiRowInsertReturningData => [new SqlTestCase(
+        expectedExceptionType: typeof(SqlDialectException),
+        expectedExceptionMessage: "The SQL dialect 'Oracle' does not support the operation or fragment type: 'multi-row INSERT ... RETURNING'."
+    )];
+
+    public static TheoryData<SqlTestCase> SynthesizedReturningReaderData => [new SqlTestCase(
+        expectedSql: ["""
+            INSERT INTO "dbo"."Products" ("PROD_NAME", "CategoryId", "Price")
+            VALUES (:0, :1, :2)
+            RETURNING "Id", "PROD_NAME" INTO :3, :4
+            """],
+        expectedParameters: ["Widget", 5, 14.50m, null, null]
+    )];
+
+    [Fact]
+    public void OracleReturningInto_RejectsUpdateDeleteInsertSelectAndManualMultiRowValues()
+    {
+        var dbUpdate = CreateBuilder();
+        dbUpdate.Entity<ParameterProduct>(out var pUp);
+        var upFrag = (SqlInterpol.Segments.SqlSegmentCollectionFragment)dbUpdate.Fragment(
+            $"UPDATE {pUp} SET {pUp.Price} = {25m} WHERE {pUp.Id} = {1} RETURNING {pUp.Id}");
+        var upEx = Assert.Throws<SqlDialectException>(() => dbUpdate.Build(new SqlInterpol.Execution.SqlQuery(upFrag.Segments)));
+        Assert.Contains("UPDATE ... RETURNING", upEx.Message);
+
+        var dbDelete = CreateBuilder();
+        dbDelete.Entity<ParameterProduct>(out var pDel);
+        var delFrag = (SqlInterpol.Segments.SqlSegmentCollectionFragment)dbDelete.Fragment(
+            $"DELETE FROM {pDel} WHERE {pDel.Id} = {1} RETURNING {pDel.Id}");
+        var delEx = Assert.Throws<SqlDialectException>(() => dbDelete.Build(new SqlInterpol.Execution.SqlQuery(delFrag.Segments)));
+        Assert.Contains("DELETE ... RETURNING", delEx.Message);
+
+        var dbInsertSelect = CreateBuilder();
+        dbInsertSelect.Entity<ParameterProduct>(out var pSel);
+        var selFrag = (SqlInterpol.Segments.SqlSegmentCollectionFragment)dbInsertSelect.Fragment(
+            $"INSERT INTO {pSel} ({pSel.Name}, {pSel.CategoryId}, {pSel.Price}) SELECT {"Widget"}, {5}, {14.50m} FROM DUAL RETURNING {pSel.Id}");
+        var selEx = Assert.Throws<SqlDialectException>(() => dbInsertSelect.Build(new SqlInterpol.Execution.SqlQuery(selFrag.Segments)));
+        Assert.Contains("INSERT ... SELECT ... RETURNING", selEx.Message);
+
+        var dbManualMulti = CreateBuilder();
+        dbManualMulti.Entity<ParameterProduct>(out var pMul);
+        var mulFrag = (SqlInterpol.Segments.SqlSegmentCollectionFragment)dbManualMulti.Fragment(
+            $"INSERT INTO {pMul} ({pMul.Name}, {pMul.Price}) VALUES ({"A"}, {10m}), ({"B"}, {20m}) RETURNING {pMul.Id}");
+        var mulEx = Assert.Throws<SqlDialectException>(() => dbManualMulti.Build(new SqlInterpol.Execution.SqlQuery(mulFrag.Segments)));
+        Assert.Contains("multi-row INSERT ... RETURNING", mulEx.Message);
+    }
+
+    public static TheoryData<SqlTestCase> ChainedAppendParametersData => [new SqlTestCase(
+        expectedSql: ["SELECT * FROM Users WHERE Active = :0 AND Id IN (:1, :2) AND Note = :3 AND Tag = :4 AND Count = :5"],
+        expectedParameters: [true, 10, 20, null, "VIP", null]
+    )];
 }

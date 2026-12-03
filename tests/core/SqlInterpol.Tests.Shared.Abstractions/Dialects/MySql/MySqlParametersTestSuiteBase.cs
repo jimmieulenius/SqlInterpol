@@ -88,4 +88,19 @@ public abstract partial class MySqlParametersTestSuiteBase : IParametersTestSuit
         expectedExceptionType: typeof(SqlDialectException),
         expectedExceptionMessage: "The SQL dialect 'MySql' does not support the operation or fragment type: 'RETURNING'."
     )];
+
+    public static TheoryData<SqlTestCase> MultiRowInsertReturningData => [new SqlTestCase(
+        expectedExceptionType: typeof(SqlDialectException),
+        expectedExceptionMessage: "The SQL dialect 'MySql' does not support the operation or fragment type: 'RETURNING'."
+    )];
+
+    public static TheoryData<SqlTestCase> SynthesizedReturningReaderData => [new SqlTestCase(
+        expectedExceptionType: typeof(SqlDialectException),
+        expectedExceptionMessage: "The SQL dialect 'MySql' does not support the operation or fragment type: 'RETURNING'."
+    )];
+
+    public static TheoryData<SqlTestCase> ChainedAppendParametersData => [new SqlTestCase(
+        expectedSql: ["SELECT * FROM Users WHERE Active = @p0 AND Id IN (@p1, @p2) AND Note = @p3 AND Tag = @p4 AND Count = @p5"],
+        expectedParameters: [true, 10, 20, null, "VIP", null]
+    )];
 }

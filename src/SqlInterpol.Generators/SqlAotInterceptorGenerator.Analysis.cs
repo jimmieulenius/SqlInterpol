@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
@@ -33,7 +34,7 @@ public partial class SqlAotInterceptorGenerator
         $@"\b(ON\s+CONFLICT|ON\s+DUPLICATE|{SqlKeyword.Merge.Value})\b", 
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    private static SqlAotAnalysisResult AnalyzeContents(InterpolatedStringExpressionSyntax interpolatedString, CompileTimeQueryContext queryContext)
+    private static SqlAotAnalysisResult AnalyzeContents(InterpolatedStringExpressionSyntax interpolatedString, CompileTimeQueryContext queryContext, SemanticModel semanticModel)
     {
         var result = new SqlAotAnalysisResult();
         var contents = interpolatedString.Contents;
@@ -174,13 +175,16 @@ public partial class SqlAotInterceptorGenerator
                 {
                     result.HasParameterHoles = true;
 
+                    var holeType = semanticModel.GetTypeInfo(baseExpr).Type;
+                    bool isParameterWrapper = TryGetParameterWrapperElementType(holeType, out _);
+
                     // Query fragment variables (ISqlQuery<T>) require runtime rendering.
                     if (baseExpr is IdentifierNameSyntax fragIdent &&
                         queryContext.QueryFragmentVariables.Contains(fragIdent.Identifier.Text))
                     {
                         result.HasComplexDynamicHoles = true;
                     }
-                    else if (baseExpr is InvocationExpressionSyntax || baseExpr is MemberAccessExpressionSyntax)
+                    else if (!isParameterWrapper && (baseExpr is InvocationExpressionSyntax || baseExpr is MemberAccessExpressionSyntax))
                     {
                         result.HasComplexDynamicHoles = true;
                     }

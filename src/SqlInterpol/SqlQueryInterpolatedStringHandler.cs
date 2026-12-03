@@ -1,4 +1,6 @@
 using System.Buffers;
+using System.ComponentModel;
+using SqlInterpol.Configuration;
 using System.Data;
 using System.Runtime.CompilerServices;
 using SqlInterpol.Pipeline;
@@ -182,9 +184,55 @@ public ref struct SqlQueryInterpolatedStringHandler
     }
 
     /// <summary>
+    /// Registers a scalar or wrapped parameter hole directly into <paramref name="context"/>
+    /// using the compile-time CLR type <typeparamref name="T"/>, returning the assigned parameter placeholder.
+    /// Used exclusively by AOT interceptors.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public string RegisterParameter<T>(int formattedHoleIndex, ISqlContext context)
+    {
+        ref var hole = ref GetHoleRef(formattedHoleIndex);
+
+        if (hole.Metadata is not null)
+        {
+            if (context is ISqlContextInternal internalCtx)
+            {
+                if (hole.ObjectValue is null)
+                    return internalCtx.AddParameter(null, typeof(T), hole.Metadata);
+
+                return internalCtx.AddParameter((T)hole.ObjectValue, hole.Metadata);
+            }
+
+            return context.AddParameter(hole.ObjectValue, typeof(T));
+        }
+
+        if (hole.ObjectValue is null)
+            return context.AddParameter<T>(default!);
+
+        return context.AddParameter((T)hole.ObjectValue);
+    }
+
+    /// <summary>
+    /// Clears and returns the pooled hole buffer after AOT interception completes.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void Release()
+    {
+        if (_holes is not null)
+        {
+            _holes.AsSpan(0, _count).Clear();
+            ArrayPool<PendingHole>.Shared.Return(_holes);
+            _holes = null!;
+            _count = 0;
+        }
+    }
+
+    /// <summary>
     /// Evaluates a specific formatted hole on demand. Used exclusively by the AOT interceptor.
     /// </summary>
-    public SqlSegment GetSegment(int formattedHoleIndex)
+    public SqlSegment GetSegment(int formattedHoleIndex) => EvaluateHole(ref GetHoleRef(formattedHoleIndex));
+
+    private ref PendingHole GetHoleRef(int formattedHoleIndex)
     {
         int holeCount = 0;
         for (int i = 0; i < _count; i++)
@@ -193,9 +241,7 @@ public ref struct SqlQueryInterpolatedStringHandler
             if (!hole.IsLiteral)
             {
                 if (holeCount == formattedHoleIndex)
-                {
-                    return EvaluateHole(ref hole);
-                }
+                    return ref hole;
                 holeCount++;
             }
         }

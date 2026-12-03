@@ -58,27 +58,27 @@ public static class SqlInterpolAdoNetExtensions
         DbTransaction? transaction = null,
         IParameterBinderStrategy? strategy = null)
     {
-        var (command, startIndex, hasOutputs) = connection.CreateBoundCommand(result, transaction, strategy);
+        var (command, startIndex, hasOutputs, effectiveStrategy) = connection.CreateBoundCommand(result, transaction, strategy);
         using (command)
         {
             int affected = command.ExecuteNonQuery();
-            if (hasOutputs) SqlParameterBinder.ReadOutputParameters(command, result.Parameters, startIndex);
+            if (hasOutputs) SqlParameterBinder.ReadOutputParameters(command, result.Parameters, startIndex, effectiveStrategy);
             return affected;
         }
     }
 
     public static async Task<int> ExecuteNonQueryAsync(
-        this DbConnection connection, 
-        SqlQueryResult result, 
-        DbTransaction? transaction = null, 
+        this DbConnection connection,
+        SqlQueryResult result,
+        DbTransaction? transaction = null,
         CancellationToken cancellationToken = default,
         IParameterBinderStrategy? strategy = null)
     {
-        var (command, startIndex, hasOutputs) = connection.CreateBoundCommand(result, transaction, strategy);
+        var (command, startIndex, hasOutputs, effectiveStrategy) = connection.CreateBoundCommand(result, transaction, strategy);
         await using (command.ConfigureAwait(false))
         {
             int affected = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            if (hasOutputs) SqlParameterBinder.ReadOutputParameters(command, result.Parameters, startIndex);
+            if (hasOutputs) SqlParameterBinder.ReadOutputParameters(command, result.Parameters, startIndex, effectiveStrategy);
             return affected;
         }
     }
@@ -89,58 +89,98 @@ public static class SqlInterpolAdoNetExtensions
         DbTransaction? transaction = null,
         IParameterBinderStrategy? strategy = null)
     {
-        var (command, startIndex, hasOutputs) = connection.CreateBoundCommand(result, transaction, strategy);
+        var (command, startIndex, hasOutputs, effectiveStrategy) = connection.CreateBoundCommand(result, transaction, strategy);
         using (command)
         {
             var value = command.ExecuteScalar();
-            if (hasOutputs) SqlParameterBinder.ReadOutputParameters(command, result.Parameters, startIndex);
+            if (hasOutputs)
+            {
+                SqlParameterBinder.ReadOutputParameters(command, result.Parameters, startIndex, effectiveStrategy);
+                if (value is null or DBNull && TryGetFirstSourceColumnOutputValue(command, result.Parameters, startIndex, effectiveStrategy, out var synth))
+                    return synth;
+            }
             return value;
         }
     }
 
     public static async Task<object?> ExecuteScalarAsync(
-        this DbConnection connection, 
-        SqlQueryResult result, 
-        DbTransaction? transaction = null, 
+        this DbConnection connection,
+        SqlQueryResult result,
+        DbTransaction? transaction = null,
         CancellationToken cancellationToken = default,
         IParameterBinderStrategy? strategy = null)
     {
-        var (command, startIndex, hasOutputs) = connection.CreateBoundCommand(result, transaction, strategy);
+        var (command, startIndex, hasOutputs, effectiveStrategy) = connection.CreateBoundCommand(result, transaction, strategy);
         await using (command.ConfigureAwait(false))
         {
             var value = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
-            if (hasOutputs) SqlParameterBinder.ReadOutputParameters(command, result.Parameters, startIndex);
+            if (hasOutputs)
+            {
+                SqlParameterBinder.ReadOutputParameters(command, result.Parameters, startIndex, effectiveStrategy);
+                if (value is null or DBNull && TryGetFirstSourceColumnOutputValue(command, result.Parameters, startIndex, effectiveStrategy, out var synth))
+                    return synth;
+            }
             return value;
         }
     }
 
     public static DbDataReader ExecuteReader(
-        this DbConnection connection, 
-        SqlQueryResult result, 
-        CommandBehavior behavior = CommandBehavior.Default, 
+        this DbConnection connection,
+        SqlQueryResult result,
+        CommandBehavior behavior = CommandBehavior.Default,
         DbTransaction? transaction = null,
         IParameterBinderStrategy? strategy = null)
     {
-        var (command, startIndex, hasOutputs) = connection.CreateBoundCommand(result, transaction, strategy);
-        var reader = command.ExecuteReader(behavior);
-        return hasOutputs
-            ? new OutputAwareDbDataReader(reader, command, result.Parameters, startIndex, ownsCommand: true)
-            : reader;
+        var (command, startIndex, hasOutputs, effectiveStrategy) = connection.CreateBoundCommand(result, transaction, strategy);
+        bool hasSynthOutputs = hasOutputs && HasSourceColumnOutputs(result.Parameters);
+        bool closeConn = (behavior & CommandBehavior.CloseConnection) != 0;
+        var innerBehavior = hasSynthOutputs ? (behavior & ~CommandBehavior.CloseConnection) : behavior;
+
+        var reader = command.ExecuteReader(innerBehavior);
+        if (!hasOutputs) return reader;
+
+        if (hasSynthOutputs && reader.FieldCount == 0)
+        {
+            int recordsAffected = reader.RecordsAffected;
+            reader.Dispose();
+            SqlParameterBinder.ReadOutputParameters(command, result.Parameters, startIndex, effectiveStrategy);
+            var synthReader = SynthesizedOutputDbDataReader.Create(
+                command, result.Parameters, startIndex, recordsAffected, effectiveStrategy, closeConn ? connection : null);
+            command.Dispose();
+            return synthReader;
+        }
+
+        return new OutputAwareDbDataReader(reader, command, result.Parameters, startIndex, ownsCommand: true);
     }
 
     public static async Task<DbDataReader> ExecuteReaderAsync(
-        this DbConnection connection, 
-        SqlQueryResult result, 
-        CommandBehavior behavior = CommandBehavior.Default, 
-        DbTransaction? transaction = null, 
+        this DbConnection connection,
+        SqlQueryResult result,
+        CommandBehavior behavior = CommandBehavior.Default,
+        DbTransaction? transaction = null,
         CancellationToken cancellationToken = default,
         IParameterBinderStrategy? strategy = null)
     {
-        var (command, startIndex, hasOutputs) = connection.CreateBoundCommand(result, transaction, strategy);
-        var reader = await command.ExecuteReaderAsync(behavior, cancellationToken).ConfigureAwait(false);
-        return hasOutputs
-            ? new OutputAwareDbDataReader(reader, command, result.Parameters, startIndex, ownsCommand: true)
-            : reader;
+        var (command, startIndex, hasOutputs, effectiveStrategy) = connection.CreateBoundCommand(result, transaction, strategy);
+        bool hasSynthOutputs = hasOutputs && HasSourceColumnOutputs(result.Parameters);
+        bool closeConn = (behavior & CommandBehavior.CloseConnection) != 0;
+        var innerBehavior = hasSynthOutputs ? (behavior & ~CommandBehavior.CloseConnection) : behavior;
+
+        var reader = await command.ExecuteReaderAsync(innerBehavior, cancellationToken).ConfigureAwait(false);
+        if (!hasOutputs) return reader;
+
+        if (hasSynthOutputs && reader.FieldCount == 0)
+        {
+            int recordsAffected = reader.RecordsAffected;
+            await reader.DisposeAsync().ConfigureAwait(false);
+            SqlParameterBinder.ReadOutputParameters(command, result.Parameters, startIndex, effectiveStrategy);
+            var synthReader = SynthesizedOutputDbDataReader.Create(
+                command, result.Parameters, startIndex, recordsAffected, effectiveStrategy, closeConn ? connection : null);
+            await command.DisposeAsync().ConfigureAwait(false);
+            return synthReader;
+        }
+
+        return new OutputAwareDbDataReader(reader, command, result.Parameters, startIndex, ownsCommand: true);
     }
 
     // ── DbCommand Execution Overloads ──────────────────────────────────────────
@@ -150,9 +190,9 @@ public static class SqlInterpolAdoNetExtensions
         SqlQueryResult result,
         IParameterBinderStrategy? strategy = null)
     {
-        var (startIndex, hasOutputs) = command.ApplyResult(result, strategy);
+        var (startIndex, hasOutputs, effectiveStrategy) = command.ApplyResult(result, strategy);
         int affected = command.ExecuteNonQuery();
-        if (hasOutputs) SqlParameterBinder.ReadOutputParameters(command, result.Parameters, startIndex);
+        if (hasOutputs) SqlParameterBinder.ReadOutputParameters(command, result.Parameters, startIndex, effectiveStrategy);
         return affected;
     }
 
@@ -162,9 +202,9 @@ public static class SqlInterpolAdoNetExtensions
         CancellationToken cancellationToken = default,
         IParameterBinderStrategy? strategy = null)
     {
-        var (startIndex, hasOutputs) = command.ApplyResult(result, strategy);
+        var (startIndex, hasOutputs, effectiveStrategy) = command.ApplyResult(result, strategy);
         int affected = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        if (hasOutputs) SqlParameterBinder.ReadOutputParameters(command, result.Parameters, startIndex);
+        if (hasOutputs) SqlParameterBinder.ReadOutputParameters(command, result.Parameters, startIndex, effectiveStrategy);
         return affected;
     }
 
@@ -173,9 +213,14 @@ public static class SqlInterpolAdoNetExtensions
         SqlQueryResult result,
         IParameterBinderStrategy? strategy = null)
     {
-        var (startIndex, hasOutputs) = command.ApplyResult(result, strategy);
+        var (startIndex, hasOutputs, effectiveStrategy) = command.ApplyResult(result, strategy);
         var value = command.ExecuteScalar();
-        if (hasOutputs) SqlParameterBinder.ReadOutputParameters(command, result.Parameters, startIndex);
+        if (hasOutputs)
+        {
+            SqlParameterBinder.ReadOutputParameters(command, result.Parameters, startIndex, effectiveStrategy);
+            if (value is null or DBNull && TryGetFirstSourceColumnOutputValue(command, result.Parameters, startIndex, effectiveStrategy, out var synth))
+                return synth;
+        }
         return value;
     }
 
@@ -185,15 +230,20 @@ public static class SqlInterpolAdoNetExtensions
         CancellationToken cancellationToken = default,
         IParameterBinderStrategy? strategy = null)
     {
-        var (startIndex, hasOutputs) = command.ApplyResult(result, strategy);
+        var (startIndex, hasOutputs, effectiveStrategy) = command.ApplyResult(result, strategy);
         var value = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
-        if (hasOutputs) SqlParameterBinder.ReadOutputParameters(command, result.Parameters, startIndex);
+        if (hasOutputs)
+        {
+            SqlParameterBinder.ReadOutputParameters(command, result.Parameters, startIndex, effectiveStrategy);
+            if (value is null or DBNull && TryGetFirstSourceColumnOutputValue(command, result.Parameters, startIndex, effectiveStrategy, out var synth))
+                return synth;
+        }
         return value;
     }
 
     // ── Private Helpers ────────────────────────────────────────────────────────
 
-    private static (DbCommand Command, int BindStartIndex, bool HasOutputs) CreateBoundCommand(
+    private static (DbCommand Command, int BindStartIndex, bool HasOutputs, IParameterBinderStrategy? Strategy) CreateBoundCommand(
         this DbConnection connection,
         SqlQueryResult result,
         DbTransaction? transaction,
@@ -201,17 +251,53 @@ public static class SqlInterpolAdoNetExtensions
     {
         var command = connection.CreateCommand();
         if (transaction != null) command.Transaction = transaction;
-        var (startIndex, hasOutputs) = command.ApplyResult(result, strategy);
-        return (command, startIndex, hasOutputs);
+        var (startIndex, hasOutputs, effectiveStrategy) = command.ApplyResult(result, strategy);
+        return (command, startIndex, hasOutputs, effectiveStrategy);
     }
 
-    private static (int BindStartIndex, bool HasOutputs) ApplyResult(
+    private static (int BindStartIndex, bool HasOutputs, IParameterBinderStrategy? Strategy) ApplyResult(
         this DbCommand command,
         SqlQueryResult result,
         IParameterBinderStrategy? strategy)
     {
         command.CommandText = result.Sql;
-        return command.BindParameters(result, strategy: strategy);
+        var effectiveStrategy = strategy ?? ResolveBinderStrategy(command);
+        var (startIndex, hasOutputs) = command.BindParameters(result, strategy: effectiveStrategy);
+        return (startIndex, hasOutputs, effectiveStrategy);
+    }
+
+    private static bool HasSourceColumnOutputs(SqlQueryParameterCollection parameters)
+    {
+        var span = parameters.AsSpan();
+        for (int i = 0; i < span.Length; i++)
+        {
+            if (span[i].IsOutput && span[i].SourceColumn is not null)
+                return true;
+        }
+        return false;
+    }
+
+    private static bool TryGetFirstSourceColumnOutputValue(
+        DbCommand command,
+        SqlQueryParameterCollection parameters,
+        int bindStartIndex,
+        IParameterBinderStrategy? strategy,
+        out object? value)
+    {
+        var span = parameters.AsSpan();
+        for (int i = 0; i < span.Length; i++)
+        {
+            if (span[i].IsOutput && span[i].SourceColumn is not null)
+            {
+                var raw = command.Parameters[bindStartIndex + i].Value;
+                if (strategy is not null)
+                    raw = strategy.NormalizeOutputValue(raw);
+                value = raw is DBNull ? null : raw;
+                return true;
+            }
+        }
+        value = null;
+        return false;
     }
 
     // ── Dialect Detection Private Helpers ──────────────────────────────────────

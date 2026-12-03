@@ -88,4 +88,27 @@ public abstract partial class SqlServerParametersTestSuiteBase : IParametersTest
         expectedExceptionType: typeof(SqlDialectException),
         expectedExceptionMessage: "The SQL dialect 'SqlServer' does not support the operation or fragment type: 'RETURNING INTO'."
     )];
+
+    public static TheoryData<SqlTestCase> MultiRowInsertReturningData => [new SqlTestCase(
+        expectedSql: ["""
+            INSERT INTO [dbo].[Products] ([PROD_NAME], [CategoryId], [Price])
+            OUTPUT inserted.[Id]
+            VALUES (@p0, @p1, @p2), (@p3, @p4, @p5)
+            """],
+        expectedParameters: ["Prod1", 1, 10m, "Prod2", 2, 20m]
+    )];
+
+    public static TheoryData<SqlTestCase> SynthesizedReturningReaderData => [new SqlTestCase(
+        expectedSql: ["""
+            INSERT INTO [dbo].[Products] ([PROD_NAME], [CategoryId], [Price])
+            OUTPUT inserted.[Id], inserted.[PROD_NAME]
+            VALUES (@p0, @p1, @p2)
+            """],
+        expectedParameters: ["Widget", 5, 14.50m]
+    )];
+
+    public static TheoryData<SqlTestCase> ChainedAppendParametersData => [new SqlTestCase(
+        expectedSql: ["SELECT * FROM Users WHERE Active = @p0 AND Id IN (@p1, @p2) AND Note = @p3 AND Tag = @p4 AND Count = @p5"],
+        expectedParameters: [true, 10, 20, null, "VIP", null]
+    )];
 }

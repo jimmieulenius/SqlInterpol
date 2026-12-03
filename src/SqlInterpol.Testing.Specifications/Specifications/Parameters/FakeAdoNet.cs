@@ -5,7 +5,9 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace SqlInterpol.Testing.Specifications;
 
-public sealed class FakeDbConnection(Action<FakeDbCommand>? onReaderDisposed = null) : DbConnection
+public sealed class FakeDbConnection(
+    Action<FakeDbCommand>? onReaderDisposed = null,
+    Action<FakeDbCommand>? onScalarExecuted = null) : DbConnection
 {
     [AllowNull] public override string ConnectionString { get; set; } = string.Empty;
     public override string Database => "Fake";
@@ -16,10 +18,12 @@ public sealed class FakeDbConnection(Action<FakeDbCommand>? onReaderDisposed = n
     public override void Close() { }
     public override void Open() { }
     protected override DbTransaction BeginDbTransaction(IsolationLevel isolationLevel) => throw new NotSupportedException();
-    protected override DbCommand CreateDbCommand() => new FakeDbCommand(onReaderDisposed);
+    protected override DbCommand CreateDbCommand() => new FakeDbCommand(onReaderDisposed, onScalarExecuted);
 }
 
-public sealed class FakeDbCommand(Action<FakeDbCommand>? onReaderDisposed = null) : DbCommand
+public sealed class FakeDbCommand(
+    Action<FakeDbCommand>? onReaderDisposed = null,
+    Action<FakeDbCommand>? onScalarExecuted = null) : DbCommand
 {
     private readonly FakeDbParameterCollection _parameters = new();
     [AllowNull] public override string CommandText { get; set; } = string.Empty;
@@ -32,7 +36,7 @@ public sealed class FakeDbCommand(Action<FakeDbCommand>? onReaderDisposed = null
     protected override DbTransaction? DbTransaction { get; set; }
     public override void Cancel() { }
     public override int ExecuteNonQuery() => 1;
-    public override object? ExecuteScalar() => null;
+    public override object? ExecuteScalar() { onScalarExecuted?.Invoke(this); return null; }
     public override void Prepare() { }
     protected override DbParameter CreateDbParameter() => new FakeDbParameter();
     protected override DbDataReader ExecuteDbDataReader(CommandBehavior behavior) =>

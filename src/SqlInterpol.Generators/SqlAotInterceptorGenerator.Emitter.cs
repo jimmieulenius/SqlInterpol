@@ -100,7 +100,7 @@ public partial class SqlAotInterceptorGenerator
                 var firstArg = arguments[0].Expression;
                 if (firstArg is InterpolatedStringExpressionSyntax interpolatedString)
                 {
-                    var analysis = AnalyzeContents(interpolatedString, queryContext);
+                    var analysis = AnalyzeContents(interpolatedString, queryContext, semanticModel);
                     
                     if (analysis.RequiresJitFallback)
                     {
@@ -143,8 +143,10 @@ public partial class SqlAotInterceptorGenerator
                     sb.AppendLine("            int indentSize = options.IndentSize;");
                     sb.AppendLine("            bool autoAliasing = options.EntityAutoAliasing;");
                     sb.AppendLine();
-                    sb.AppendLine($"            switch (dialectKind)");
+                    sb.AppendLine("            try");
                     sb.AppendLine("            {");
+                    sb.AppendLine($"                switch (dialectKind)");
+                    sb.AppendLine("                {");
                     
                     var targetDialects = dialects.ToList();
                     targetDialects.Add("RUNTIME");
@@ -152,9 +154,14 @@ public partial class SqlAotInterceptorGenerator
                     foreach (var targetDialect in targetDialects)
                     {
                         var quotes = dialectQuotes.TryGetValue(targetDialect, out var q) ? q : ("\"", "\"");
-                        EmitDialectSwitchCase(sb, targetDialect, interpolatedString, queryContext, analysis, quotes);
+                        EmitDialectSwitchCase(sb, targetDialect, interpolatedString, queryContext, analysis, semanticModel, quotes);
                     }
                     
+                    sb.AppendLine("                }");
+                    sb.AppendLine("            }");
+                    sb.AppendLine("            finally");
+                    sb.AppendLine("            {");
+                    sb.AppendLine("                handler.Release();");
                     sb.AppendLine("            }");
                 }
                 else if (firstArg is LiteralExpressionSyntax literal)
@@ -191,7 +198,7 @@ public partial class SqlAotInterceptorGenerator
         spc.AddSource("AotInterceptors.g.cs", sb.ToString());
     }
 
-    private static void EmitDialectSwitchCase(StringBuilder sb, string targetDialect, InterpolatedStringExpressionSyntax interpolatedString, CompileTimeQueryContext queryContext, SqlAotAnalysisResult analysis, (string Open, string Close) quotes)
+    private static void EmitDialectSwitchCase(StringBuilder sb, string targetDialect, InterpolatedStringExpressionSyntax interpolatedString, CompileTimeQueryContext queryContext, SqlAotAnalysisResult analysis, SemanticModel semanticModel, (string Open, string Close) quotes)
     {
         bool isRuntime = targetDialect == "RUNTIME";
 
@@ -211,6 +218,7 @@ public partial class SqlAotInterceptorGenerator
         string? activeTextReplacement = null; // FIX CS8600: Nullable string type bounds
         bool expectsAlias = false;
         bool nextRequiresHorizontalSpace = false;
+        bool hasDeferredHoleInThisCall = false;
 
         string QuoteIdRaw(string id) => $"{quotes.Open}{id}{quotes.Close}";
         string QuoteEntRaw(string tbl, string? sch) => sch == null 
@@ -370,6 +378,7 @@ public partial class SqlAotInterceptorGenerator
                     if (queryContext.SubqueryEntities.Contains(entityDecl.VariableName))
                     {
                         flushLiteral();
+                        hasDeferredHoleInThisCall = true; // prop-subquery
                         sb.AppendLine($"                    // AOT Mapped Property Subquery/Dynamic Fallback: {entityDecl.VariableName}");
                         sb.AppendLine($"                    genDb.AppendSegment(handler.GetSegment({segmentIndex}));");
                         segmentIndex++;
@@ -459,6 +468,7 @@ public partial class SqlAotInterceptorGenerator
                     if (queryContext.SubqueryEntities.Contains(tableDecl.VariableName))
                     {
                         flushLiteral();
+                        hasDeferredHoleInThisCall = true; // table-subquery
                         sb.AppendLine($"                    // AOT Mapped Subquery/Dynamic Fallback: {tableDecl.VariableName}");
                         sb.AppendLine($"                    genDb.AppendSegment(handler.GetSegment({segmentIndex}));");
                         segmentIndex++;
@@ -766,7 +776,38 @@ public partial class SqlAotInterceptorGenerator
                 else
                 {
                     flushLiteral();
-                    sb.AppendLine($"                    genDb.AppendSegment(handler.GetSegment({segmentIndex}));");
+
+                    var holeType = semanticModel.GetTypeInfo(baseExpr).Type;
+                    ITypeSymbol? directParamType = null;
+
+                    if (string.IsNullOrEmpty(format))
+                    {
+                        if (TryGetParameterWrapperElementType(holeType, out var wrapperElementType) &&
+                            IsAccessibleFromInterceptor(wrapperElementType))
+                        {
+                            directParamType = wrapperElementType;
+                        }
+                        else if (IsDirectScalarParameterType(holeType) &&
+                                 IsAccessibleFromInterceptor(holeType))
+                        {
+                            directParamType = holeType;
+                        }
+                    }
+
+                    if (directParamType is not null && !hasDeferredHoleInThisCall)
+                    {
+                        string fqType = directParamType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                        sb.AppendLine($"                    if (!genDb.HasDeferredParameters)");
+                        sb.AppendLine($"                        genDb.AppendSegment(new SqlInterpol.Segments.SqlSegment(SqlInterpol.Segments.SqlSegmentType.Parameter, handler.RegisterParameter<{fqType}>({segmentIndex}, ctx)));");
+                        sb.AppendLine($"                    else");
+                        sb.AppendLine($"                        genDb.AppendSegment(handler.GetSegment({segmentIndex}));");
+                    }
+                    else
+                    {
+                        hasDeferredHoleInThisCall = true;
+                        sb.AppendLine($"                    genDb.AppendSegment(handler.GetSegment({segmentIndex}));");
+                    }
+
                     segmentIndex++;
                 }
             }

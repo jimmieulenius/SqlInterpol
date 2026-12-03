@@ -25,6 +25,13 @@ public interface ISqlGeneratorBuilder
     bool IsAotIntercepted { get; set; }
 
     /// <summary>
+    /// Indicates whether any previously appended segment defers parameter registration until <see cref="SqlBuilder.Build"/>
+    /// (e.g. collection expansion, DTO expansion, subqueries, or JIT-fallback segments).
+    /// When <see langword="true"/>, subsequent AOT-intercepted holes defer parameter registration to preserve exact left-to-right ordering.
+    /// </summary>
+    bool HasDeferredParameters { get; }
+
+    /// <summary>
     /// Appends a raw string directly to the SQL stream.
     /// </summary>
     /// <param name="rawSql">The literal string to append.</param>

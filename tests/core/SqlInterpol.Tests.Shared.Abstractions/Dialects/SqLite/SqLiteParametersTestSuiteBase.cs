@@ -88,4 +88,27 @@ public abstract partial class SqLiteParametersTestSuiteBase : IParametersTestSui
         expectedExceptionType: typeof(SqlDialectException),
         expectedExceptionMessage: "The SQL dialect 'SqLite' does not support the operation or fragment type: 'RETURNING INTO'."
     )];
+
+    public static TheoryData<SqlTestCase> MultiRowInsertReturningData => [new SqlTestCase(
+        expectedSql: ["""
+            INSERT INTO "Products" ("PROD_NAME", "CategoryId", "Price")
+            VALUES (@p1, @p2, @p3), (@p4, @p5, @p6)
+            RETURNING "Id"
+            """],
+        expectedParameters: ["Prod1", 1, 10m, "Prod2", 2, 20m]
+    )];
+
+    public static TheoryData<SqlTestCase> SynthesizedReturningReaderData => [new SqlTestCase(
+        expectedSql: ["""
+            INSERT INTO "Products" ("PROD_NAME", "CategoryId", "Price")
+            VALUES (@p1, @p2, @p3)
+            RETURNING "Id", "PROD_NAME"
+            """],
+        expectedParameters: ["Widget", 5, 14.50m]
+    )];
+
+    public static TheoryData<SqlTestCase> ChainedAppendParametersData => [new SqlTestCase(
+        expectedSql: ["SELECT * FROM Users WHERE Active = @p1 AND Id IN (@p2, @p3) AND Note = @p4 AND Tag = @p5 AND Count = @p6"],
+        expectedParameters: [true, 10, 20, null, "VIP", null]
+    )];
 }

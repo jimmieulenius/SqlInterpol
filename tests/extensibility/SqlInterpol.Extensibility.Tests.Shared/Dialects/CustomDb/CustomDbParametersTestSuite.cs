@@ -93,4 +93,19 @@ public partial class CustomDbParametersTestSuite : IParametersTestSuite
         expectedExceptionType: typeof(SqlDialectException),
         expectedExceptionMessage: "The SQL dialect 'CustomDb' does not support the operation or fragment type: 'RETURNING'."
     )];
+
+    public static TheoryData<SqlTestCase> MultiRowInsertReturningData => [new SqlTestCase(
+        expectedExceptionType: typeof(SqlDialectException),
+        expectedExceptionMessage: "The SQL dialect 'CustomDb' does not support the operation or fragment type: 'RETURNING'."
+    )];
+
+    public static TheoryData<SqlTestCase> SynthesizedReturningReaderData => [new SqlTestCase(
+        expectedExceptionType: typeof(SqlDialectException),
+        expectedExceptionMessage: "The SQL dialect 'CustomDb' does not support the operation or fragment type: 'RETURNING'."
+    )];
+
+    public static TheoryData<SqlTestCase> ChainedAppendParametersData => [new SqlTestCase(
+        expectedSql: ["SELECT * FROM Users WHERE Active = !!100 AND Id IN (!!101, !!102) AND Note = !!103 AND Tag = !!104 AND Count = !!105"],
+        expectedParameters: [true, 10, 20, null, "VIP", null]
+    )];
 }

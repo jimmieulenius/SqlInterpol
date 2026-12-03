@@ -22,6 +22,7 @@ public abstract partial class ParametersTestSuite
 
         testCase.Act(() => db.Append($"SELECT * FROM Users WHERE Id = {id} AND Name = {name}").Build());
         testCase.Assert();
+        db.AssertAotIntercepted();
     }
 
     [SqlTest(nameof(IParametersTestSuite.NullParameterData))]
@@ -32,6 +33,7 @@ public abstract partial class ParametersTestSuite
 
         testCase.Act(() => db.Append($"SELECT * FROM Users WHERE Name = {name}").Build());
         testCase.Assert();
+        db.AssertAotIntercepted();
     }
 
     [SqlTest(nameof(IParametersTestSuite.CollectionParameterData))]
@@ -42,6 +44,7 @@ public abstract partial class ParametersTestSuite
 
         testCase.Act(() => db.Append($"SELECT * FROM Users WHERE Id IN ({ids})").Build());
         testCase.Assert();
+        db.AssertAotIntercepted();
     }
 
     [SqlTest(nameof(IParametersTestSuite.ExplicitSqlArgData))]
@@ -176,13 +179,12 @@ public abstract partial class ParametersTestSuite
 
         testCase.Act(() =>
         {
-#pragma warning disable SQLIG10 // Phase 6 will add AOT support for db.In/Out/InOut wrappers
             result = db.Append($"CALL CreateOrder({db.In("SKU-01", DbType.AnsiString, size: 32)}, {outId}, {inOutTotal})").Build();
-#pragma warning restore SQLIG10
             return result;
         });
 
         testCase.Assert();
+        db.AssertAotIntercepted();
 
         Assert.NotNull(result);
         Assert.Equal(3, result.Parameters.Count);
@@ -239,15 +241,14 @@ public abstract partial class ParametersTestSuite
 
         testCase.Act(() =>
         {
-#pragma warning disable SQLIG10
             result = db.Append(
                 $"SELECT {outGuidBytes}, {outGuidStr}, {outDateOnly}, {outTimeOnly}, {outDto}, {outEnumStr}, {outEnumDecimal}, {outObj}")
                 .Build();
-#pragma warning restore SQLIG10
             return result;
         });
 
         testCase.Assert();
+        db.AssertAotIntercepted();
 
         Assert.NotNull(result);
         var expectedGuid = Guid.NewGuid();
@@ -281,13 +282,12 @@ public abstract partial class ParametersTestSuite
 
         testCase.Act(() =>
         {
-#pragma warning disable SQLIG10
             result = db.Append($"SELECT {utcTimestamp}, {nullBytes}, {outId}").Build();
-#pragma warning restore SQLIG10
             return result;
         });
 
         testCase.Assert();
+        db.AssertAotIntercepted();
 
         Assert.NotNull(result);
         using var cmd = new FakeDbCommand();
@@ -319,7 +319,6 @@ public abstract partial class ParametersTestSuite
 
         testCase.Act(() =>
         {
-#pragma warning disable SQLIG10
             var result = outputType switch
             {
                 "decimal" => db.Append($"SELECT {db.Out<decimal>()}").Build(),
@@ -327,7 +326,6 @@ public abstract partial class ParametersTestSuite
                 "binary"  => db.Append($"SELECT {db.Out<byte[]>()}").Build(),
                 _ => throw new ArgumentOutOfRangeException(nameof(outputType))
             };
-#pragma warning restore SQLIG10
 
             using var cmd = new FakeDbCommand();
             SqlParameterBinder.Bind(cmd, result.Parameters, db.Context.Dialect);
@@ -336,14 +334,15 @@ public abstract partial class ParametersTestSuite
         });
 
         testCase.Assert();
+        db.AssertAotIntercepted();
 
         var sizedDb = CreateBuilder();
         var okDec = sizedDb.Out<decimal>(precision: 18, scale: 4);
         var okStr = sizedDb.Out<string>(size: -1);
         var okBin = sizedDb.Out<byte[]>(size: 256);
-#pragma warning disable SQLIG10
         var sizedResult = sizedDb.Append($"SELECT {okDec}, {okStr}, {okBin}").Build();
-#pragma warning restore SQLIG10
+        sizedDb.AssertAotIntercepted();
+
         using var okCmd = new FakeDbCommand();
         SqlParameterBinder.Bind(okCmd, sizedResult.Parameters, sizedDb.Context.Dialect);
         Assert.Equal(3, okCmd.Parameters.Count);
@@ -358,13 +357,12 @@ public abstract partial class ParametersTestSuite
 
         testCase.Act(() =>
         {
-#pragma warning disable SQLIG10
             result = db.Append($"SELECT {outTotal}").Build();
-#pragma warning restore SQLIG10
             return result;
         });
 
         testCase.Assert();
+        db.AssertAotIntercepted();
         Assert.NotNull(result);
 
         using var conn = new FakeDbConnection(onReaderDisposed: cmd =>
@@ -412,5 +410,113 @@ public abstract partial class ParametersTestSuite
             result.Parameters[3].SetOutputValue(99);
             Assert.Equal(99, outId.Value);
         }
+    }
+
+    [SqlTest(nameof(IParametersTestSuite.MultiRowInsertReturningData))]
+    public void Parameters_MultiRowInsertReturning_RespectsDialectEligibility(SqlTestCase testCase)
+    {
+        var db = CreateBuilder();
+        var products = new[]
+        {
+            new { Name = "Prod1", CategoryId = 1, Price = 10m },
+            new { Name = "Prod2", CategoryId = 2, Price = 20m }
+        };
+
+        testCase.Act(() =>
+        {
+            db.Entity<ParameterProduct>(out var p);
+#pragma warning disable SQLIG10
+            return db.Append($$"""
+                INSERT INTO {{p}} VALUES {{products}}
+                RETURNING {{p.Id}}
+                """).Build();
+#pragma warning restore SQLIG10
+        });
+
+        testCase.Assert();
+    }
+
+    [SqlTest(nameof(IParametersTestSuite.SynthesizedReturningReaderData))]
+    public void Parameters_ReturningInto_SynthesizesReaderAndScalarWhenFieldCountIsZero(SqlTestCase testCase)
+    {
+        var db = CreateBuilder();
+        var dto = new { Name = "Widget", CategoryId = 5, Price = 14.50m };
+        SqlQueryResult? result = null;
+
+        testCase.Act(() =>
+        {
+            db.Entity<ParameterProduct>(out var p);
+#pragma warning disable SQLIG10
+            result = db.Append($$"""
+                INSERT INTO {{p}} {{dto}}
+                RETURNING {{p.Id}}, {{p.Name}}
+                """).Build();
+            return result;
+#pragma warning restore SQLIG10
+        });
+
+        testCase.Assert();
+
+        if (result is not null && db.Context.Dialect.SupportedFeatures.Contains(SqlFeature.ReturningInto))
+        {
+            using var conn = new FakeDbConnection(
+                onReaderDisposed: cmd =>
+                {
+                    cmd.Parameters[3].Value = 42m;
+                    cmd.Parameters[4].Value = "Widget";
+                },
+                onScalarExecuted: cmd =>
+                {
+                    cmd.Parameters[3].Value = 42;
+                    cmd.Parameters[4].Value = "Widget";
+                });
+
+            using (var reader = conn.ExecuteReader(result))
+            {
+                Assert.Equal(2, reader.FieldCount);
+                Assert.Equal("Id", reader.GetName(0));
+                Assert.Equal("PROD_NAME", reader.GetName(1));
+                Assert.True(reader.Read());
+                Assert.Equal(42, reader.GetInt32(0));
+                Assert.Equal("Widget", reader.GetString(1));
+                Assert.False(reader.Read());
+            }
+
+            Assert.Equal(42, conn.ExecuteScalar(result));
+        }
+    }
+
+    [SqlTest(nameof(IParametersTestSuite.ChainedAppendParametersData))]
+    public void Parameters_ChainedAppend_SequencesScalarsCollectionsAndWrappers(SqlTestCase testCase)
+    {
+        var db = CreateBuilder();
+        int[] ids = [10, 20];
+        string? note = null;
+        var outCount = db.Out<int>();
+        SqlQueryResult? result = null;
+
+        testCase.Act(() =>
+        {
+            result = db
+                .Append($"SELECT * FROM Users WHERE Active = {true}")
+                .Append($" AND Id IN ({ids})")
+                .Append($" AND Note = {note} AND Tag = {db.In("VIP", DbType.AnsiString, size: 16)} AND Count = {outCount}")
+                .Build();
+            return result;
+        });
+
+        testCase.Assert();
+        db.AssertAotIntercepted();
+
+        Assert.NotNull(result);
+        Assert.Equal(6, result.Parameters.Count);
+        Assert.Equal(typeof(bool), result.Parameters[0].ClrType);
+        Assert.Equal(typeof(int), result.Parameters[1].ClrType);
+        Assert.Equal(typeof(int), result.Parameters[2].ClrType);
+        Assert.Equal(typeof(string), result.Parameters[3].ClrType);
+        Assert.Null(result.Parameters[3].Value);
+        Assert.Equal(DbType.AnsiString, result.Parameters[4].DbType);
+        Assert.Equal(16, result.Parameters[4].Size);
+        Assert.Equal(ParameterDirection.Output, result.Parameters[5].Direction);
     }
 }

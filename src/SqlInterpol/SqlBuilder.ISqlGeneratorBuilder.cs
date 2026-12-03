@@ -12,6 +12,9 @@ public partial class SqlBuilder : ISqlGeneratorBuilder
     ISqlContext ISqlGeneratorBuilder.Context => Context;
 
     /// <inheritdoc />
+    bool ISqlGeneratorBuilder.HasDeferredParameters => _hasDeferredParameters;
+
+    /// <inheritdoc />
     void ISqlGeneratorBuilder.AppendRaw(string rawSql, params string[]? segmentTags)
     {
         _segments.Add(new SqlSegment(SqlSegmentType.Raw, rawSql, renderMode: null, tags: segmentTags));
@@ -32,6 +35,9 @@ public partial class SqlBuilder : ISqlGeneratorBuilder
 
             foreach (var innerSeg in collection.Segments)
             {
+                if (SegmentDefersParameters(innerSeg))
+                    _hasDeferredParameters = true;
+
                 if (indent.Length > 0
                     && (innerSeg.Type == SqlSegmentType.Literal || innerSeg.Type == SqlSegmentType.Raw)
                     && innerSeg.Value is string s && s.Contains('\n'))
@@ -46,6 +52,9 @@ public partial class SqlBuilder : ISqlGeneratorBuilder
         }
         else
         {
+            if (SegmentDefersParameters(segment))
+                _hasDeferredParameters = true;
+
             _segments.Add(segment);
         }
     }
