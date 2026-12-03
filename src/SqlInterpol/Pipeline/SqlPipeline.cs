@@ -35,4 +35,46 @@ public class SqlPipeline(ISqlSegmentPreprocessor preprocessor, IEnumerable<ISqlS
 
         return segments;
     }
+
+    /// <summary>
+    /// Allocation-free internal pipeline entry point that reuses per-builder preprocessor and pipeline state buffers.
+    /// </summary>
+    internal static IReadOnlyList<SqlSegment> ProcessInternal(
+        IReadOnlyList<SqlSegment> rawSegments,
+        ISqlContext context,
+        ISqlSegmentPreprocessor preprocessor,
+        IList<ISqlSegmentRewriter> rewriters,
+        ref SqlPreprocessorState? reusablePreprocessorState,
+        ref SqlPipelineState? reusablePipelineState)
+    {
+        IReadOnlyList<SqlSegment> segments;
+        if (preprocessor is SqlSegmentPreprocessor defaultPreprocessor)
+        {
+            if (reusablePreprocessorState is null)
+                reusablePreprocessorState = new SqlPreprocessorState(context, rawSegments.Count + 10);
+            else
+                reusablePreprocessorState.Reset(context);
+
+            segments = defaultPreprocessor.Process(rawSegments, reusablePreprocessorState);
+        }
+        else
+        {
+            segments = preprocessor.Process(rawSegments, context);
+        }
+
+        if (reusablePipelineState is null)
+            reusablePipelineState = new SqlPipelineState(segments, context);
+        else
+            reusablePipelineState.Reset(segments, context);
+
+        for (int i = 0; i < rewriters.Count; i++)
+        {
+            var rewriter = rewriters[i];
+            if (!rewriter.IsApplicable(reusablePipelineState)) continue;
+
+            segments = rewriter.Rewrite(segments, context);
+        }
+
+        return segments;
+    }
 }

@@ -78,24 +78,29 @@ public class SqlContext(SqlBuilder builder, ISqlDialect dialect, ISqlSegmentRend
             clrType = value.GetType();
         }
 
-        var effectiveEnumType = Nullable.GetUnderlyingType(clrType) is { IsEnum: true } underlyingEnum
-            ? underlyingEnum
-            : clrType.IsEnum ? clrType : null;
-
-        if (effectiveEnumType is not null)
+        if (clrType.IsValueType)
         {
-            if (Options.Value.EnumFormat == SqlEnumFormat.String)
-            {
-                value = value?.ToString();
-                clrType = typeof(string);
-            }
-            else
-            {
-                var underlyingType = Enum.GetUnderlyingType(effectiveEnumType);
-                value = value is not null
-                    ? Convert.ChangeType(value, underlyingType, CultureInfo.InvariantCulture)
+            var effectiveEnumType = clrType.IsEnum
+                ? clrType
+                : clrType.IsGenericType && Nullable.GetUnderlyingType(clrType) is { IsEnum: true } underlyingEnum
+                    ? underlyingEnum
                     : null;
-                clrType = underlyingType;
+
+            if (effectiveEnumType is not null)
+            {
+                if (Options.Value.EnumFormat == SqlEnumFormat.String)
+                {
+                    value = value?.ToString();
+                    clrType = typeof(string);
+                }
+                else
+                {
+                    var underlyingType = Enum.GetUnderlyingType(effectiveEnumType);
+                    value = value is not null
+                        ? Convert.ChangeType(value, underlyingType, CultureInfo.InvariantCulture)
+                        : null;
+                    clrType = underlyingType;
+                }
             }
         }
 

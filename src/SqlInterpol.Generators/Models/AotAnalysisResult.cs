@@ -61,6 +61,22 @@ internal sealed class SqlAotAnalysisResult
     /// <summary>Gets or sets whether an interpolation hole appears directly after the AS keyword (alias-hole pattern).</summary>
     public bool HasHoleAfterAs { get; set; }
 
+    /// <summary>Gets or sets whether the SQL text contains a cross-dialect transpilation keyword or operator.</summary>
+    public bool HasPipelineTrigger { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the runtime preprocessor/rewriter pipeline must run for this call-site.
+    /// When <see langword="false"/>, <see cref="SqlBuilder.Build"/> can take the AOT direct-render fast path.
+    /// </summary>
+    public bool RequiresPipeline =>
+        IsDmlQuery
+        || HasSetOperation
+        || HasAsKeywordOrAlias
+        || HasWindowFunction
+        || HasReturning
+        || HasUpsert
+        || HasPipelineTrigger;
+
     /// <summary>
     /// Gets or sets the last SQL clause keyword detected during the pre-pass scan
     /// (e.g., <c>"WHERE"</c>, <c>"ORDER BY"</c>). Defaults to <c>"UNKNOWN"</c>.

@@ -90,7 +90,7 @@ public partial class SqlAotInterceptorGenerator
                 if (arguments.Count == 0)
                 {
                     if (appendCall.MethodName == "AppendLine")
-                        sb.AppendLine("            genDb.AppendSegment(new SqlInterpol.Segments.SqlSegment(SqlInterpol.Segments.SqlSegmentType.Literal, \"\\n\"));");
+                        sb.AppendLine("            genDb.AppendLiteral(\"\\n\");");
                     
                     sb.AppendLine("            return builder;");
                     sb.AppendLine("        }");
@@ -123,7 +123,7 @@ public partial class SqlAotInterceptorGenerator
                         sb.AppendLine("            builder.Append(ref handler); // JIT Dynamic Fallback");
                         
                         if (appendCall.MethodName == "AppendLine")
-                            sb.AppendLine("            genDb.AppendSegment(new SqlInterpol.Segments.SqlSegment(SqlInterpol.Segments.SqlSegmentType.Literal, \"\\n\"));");
+                            sb.AppendLine("            genDb.AppendLiteral(\"\\n\");");
                         
                         sb.AppendLine("            return builder;");
                         sb.AppendLine("        }");
@@ -132,6 +132,8 @@ public partial class SqlAotInterceptorGenerator
                     }
 
                     sb.AppendLine("            genDb.IsAotIntercepted = true;");
+                    if (analysis.RequiresPipeline)
+                        sb.AppendLine("            genDb.MarkRequiresPipeline();");
                     sb.AppendLine("            var ctx = genDb.Context;");
                     
                     // FIX: Unbox the strictly non-nullable options!
@@ -167,7 +169,7 @@ public partial class SqlAotInterceptorGenerator
                 else if (firstArg is LiteralExpressionSyntax literal)
                 {
                     var text = literal.Token.ValueText.Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n");
-                    sb.AppendLine($"            genDb.AppendSegment(new SqlInterpol.Segments.SqlSegment(SqlInterpol.Segments.SqlSegmentType.Literal, \"{text}\"));");
+                    sb.AppendLine($"            genDb.AppendLiteral(\"{text}\");");
                 }
                 else
                 {
@@ -176,7 +178,7 @@ public partial class SqlAotInterceptorGenerator
 
                 if (appendCall.MethodName == "AppendLine")
                 {
-                    sb.AppendLine("            genDb.AppendSegment(new SqlInterpol.Segments.SqlSegment(SqlInterpol.Segments.SqlSegmentType.Literal, \"\\n\"));");
+                    sb.AppendLine("            genDb.AppendLiteral(\"\\n\");");
                 }
 
                 sb.AppendLine("            return builder;");
@@ -244,7 +246,7 @@ public partial class SqlAotInterceptorGenerator
             if (compileTimeBuffer.Length > 0)
             {
                 var text = compileTimeBuffer.ToString().Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n");
-                sb.AppendLine($"                    genDb.AppendSegment(new SqlInterpol.Segments.SqlSegment(SqlInterpol.Segments.SqlSegmentType.Literal, \"{text}\"));");
+                sb.AppendLine($"                    genDb.AppendLiteral(\"{text}\");");
                 compileTimeBuffer.Clear();
             }
         };
@@ -798,7 +800,7 @@ public partial class SqlAotInterceptorGenerator
                     {
                         string fqType = directParamType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
                         sb.AppendLine($"                    if (!genDb.HasDeferredParameters)");
-                        sb.AppendLine($"                        genDb.AppendSegment(new SqlInterpol.Segments.SqlSegment(SqlInterpol.Segments.SqlSegmentType.Parameter, handler.RegisterParameter<{fqType}>({segmentIndex}, ctx)));");
+                        sb.AppendLine($"                        genDb.AppendParameterPlaceholder(handler.RegisterParameter<{fqType}>({segmentIndex}, ctx));");
                         sb.AppendLine($"                    else");
                         sb.AppendLine($"                        genDb.AppendSegment(handler.GetSegment({segmentIndex}));");
                     }

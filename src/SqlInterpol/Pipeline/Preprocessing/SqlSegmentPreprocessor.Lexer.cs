@@ -45,7 +45,7 @@ public partial class SqlSegmentPreprocessor
             if (c == '|' && j + 1 < text.Length && text[j + 1] == '|')
             {
                 if (j > lastSplitIdx) state.Refined.Add(new SqlSegment(SqlSegmentType.Literal, text[lastSplitIdx..j], segment.RenderMode, segment.Tags));
-                state.Refined.Add(new SqlSegment(SqlSegmentType.Literal, "||", null, [SqlSegmentTag.ConcatOperator]));
+                state.Refined.Add(new SqlSegment(SqlSegmentType.Literal, "||", null, SqlSegmentTag.Single(SqlSegmentTag.ConcatOperator)));
                 j++; 
                 lastSplitIdx = j + 1;
                 continue;
@@ -93,7 +93,7 @@ public partial class SqlSegmentPreprocessor
                 else if (MatchKeyword(span, "WITH RECURSIVE"))
                 {
                     matchedWord = "WITH RECURSIVE";
-                    if (string.IsNullOrWhiteSpace(text.Substring(j + matchedWord.Length)))
+                    if (text.AsSpan(j + matchedWord.Length).IsWhiteSpace())
                     {
                         int forward = i + 1;
                         while (forward < segments.Count)
@@ -107,7 +107,7 @@ public partial class SqlSegmentPreprocessor
                 else if (MatchKeyword(span, SqlKeyword.With.Value))
                 {
                     matchedWord = SqlKeyword.With.Value;
-                    if (string.IsNullOrWhiteSpace(text.Substring(j + matchedWord.Length)))
+                    if (text.AsSpan(j + matchedWord.Length).IsWhiteSpace())
                     {
                         int forward = i + 1;
                         while (forward < segments.Count)
@@ -144,9 +144,14 @@ public partial class SqlSegmentPreprocessor
 
                     if (j > lastSplitIdx) state.Refined.Add(new SqlSegment(SqlSegmentType.Literal, text[lastSplitIdx..j], segment.RenderMode, segment.Tags));
                     
+                    var keywordSlice = text.AsSpan(j, matchedWord.Length);
+                    string keywordText = keywordSlice.Equals(matchedWord.AsSpan(), StringComparison.Ordinal)
+                        ? matchedWord
+                        : keywordSlice.ToString();
+
                     if (targetTags != null)
                     {
-                        state.Refined.Add(new SqlSegment(SqlSegmentType.Literal, text.Substring(j, matchedWord.Length), null, targetTags));
+                        state.Refined.Add(new SqlSegment(SqlSegmentType.Literal, keywordText, null, targetTags));
                     }
                     else
                     {
@@ -155,8 +160,10 @@ public partial class SqlSegmentPreprocessor
                                           targetTag == SqlSegmentTag.FalseKeyword || 
                                           targetTag == SqlSegmentTag.ConcatOperator;
 
-                        var appliedTags = targetTag != null && (state.ParenDepth == 0 || isOperator) ? new[] { targetTag } : [];
-                        state.Refined.Add(new SqlSegment(SqlSegmentType.Literal, text.Substring(j, matchedWord.Length), null, appliedTags));
+                        var appliedTags = targetTag != null && (state.ParenDepth == 0 || isOperator)
+                            ? SqlSegmentTag.Single(targetTag)
+                            : [];
+                        state.Refined.Add(new SqlSegment(SqlSegmentType.Literal, keywordText, null, appliedTags));
                     }
                     
                     state.CurrentKeyword = matchedWord;
@@ -183,11 +190,11 @@ public partial class SqlSegmentPreprocessor
 
         if (lastSplitIdx < text.Length)
         {
-            var chunk = text[lastSplitIdx..];
-            var trimmedText = chunk.TrimEnd();
-            if (trimmedText.EndsWith("AS", StringComparison.OrdinalIgnoreCase))
+            var chunk = lastSplitIdx == 0 ? text : text[lastSplitIdx..];
+            var trimmedSpan = chunk.AsSpan().TrimEnd();
+            if (trimmedSpan.EndsWith("AS".AsSpan(), StringComparison.OrdinalIgnoreCase))
             {
-                state.ExpectsAlias = trimmedText.Length == 2 || (!char.IsLetterOrDigit(trimmedText[^3]) && trimmedText[^3] != '_');
+                state.ExpectsAlias = trimmedSpan.Length == 2 || (!char.IsLetterOrDigit(trimmedSpan[^3]) && trimmedSpan[^3] != '_');
                 if (state.ExpectsAlias)
                 {
                     int asIdx = chunk.LastIndexOf("AS", StringComparison.OrdinalIgnoreCase);
@@ -195,13 +202,22 @@ public partial class SqlSegmentPreprocessor
                     if (prefix.Length > 0) state.Refined.Add(new SqlSegment(SqlSegmentType.Literal, prefix, segment.RenderMode, segment.Tags));
 
                     string determinedTag = DetermineAliasTag(state);
-                    string asKeyword = chunk.Substring(asIdx, 2);
-                    state.Refined.Add(new SqlSegment(SqlSegmentType.Literal, asKeyword, segment.RenderMode, determinedTag == "ColumnAliasAsKeyword" ? segment.Tags : [determinedTag]));
+                    var asSpan = chunk.AsSpan(asIdx, 2);
+                    string asKeyword = asSpan.Equals("AS".AsSpan(), StringComparison.Ordinal) ? "AS" : asSpan.ToString();
+                    state.Refined.Add(new SqlSegment(SqlSegmentType.Literal, asKeyword, segment.RenderMode, determinedTag == "ColumnAliasAsKeyword" ? segment.Tags : SqlSegmentTag.Single(determinedTag)));
                     
                     string afterAs = chunk[(asIdx + 2)..];
                     if (afterAs.Length > 0) state.Refined.Add(new SqlSegment(SqlSegmentType.Literal, afterAs, segment.RenderMode, segment.Tags));
                 }
+                else if (lastSplitIdx == 0 && ReferenceEquals(text, segment.Value))
+                {
+                    state.Refined.Add(segment);
+                }
                 else state.Refined.Add(new SqlSegment(SqlSegmentType.Literal, chunk, segment.RenderMode, segment.Tags));
+            }
+            else if (lastSplitIdx == 0 && ReferenceEquals(text, segment.Value))
+            {
+                state.Refined.Add(segment);
             }
             else state.Refined.Add(new SqlSegment(SqlSegmentType.Literal, chunk, segment.RenderMode, segment.Tags));
         }

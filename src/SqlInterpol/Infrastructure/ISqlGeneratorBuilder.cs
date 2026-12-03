@@ -32,6 +32,24 @@ public interface ISqlGeneratorBuilder
     bool HasDeferredParameters { get; }
 
     /// <summary>
+    /// Marks the current query as requiring full preprocessor and rewriter execution
+    /// (e.g. when the AOT analyzer detects cross-dialect transpilation keywords or DML constructs).
+    /// </summary>
+    void MarkRequiresPipeline();
+
+    /// <summary>
+    /// Appends a SQL literal directly to the fast-path chunk buffer without allocating a <see cref="SqlSegment"/>.
+    /// Automatically spills to <see cref="SqlSegment"/> instances if the query later enters the full pipeline.
+    /// </summary>
+    void AppendLiteral(string literal);
+
+    /// <summary>
+    /// Appends an already-registered parameter placeholder (e.g. <c>@p0</c>) directly to the fast-path chunk buffer
+    /// without allocating a <see cref="SqlSegment"/>.
+    /// </summary>
+    void AppendParameterPlaceholder(string placeholder);
+
+    /// <summary>
     /// Appends a raw string directly to the SQL stream.
     /// </summary>
     /// <param name="rawSql">The literal string to append.</param>

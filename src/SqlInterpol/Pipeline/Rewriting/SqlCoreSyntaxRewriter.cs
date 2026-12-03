@@ -55,38 +55,75 @@ public class SqlCoreSyntaxRewriter : ISqlSegmentRewriter
     /// <inheritdoc />
     public IReadOnlyList<SqlSegment> Rewrite(IReadOnlyList<SqlSegment> segments, ISqlContext context)
     {
-        var rewritten = new List<SqlSegment>(segments.Count);
         bool hasDelete = false, hasUpdate = false, hasDeleteAs = false, hasUpdateAs = false, hasFrom = false;
+        bool needsRewrite = false;
 
-        foreach(var s in segments)
+        for (int i = 0; i < segments.Count; i++)
         {
-            if (s.HasTag(SqlSegmentTag.DeleteKeyword)) hasDelete = true;
-            if (s.HasTag(SqlSegmentTag.UpdateKeyword)) hasUpdate = true;
-            if (s.HasTag(SqlSegmentTag.DeleteAsKeyword)) hasDeleteAs = true;
-            if (s.HasTag(SqlSegmentTag.UpdateAsKeyword)) hasUpdateAs = true;
-            if (s.HasTag(SqlSegmentTag.FromKeyword)) hasFrom = true;
+            var s = segments[i];
+            if (s is null) { needsRewrite = true; continue; }
+
+            if (s.Value is SqlInsertValuesFragment or SqlSetFragment or SqlSelectFragment)
+                needsRewrite = true;
+
+            var tags = s.Tags;
+            if (tags is { Length: > 0 })
+            {
+                for (int t = 0; t < tags.Length; t++)
+                {
+                    var tag = tags[t];
+                    if (tag == SqlSegmentTag.DeleteKeyword) hasDelete = true;
+                    else if (tag == SqlSegmentTag.UpdateKeyword) hasUpdate = true;
+                    else if (tag == SqlSegmentTag.FromKeyword) hasFrom = true;
+                    else if (tag == SqlSegmentTag.DeleteAsKeyword) { hasDeleteAs = true; needsRewrite = true; }
+                    else if (tag == SqlSegmentTag.UpdateAsKeyword) { hasUpdateAs = true; needsRewrite = true; }
+                    else if (tag == SqlSegmentTag.OnConflictKeyword ||
+                             tag == SqlSegmentTag.DoUpdateSetKeyword ||
+                             tag == SqlSegmentTag.ForUpdateKeyword ||
+                             tag == SqlSegmentTag.ForShareKeyword ||
+                             tag == SqlSegmentTag.ExceptKeyword ||
+                             tag == SqlSegmentTag.IntersectKeyword ||
+                             tag == SqlSegmentTag.UnionKeyword ||
+                             tag == SqlSegmentTag.UnionAllKeyword)
+                    {
+                        needsRewrite = true;
+                    }
+                }
+            }
+
+            if (!needsRewrite && s.Type == SqlSegmentType.Literal && s.Value is string lit &&
+                (lit.Contains("ON CONFLICT", StringComparison.OrdinalIgnoreCase) ||
+                 lit.Contains("DO UPDATE SET", StringComparison.OrdinalIgnoreCase)))
+            {
+                needsRewrite = true;
+            }
         }
 
         if ((hasDelete && !hasDeleteAs) || (hasUpdate && !hasUpdateAs && !hasFrom))
         {
-            foreach (var s in segments)
+            for (int i = 0; i < segments.Count; i++)
             {
+                var s = segments[i];
                 if (s?.Type == SqlSegmentType.Reference && s.Value is ISqlEntityBase ent && ent is not ISqlQueryFragment)
                 {
                     if (ent.Reference != null)
                     {
                         SetAlias(ent.Reference, null);
-                        
+
                         // FIX: Safely strip the fallback alias so the DML base table renders cleanly
                         if (ent.Reference is SqlEntityReference entRef)
                             entRef.FallbackAlias = string.Empty;
                         else if (ent.Reference is SqlReference baseRef)
                             baseRef.FallbackAlias = string.Empty;
                     }
-                    break; 
+                    break;
                 }
             }
         }
+
+        if (!needsRewrite) return segments;
+
+        var rewritten = new List<SqlSegment>(segments.Count);
 
         bool TryRewriteKeywordFragment<T>(string keyword, SqlSegment segment, int index, out int newIndex) where T : ISqlFragment
         {

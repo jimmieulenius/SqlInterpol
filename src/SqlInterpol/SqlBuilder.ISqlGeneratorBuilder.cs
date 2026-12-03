@@ -15,16 +15,42 @@ public partial class SqlBuilder : ISqlGeneratorBuilder
     bool ISqlGeneratorBuilder.HasDeferredParameters => _hasDeferredParameters;
 
     /// <inheritdoc />
+    void ISqlGeneratorBuilder.MarkRequiresPipeline()
+    {
+        _requiresPipeline = true;
+        FlushFastChunksToSegments();
+    }
+
+    /// <inheritdoc />
+    void ISqlGeneratorBuilder.AppendLiteral(string literal) =>
+        AppendFastChunk(SqlSegmentType.Literal, literal);
+
+    /// <inheritdoc />
+    void ISqlGeneratorBuilder.AppendParameterPlaceholder(string placeholder) =>
+        AppendFastChunk(SqlSegmentType.Parameter, placeholder);
+
+    /// <inheritdoc />
     void ISqlGeneratorBuilder.AppendRaw(string rawSql, params string[]? segmentTags)
     {
+        if (segmentTags is null or { Length: 0 })
+        {
+            AppendFastChunk(SqlSegmentType.Raw, rawSql);
+            return;
+        }
+
+        _requiresPipeline = true;
+        FlushFastChunksToSegments();
         _segments.Add(new SqlSegment(SqlSegmentType.Raw, rawSql, renderMode: null, tags: segmentTags));
     }
 
     /// <inheritdoc />
     void ISqlGeneratorBuilder.AppendSegment(SqlSegment segment)
     {
+        FlushFastChunksToSegments();
+
         if (segment.Type == SqlSegmentType.Raw && segment.Value is SqlSegmentCollectionFragment collection)
         {
+            _requiresPipeline = true; // collection fragment
             string indent = string.Empty;
             if (_segments.Count > 0)
             {
@@ -54,6 +80,9 @@ public partial class SqlBuilder : ISqlGeneratorBuilder
         {
             if (SegmentDefersParameters(segment))
                 _hasDeferredParameters = true;
+
+            if (!IsFastPathSegment(segment))
+                _requiresPipeline = true;
 
             _segments.Add(segment);
         }

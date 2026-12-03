@@ -15,9 +15,19 @@ namespace SqlInterpol;
 /// </summary>
 public partial class SqlBuilder : ISqlEntityRegistry
 {
+    private readonly struct FastChunk(SqlSegmentType type, string value)
+    {
+        public readonly SqlSegmentType Type = type;
+        public readonly string Value = value;
+    }
+
     private List<SqlSegment> _segments = [];
+    private List<FastChunk>? _fastChunks;
     private readonly List<ISqlEntityBase> _entities = [];
     private bool _hasDeferredParameters;
+    private bool _requiresPipeline;
+    private SqlPreprocessorState? _reusablePreprocessorState;
+    private SqlPipelineState? _reusablePipelineState;
 
     private static readonly IReadOnlyDictionary<string, (SqlFeature Feature, string Name)> _tagFeatureMap =
         new Dictionary<string, (SqlFeature, string)>(StringComparer.OrdinalIgnoreCase)
@@ -52,7 +62,39 @@ public partial class SqlBuilder : ISqlEntityRegistry
     
     private ISqlSegmentRenderer Renderer => Context.Options?.Renderer ?? SqlSegmentRenderer.Instance;
     
-    internal IReadOnlyList<SqlSegment> Segments => _segments;
+    internal IReadOnlyList<SqlSegment> Segments
+    {
+        get
+        {
+            FlushFastChunksToSegments();
+            return _segments;
+        }
+    }
+
+    private void FlushFastChunksToSegments()
+    {
+        if (_fastChunks is not { Count: > 0 }) return;
+
+        for (int i = 0; i < _fastChunks.Count; i++)
+        {
+            var chunk = _fastChunks[i];
+            _segments.Add(new SqlSegment(chunk.Type, chunk.Value));
+        }
+
+        _fastChunks.Clear();
+    }
+
+    private void AppendFastChunk(SqlSegmentType type, string value)
+    {
+        if (!_requiresPipeline && _segments.Count == 0)
+        {
+            (_fastChunks ??= new List<FastChunk>(16)).Add(new FastChunk(type, value));
+            return;
+        }
+
+        FlushFastChunksToSegments();
+        _segments.Add(new SqlSegment(type, value));
+    }
     
     /// <summary>
     /// Gets the current index of the segment being rendered within the timeline. 
@@ -69,13 +111,16 @@ public partial class SqlBuilder : ISqlEntityRegistry
         
         Context = new SqlContext(this, dialect, renderer, finalOptions);
         
-        SqlMetadataRegistry.ActiveOptions.Value = finalOptions;
+        if (!ReferenceEquals(SqlMetadataRegistry.ActiveOptions.Value, finalOptions))
+            SqlMetadataRegistry.ActiveOptions.Value = finalOptions;
     }
 
     private SqlBuilder Append(string? value)
     {
         if (string.IsNullOrEmpty(value)) return this;
         
+        FlushFastChunksToSegments(); // Append(string)
+        _requiresPipeline = true; // Append(string)
         _segments.Add(new SqlSegment(SqlSegmentType.Literal, value));
 
         return this;
@@ -86,6 +131,8 @@ public partial class SqlBuilder : ISqlEntityRegistry
     /// </summary>
     public SqlBuilder Append([InterpolatedStringHandlerArgument("")] ref SqlQueryInterpolatedStringHandler handler)
     {
+        FlushFastChunksToSegments(); // JIT Append
+        _requiresPipeline = true; // JIT Append
         int beforeCount = _segments.Count;
         handler.TransferSegments(_segments);
         if (!_hasDeferredParameters)
@@ -122,9 +169,11 @@ public partial class SqlBuilder : ISqlEntityRegistry
     public virtual SqlBuilder Clear()
     {
         _segments.Clear();
+        _fastChunks?.Clear();
         Context.Reset();
         IsAotIntercepted = false;
         _hasDeferredParameters = false;
+        _requiresPipeline = false;
         return this;
     }
 
@@ -228,16 +277,22 @@ public partial class SqlBuilder : ISqlEntityRegistry
     public ISqlQuery Query(Action action)
     {
         var mainSegments = _segments;
+        var mainFastChunks = _fastChunks;
+        var mainRequiresPipeline = _requiresPipeline;
         var scopedSegments = new List<SqlSegment>();
 
         try
         {
             _segments = scopedSegments;
+            _fastChunks = null;
+            _requiresPipeline = true;
             action();
         }
         finally
         {
             _segments = mainSegments;
+            _fastChunks = mainFastChunks;
+            _requiresPipeline = mainRequiresPipeline;
         }
 
         return new SqlQuery(scopedSegments);
@@ -259,11 +314,11 @@ public partial class SqlBuilder : ISqlEntityRegistry
 
             if (options.OnQueryBuilt == null)
             {
-                return BuildSegments(_segments, arguments);
+                return BuildSegments(_segments, arguments, allowFastPath: true);
             }
 
             var sw = Stopwatch.StartNew();
-            var result = BuildSegments(_segments, arguments);
+            var result = BuildSegments(_segments, arguments, allowFastPath: true);
             sw.Stop();
 
             options.OnQueryBuilt.Invoke(new SqlQueryTelemetry(
@@ -304,11 +359,11 @@ public partial class SqlBuilder : ISqlEntityRegistry
 
             if (options.OnQueryBuilt == null)
             {
-                return BuildSegments(query.Segments, arguments);
+                return BuildSegments(query.Segments, arguments, allowFastPath: false);
             }
 
             var sw = Stopwatch.StartNew();
-            var result = BuildSegments(query.Segments, arguments);
+            var result = BuildSegments(query.Segments, arguments, allowFastPath: false);
             sw.Stop();
 
             options.OnQueryBuilt.Invoke(new SqlQueryTelemetry(
@@ -328,10 +383,95 @@ public partial class SqlBuilder : ISqlEntityRegistry
         }
     }
 
-    private SqlQueryResult BuildSegments(IReadOnlyList<SqlSegment> segmentsToBuild, object? arguments)
+    private bool CanBypassPipeline(object? arguments)
     {
+        if (!IsAotIntercepted || _requiresPipeline || _hasDeferredParameters || arguments is not null)
+            return false;
+
+        var options = Context.Options;
+        if (options.Preprocessor is not null ||
+            options.Renderer is not null ||
+            options.PreprocessorRules.Count > 0 ||
+            options.KeywordTags.Count > 0)
+        {
+            return false;
+        }
+
+        var rewriters = options.Rewriters;
+        var coreAssembly = typeof(SqlBuilder).Assembly;
+        for (int i = 0; i < rewriters.Count; i++)
+        {
+            if (rewriters[i].GetType().Assembly != coreAssembly)
+                return false;
+        }
+
+        return true;
+    }
+
+    internal static bool IsFastPathSegment(SqlSegment segment) =>
+        (segment.Tags is null || segment.Tags.Length == 0) &&
+        segment.RenderMode is null &&
+        segment.Value is string &&
+        (segment.Type == SqlSegmentType.Literal ||
+         segment.Type == SqlSegmentType.Raw ||
+         (segment.Type == SqlSegmentType.Parameter && segment.ClrType is null));
+
+    private SqlQueryResult BuildSegments(IReadOnlyList<SqlSegment> segmentsToBuild, object? arguments, bool allowFastPath)
+    {
+        // AOT Direct-Render Fast Path: bypass AsyncLocal, lexer, and rewriters when the AOT emitter
+        // already resolved all entities, parameters, and confirmed zero transpilation triggers.
+        if (allowFastPath)
+        {
+            if (CanBypassPipeline(arguments))
+            {
+                if (_fastChunks is { Count: > 0 })
+                {
+                    if (_fastChunks.Count == 1)
+                        return new SqlQueryResult(_fastChunks[0].Value, Context.GetParameters());
+
+                    var fastVsb = new ValueStringBuilder(stackalloc char[2048]);
+                    try
+                    {
+                        for (int i = 0; i < _fastChunks.Count; i++)
+                        {
+                            fastVsb.Append(_fastChunks[i].Value);
+                        }
+                        return new SqlQueryResult(fastVsb.ToString(), Context.GetParameters());
+                    }
+                    finally
+                    {
+                        fastVsb.Dispose();
+                    }
+                }
+
+                if (segmentsToBuild.Count == 0)
+                    return new SqlQueryResult(string.Empty, Context.GetParameters());
+
+                if (segmentsToBuild.Count == 1)
+                    return new SqlQueryResult((string)segmentsToBuild[0].Value!, Context.GetParameters());
+
+                var segVsb = new ValueStringBuilder(stackalloc char[2048]);
+                try
+                {
+                    for (int i = 0; i < segmentsToBuild.Count; i++)
+                    {
+                        segVsb.Append((string)segmentsToBuild[i].Value!);
+                    }
+                    return new SqlQueryResult(segVsb.ToString(), Context.GetParameters());
+                }
+                finally
+                {
+                    segVsb.Dispose();
+                }
+            }
+
+            FlushFastChunksToSegments();
+        }
+
         var previousOptions = SqlMetadataRegistry.ActiveOptions.Value;
-        SqlMetadataRegistry.ActiveOptions.Value = Context.Options;
+        bool optionsChanged = !ReferenceEquals(previousOptions, Context.Options);
+        if (optionsChanged)
+            SqlMetadataRegistry.ActiveOptions.Value = Context.Options;
 
         try
         {
@@ -375,12 +515,17 @@ public partial class SqlBuilder : ISqlEntityRegistry
             var finalInputSegments = resolvedSegments != null ? (IReadOnlyList<SqlSegment>)resolvedSegments : segmentsToBuild;
 
             var preprocessor = Context.Options.Preprocessor ?? SqlSegmentPreprocessor.Instance;
-            var pipeline = new SqlPipeline(preprocessor, Context.Options.Rewriters);
-            
-            var compiledSegments = pipeline.Process(finalInputSegments, Context);
+            var compiledSegments = SqlPipeline.ProcessInternal(
+                finalInputSegments,
+                Context,
+                preprocessor,
+                Context.Options.Rewriters,
+                ref _reusablePreprocessorState,
+                ref _reusablePipelineState);
 
-            foreach (var segment in compiledSegments)
+            for (int i = 0; i < compiledSegments.Count; i++)
             {
+                var segment = compiledSegments[i];
                 SqlFeature? requiredFeature = null;
                 string? featureName = null;
 
@@ -389,7 +534,7 @@ public partial class SqlBuilder : ISqlEntityRegistry
                     requiredFeature = req.RequiredFeature;
                     featureName = req.FeatureName;
                 }
-                else if (segment.Tags != null)
+                else if (segment.Tags is { Length: > 0 })
                 {
                     for (int t = 0; t < segment.Tags.Length; t++)
                     {
@@ -426,7 +571,8 @@ public partial class SqlBuilder : ISqlEntityRegistry
         }
         finally
         {
-            SqlMetadataRegistry.ActiveOptions.Value = previousOptions;
+            if (optionsChanged)
+                SqlMetadataRegistry.ActiveOptions.Value = previousOptions;
         }
     }
 
@@ -446,8 +592,13 @@ public partial class SqlBuilder : ISqlEntityRegistry
 
     internal void AppendSegment(SqlSegment segment)
     {
+        FlushFastChunksToSegments(); // AppendSegment
+
         if (SegmentDefersParameters(segment))
             _hasDeferredParameters = true;
+
+        if (!IsFastPathSegment(segment))
+            _requiresPipeline = true;
 
         _segments.Add(segment);
     }

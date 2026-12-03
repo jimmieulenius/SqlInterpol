@@ -6,31 +6,40 @@ namespace SqlInterpol.Pipeline;
 /// <summary>
 /// Internal implementation of the pipeline state tracker.
 /// </summary>
-internal class SqlPipelineState : ISqlPipelineState
+internal sealed class SqlPipelineState : ISqlPipelineState
 {
-    private readonly HashSet<string> _tags;
+    private HashSet<string>? _tags;
 
-    public ISqlContext Context { get; }
+    public ISqlContext Context { get; private set; }
 
     public SqlPipelineState(IReadOnlyList<SqlSegment> segments, ISqlContext context)
     {
         Context = context;
-        
-        // Initialize with default capacity, case-insensitive
-        _tags = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        PopulateTags(segments);
+    }
 
+    internal void Reset(IReadOnlyList<SqlSegment> segments, ISqlContext context)
+    {
+        Context = context;
+        _tags?.Clear();
+        PopulateTags(segments);
+    }
+
+    private void PopulateTags(IReadOnlyList<SqlSegment> segments)
+    {
         for (int i = 0; i < segments.Count; i++)
         {
             var tags = segments[i].Tags;
-            if (tags != null)
+            if (tags is { Length: > 0 })
             {
+                var set = _tags ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 for (int j = 0; j < tags.Length; j++)
                 {
-                    _tags.Add(tags[j]);
+                    set.Add(tags[j]);
                 }
             }
         }
     }
 
-    public bool HasTag(string tag) => _tags.Contains(tag);
+    public bool HasTag(string tag) => _tags is not null && _tags.Contains(tag);
 }

@@ -34,6 +34,10 @@ public partial class SqlAotInterceptorGenerator
         $@"\b(ON\s+CONFLICT|ON\s+DUPLICATE|{SqlKeyword.Merge.Value})\b", 
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    private static readonly Regex _pipelineTriggerRegex = new(
+        @"\b(LIMIT|OFFSET|INTO|CALL|TRUE|FALSE|WITH|ILIKE|FOR\s+(UPDATE|SHARE))\b|\|\|",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     private static SqlAotAnalysisResult AnalyzeContents(InterpolatedStringExpressionSyntax interpolatedString, CompileTimeQueryContext queryContext, SemanticModel semanticModel)
     {
         var result = new SqlAotAnalysisResult();
@@ -75,9 +79,11 @@ public partial class SqlAotInterceptorGenerator
                     }
                 }
 
-                if (_returningRegex.IsMatch(StripSqlStringsAndComments(val))) result.HasReturning = true;
-                if (_dmlQueryRegex.IsMatch(StripSqlStringsAndComments(val))) result.IsDmlQuery = true;
-                if (_setOperationRegex.IsMatch(StripSqlStringsAndComments(val))) result.HasSetOperation = true;
+                var strippedVal = StripSqlStringsAndComments(val);
+                if (_returningRegex.IsMatch(strippedVal)) result.HasReturning = true;
+                if (_dmlQueryRegex.IsMatch(strippedVal)) result.IsDmlQuery = true;
+                if (_setOperationRegex.IsMatch(strippedVal)) result.HasSetOperation = true;
+                if (_pipelineTriggerRegex.IsMatch(strippedVal)) result.HasPipelineTrigger = true;
                 // Only treat "...) AS {hole}" patterns as unconsumable. Plain literal aliases like
                 // "...) AS CategoryTotal" are safe for AOT and should not trigger fallback.
                 // Also exempt ") AS {{entity:alias}}" — the emitter knows how to emit a quoted
@@ -107,8 +113,8 @@ public partial class SqlAotInterceptorGenerator
                         }
                     }
                 }
-                if (_windowFunctionRegex.IsMatch(StripSqlStringsAndComments(val))) result.HasWindowFunction = true;
-                if (_upsertRegex.IsMatch(StripSqlStringsAndComments(val))) result.HasUpsert = true;
+                if (_windowFunctionRegex.IsMatch(strippedVal)) result.HasWindowFunction = true;
+                if (_upsertRegex.IsMatch(strippedVal)) result.HasUpsert = true;
 
                 int maxIdx = -1;
                 SqlKeyword? matchedKeyword = null; // FIX CS8600: Explicit nullable annotation

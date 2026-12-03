@@ -119,4 +119,51 @@ public static class SqlSegmentTag
 
     /// <summary>Identifies a 'CALL' keyword used to invoke stored procedures.</summary>
     public const string CallKeyword = "CallKeyword";
+
+    private static readonly Dictionary<string, string[]> _singleTagArrays = new(StringComparer.Ordinal)
+    {
+        [Paging]               = [Paging],
+        [InsertTarget]         = [InsertTarget],
+        [UpdateTarget]         = [UpdateTarget],
+        [CreateKeyword]        = [CreateKeyword],
+        [DropKeyword]          = [DropKeyword],
+        [AlterKeyword]         = [AlterKeyword],
+        [TruncateKeyword]      = [TruncateKeyword],
+        [DeleteKeyword]        = [DeleteKeyword],
+        [InsertKeyword]        = [InsertKeyword],
+        [InsertValuesKeyword]  = [InsertValuesKeyword],
+        [ReturningKeyword]     = [ReturningKeyword],
+        [ReturningIntoKeyword] = [ReturningIntoKeyword],
+        [OnConflictKeyword]    = [OnConflictKeyword],
+        [DoUpdateSetKeyword]   = [DoUpdateSetKeyword],
+        [ForUpdateKeyword]     = [ForUpdateKeyword],
+        [ForShareKeyword]      = [ForShareKeyword],
+        [SelectKeyword]        = [SelectKeyword],
+        [SelectDistinctKeyword]= [SelectDistinctKeyword],
+        [IntersectKeyword]     = [IntersectKeyword],
+        [ExceptKeyword]        = [ExceptKeyword],
+        [UnionKeyword]         = [UnionKeyword],
+        [UnionAllKeyword]      = [UnionAllKeyword],
+        [UpdateKeyword]        = [UpdateKeyword],
+        [SetKeyword]           = [SetKeyword],
+        [FromKeyword]          = [FromKeyword],
+        [WhereKeyword]         = [WhereKeyword],
+        [SelectIntoKeyword]    = [SelectIntoKeyword],
+        [IntoKeyword]          = [IntoKeyword],
+        [AsKeyword]            = [AsKeyword],
+        [DeleteAsKeyword]      = [DeleteAsKeyword],
+        [UpdateAsKeyword]      = [UpdateAsKeyword],
+        [TableAliasAsKeyword]  = [TableAliasAsKeyword],
+        [JoinKeyword]          = [JoinKeyword],
+        [TrueKeyword]          = [TrueKeyword],
+        [FalseKeyword]         = [FalseKeyword],
+        [ConcatOperator]       = [ConcatOperator],
+        [CallKeyword]          = [CallKeyword],
+    };
+
+    /// <summary>
+    /// Returns a cached single-element array for known built-in tags to avoid per-keyword allocations.
+    /// </summary>
+    internal static string[] Single(string tag) =>
+        _singleTagArrays.TryGetValue(tag, out var cached) ? cached : [tag];
 }

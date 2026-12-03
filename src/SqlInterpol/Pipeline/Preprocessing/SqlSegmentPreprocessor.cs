@@ -13,12 +13,13 @@ public partial class SqlSegmentPreprocessor : SqlSegmentPreprocessorBase
     public static readonly SqlSegmentPreprocessor Instance = new();
 
     /// <inheritdoc />
-    public override IReadOnlyList<SqlSegment> Process(IReadOnlyList<SqlSegment> segments, ISqlContext context)
+    public override IReadOnlyList<SqlSegment> Process(IReadOnlyList<SqlSegment> segments, ISqlContext context) =>
+        Process(segments, new SqlPreprocessorState(context, segments.Count + 10));
+
+    internal IReadOnlyList<SqlSegment> Process(IReadOnlyList<SqlSegment> segments, SqlPreprocessorState state)
     {
-        var state = new SqlPreprocessorState(context, segments.Count + 10);
-        
         // MICRO-OPTIMIZATION: Cache the extension rules flag outside the loop!
-        var rules = context.Options.PreprocessorRules;
+        var rules = state.Context.Options.PreprocessorRules;
         bool hasCustomRules = rules.Count > 0;
 
         for (int i = 0; i < segments.Count; i++)

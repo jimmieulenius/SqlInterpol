@@ -186,6 +186,7 @@ public ref struct SqlQueryInterpolatedStringHandler
     /// <summary>
     /// Registers a scalar or wrapped parameter hole directly into <paramref name="context"/>
     /// using the compile-time CLR type <typeparamref name="T"/>, returning the assigned parameter placeholder.
+    /// Reuses the already-boxed <see cref="PendingHole.ObjectValue"/> to avoid double-boxing value types.
     /// Used exclusively by AOT interceptors.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
@@ -193,23 +194,10 @@ public ref struct SqlQueryInterpolatedStringHandler
     {
         ref var hole = ref GetHoleRef(formattedHoleIndex);
 
-        if (hole.Metadata is not null)
-        {
-            if (context is ISqlContextInternal internalCtx)
-            {
-                if (hole.ObjectValue is null)
-                    return internalCtx.AddParameter(null, typeof(T), hole.Metadata);
+        if (hole.Metadata is not null && context is ISqlContextInternal internalCtx)
+            return internalCtx.AddParameter(hole.ObjectValue, typeof(T), hole.Metadata);
 
-                return internalCtx.AddParameter((T)hole.ObjectValue, hole.Metadata);
-            }
-
-            return context.AddParameter(hole.ObjectValue, typeof(T));
-        }
-
-        if (hole.ObjectValue is null)
-            return context.AddParameter<T>(default!);
-
-        return context.AddParameter((T)hole.ObjectValue);
+        return context.AddParameter(hole.ObjectValue, typeof(T));
     }
 
     /// <summary>
