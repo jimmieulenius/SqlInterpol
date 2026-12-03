@@ -395,7 +395,7 @@ public ref struct SqlQueryInterpolatedStringHandler
                         var memberMeta = meta.Columns.Keys.FirstOrDefault(k => k.Name.Equals(propertyName, StringComparison.OrdinalIgnoreCase));
                         string physicalColumnName = memberMeta != null ? meta.Columns[memberMeta] : propertyName;
 
-                        var columnRef = new SqlColumnReference(entityBase.Reference, physicalColumnName, propertyName);
+                        var columnRef = new SqlColumnReference(entityBase.Reference, physicalColumnName, propertyName, memberMeta?.PropertyType);
 
                         SqlRenderMode? mode = explicitMode ?? format switch
                         {

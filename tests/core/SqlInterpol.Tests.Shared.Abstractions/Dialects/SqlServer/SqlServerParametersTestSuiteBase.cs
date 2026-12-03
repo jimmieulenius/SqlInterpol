@@ -28,4 +28,64 @@ public abstract partial class SqlServerParametersTestSuiteBase : IParametersTest
         expectedSql: ["SELECT * FROM Users WHERE Name = @p0"],
         expectedParameters: ["Alice"]
     )];
+
+    public static TheoryData<SqlTestCase> ZeroParameterData => [new SqlTestCase(
+        expectedSql: ["SELECT 1"]
+    )];
+
+    public static TheoryData<SqlTestCase> TypedNullParametersData => [new SqlTestCase(
+        expectedSql: ["SELECT @p0, @p1, @p2"],
+        expectedParameters: [null, null, null]
+    )];
+
+    public static TheoryData<SqlTestCase> EnumIntegerParametersData => [new SqlTestCase(
+        expectedSql: ["SELECT @p0, @p1"],
+        expectedParameters: [(long)(ParameterTestFlags.Read | ParameterTestFlags.Admin), null]
+    )];
+
+    public static TheoryData<SqlTestCase> EnumStringParametersData => [new SqlTestCase(
+        expectedSql: ["SELECT @p0, @p1"],
+        expectedParameters: ["Read, Admin", null]
+    )];
+
+    public static TheoryData<SqlTestCase> ParameterPrefixOverrideData => [new SqlTestCase(
+        expectedSql: ["SELECT $arg0"],
+        expectedParameters: [42]
+    )];
+
+    public static TheoryData<SqlTestCase> InputAndOutputWrappersData => [new SqlTestCase(
+        expectedSql: ["EXEC CreateOrder @p0, @p1, @p2"],
+        expectedParameters: ["SKU-01", null, 12.34m]
+    )];
+
+    public static TheoryData<SqlTestCase> ParameterNameCacheData => [new SqlTestCase(
+        expectedSql: ["@p128"]
+    )];
+
+    public static TheoryData<SqlTestCase> OutputConversionData => [new SqlTestCase(
+        expectedSql: ["SELECT @p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7"],
+        expectedParameters: [null, null, null, null, null, null, null, null]
+    )];
+
+    public static TheoryData<SqlTestCase> BinderDbTypeInferenceData => [new SqlTestCase(
+        expectedSql: ["SELECT @p0, @p1, @p2"],
+        expectedParameters: [new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc), null, null]
+    )];
+
+    public static TheoryData<string, SqlTestCase> UnsizedOutputValidationData => new()
+    {
+        { "decimal", new SqlTestCase(expectedExceptionType: typeof(InvalidOperationException)) },
+        { "string",  new SqlTestCase(expectedExceptionType: typeof(InvalidOperationException)) },
+        { "binary",  new SqlTestCase(expectedExceptionType: typeof(InvalidOperationException)) },
+    };
+
+    public static TheoryData<SqlTestCase> ReaderDeferredOutputData => [new SqlTestCase(
+        expectedSql: ["SELECT @p0"],
+        expectedParameters: [null]
+    )];
+
+    public static TheoryData<SqlTestCase> ManualReturningIntoData => [new SqlTestCase(
+        expectedExceptionType: typeof(SqlDialectException),
+        expectedExceptionMessage: "The SQL dialect 'SqlServer' does not support the operation or fragment type: 'RETURNING INTO'."
+    )];
 }

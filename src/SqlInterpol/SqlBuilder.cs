@@ -23,7 +23,8 @@ public partial class SqlBuilder : ISqlEntityRegistry
         {
             [SqlSegmentTag.ForUpdateKeyword]  = (SqlFeature.ForUpdate,  "FOR UPDATE"),
             [SqlSegmentTag.ForShareKeyword]   = (SqlFeature.ForShare,   "FOR SHARE"),
-            [SqlSegmentTag.ReturningKeyword]  = (SqlFeature.Returning,  "RETURNING"),
+            [SqlSegmentTag.ReturningKeyword]     = (SqlFeature.Returning,     "RETURNING"),
+            [SqlSegmentTag.ReturningIntoKeyword] = (SqlFeature.ReturningInto, "RETURNING INTO"),
             [SqlSegmentTag.OnConflictKeyword] = (SqlFeature.OnConflict, "ON CONFLICT"),
             [SqlSegmentTag.DeleteAsKeyword]   = (SqlFeature.DeleteAs,   "DELETE with target alias"),
             [SqlSegmentTag.UpdateAsKeyword]   = (SqlFeature.UpdateAs,   "UPDATE with target alias"),

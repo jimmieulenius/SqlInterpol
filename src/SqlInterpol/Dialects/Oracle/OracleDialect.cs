@@ -34,6 +34,7 @@ public class OracleDialect : SqlDialectBase
         [
             SqlFeature.ForUpdate,
             SqlFeature.Returning,
+            SqlFeature.ReturningInto,
             SqlFeature.CreateTableAsSelect,
             SqlFeature.UpdatableInlineViews,
             SqlFeature.MultiTableUpdate,

@@ -61,14 +61,14 @@ Track progress across all phases of the `SqlQueryParameter` redesign. Update `[ 
   - [x] `Bind(...)` using `AsSpan()`, converting `null` → `DBNull.Value`
   - [x] Gate `DbType` inference strictly to `p.IsOutput || p.Value is null` when `p.DbType` is null
   - [x] SQL Server `ValidateOutputParameter` guard for unsized `decimal`, `string`, and `byte[]` outputs
-  - [ ] Positional `ReadOutputParameters(command, collection, bindStartIndex)`
+  - [x] Positional `ReadOutputParameters(command, collection, bindStartIndex)`
   - [x] Reader-lifecycle output readback (`OutputAwareDbDataReader` or callback) after reader disposal
 - [x] Update `SqlInterpolAdoNetExtensions` to delegate to `SqlParameterBinder`
 - [x] Implement `OracleParameterBinderStrategy` (`BindByName = true`, `TrimStart(':')`) in Oracle bridge / E2E infrastructure (outside core)
 - [x] Update `SqlInterpol.Dapper` (`ToDynamicParameters` with gated `DbType` + `ReadOutputParameters`)
 - [x] Update `SqlInterpol.EntityFrameworkCore` (`ToDbParameters` over `AsSpan()`, preserving `Direction`/`Size`/`Precision`/`Scale`)
 - [x] Update `SqlInterpol.Testing.Xunit` (`SqlTestCase.Act` & `SqlTestCaseAssert`) for `SqlQueryParameterCollection`
-- [ ] **Gate:** All 6 dialect E2E suites pass; Npgsql `DateTime.UtcNow` passes; SQL Server output validation & post-reader readback pass; zero `OracleCommand` references in core
+- [x] **Gate:** All 6 dialect E2E suites pass; Npgsql `DateTime.UtcNow` passes; SQL Server output validation & post-reader readback pass; zero `OracleCommand` references in core
 
 ---
 

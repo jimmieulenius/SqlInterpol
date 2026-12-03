@@ -42,7 +42,7 @@ public partial class SqlSegmentPreprocessor
                 {
                     var memberType = col.Key.PropertyType; 
                     if (memberType.IsClass && memberType != typeof(string) && memberType != typeof(byte[])) continue;
-                    columns.Add(new SqlColumnReference(entity.Reference, col.Value, col.Key.Name));
+                    columns.Add(new SqlColumnReference(entity.Reference, col.Value, col.Key.Name, col.Key.PropertyType));
                 }
 
                 state.Refined.Add(new SqlSegment(SqlSegmentType.Raw, new SqlSelectFragment(columns, isDistinct: string.Equals(state.CurrentKeyword, SqlKeyword.SelectDistinct.Value, StringComparison.OrdinalIgnoreCase))));
@@ -75,7 +75,7 @@ public partial class SqlSegmentPreprocessor
 
                 if (entityMember != null)
                 {
-                    var colRef = new SqlColumnReference(state.ActiveEntityTarget.Reference, entityMeta.Columns[entityMember], prop.Name);
+                    var colRef = new SqlColumnReference(state.ActiveEntityTarget.Reference, entityMeta.Columns[entityMember], prop.Name, entityMember.PropertyType);
                     assignments.Add(new SqlAssignmentFragment(colRef, Sql.Arg(prop.Name), prop.PropertyType));
                 }
             }

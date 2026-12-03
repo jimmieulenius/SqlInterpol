@@ -21,6 +21,9 @@ public abstract class SqlColumnReferenceBase(ISqlReference sourceReference)
     /// <summary>Gets the physical column name for rendering.</summary>
     internal abstract string ColumnName { get; }
 
+    /// <summary>Gets the declared CLR property type of the referenced column, if known.</summary>
+    internal virtual Type? PropertyType => null;
+
     /// <inheritdoc />
     ISqlReference ISqlProjection.Reference => this;
 

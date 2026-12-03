@@ -64,7 +64,7 @@ public partial class SqlSegmentPreprocessor
                 else if (MatchKeyword(span, SqlKeyword.Update.Value))     { matchedWord = SqlKeyword.Update.Value;   targetTag = SqlSegmentTag.UpdateKeyword; }
                 else if (MatchKeyword(span, SqlKeyword.Set.Value))        { matchedWord = SqlKeyword.Set.Value;      targetTag = SqlSegmentTag.SetKeyword; }
                 else if (MatchKeyword(span, SqlKeyword.Insert.Value))     { matchedWord = SqlKeyword.Insert.Value;   targetTag = SqlSegmentTag.InsertKeyword; }
-                else if (MatchKeyword(span, SqlKeyword.Into.Value))       { matchedWord = SqlKeyword.Into.Value;     targetTag = SqlSegmentTag.IntoKeyword; }
+                else if (MatchKeyword(span, SqlKeyword.Into.Value))       { matchedWord = SqlKeyword.Into.Value;     targetTag = transpilation && state.CurrentClauseTag == SqlSegmentTag.ReturningKeyword ? SqlSegmentTag.ReturningIntoKeyword : SqlSegmentTag.IntoKeyword; }
                 else if (MatchKeyword(span, SqlKeyword.Values.Value))     { matchedWord = SqlKeyword.Values.Value;   targetTag = SqlSegmentTag.InsertValuesKeyword; }
                 else if (MatchKeyword(span, SqlKeyword.From.Value))       { matchedWord = SqlKeyword.From.Value;     targetTag = SqlSegmentTag.FromKeyword; }
                 else if (MatchKeyword(span, SqlKeyword.InnerJoin.Value))  { matchedWord = SqlKeyword.InnerJoin.Value; targetTag = SqlSegmentTag.FromKeyword; }
@@ -138,7 +138,7 @@ public partial class SqlSegmentPreprocessor
                     if (targetTag == SqlSegmentTag.InsertKeyword || targetTag == SqlSegmentTag.ReturningKeyword) state.ForceBaseNamePhase = true;
                     else if (targetTag == SqlSegmentTag.SelectKeyword || targetTag == SqlSegmentTag.SelectDistinctKeyword || 
                              targetTag == SqlSegmentTag.UpdateKeyword || targetTag == SqlSegmentTag.DeleteKeyword || 
-                             targetTag == SqlSegmentTag.InsertValuesKeyword || targetTag == SqlSegmentTag.IntoKeyword || 
+                             targetTag == SqlSegmentTag.InsertValuesKeyword || targetTag == SqlSegmentTag.IntoKeyword || targetTag == SqlSegmentTag.ReturningIntoKeyword || 
                              targetTag == SqlSegmentTag.SetKeyword || targetTag == SqlSegmentTag.WhereKeyword ||
                              targetTag == SqlSegmentTag.CallKeyword) state.ForceBaseNamePhase = false;
 

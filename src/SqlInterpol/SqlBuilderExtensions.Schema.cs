@@ -262,7 +262,7 @@ public static partial class SqlBuilderExtensions
                 var memberMeta = meta.Columns.Keys.FirstOrDefault(k => k.Name.Equals(propertyName, StringComparison.OrdinalIgnoreCase));
                 string physicalColumnName = memberMeta != null ? meta.Columns[memberMeta] : propertyName;
                 
-                return new SqlColumnReference(entityBase.Reference, physicalColumnName, propertyName);
+                return new SqlColumnReference(entityBase.Reference, physicalColumnName, propertyName, memberMeta?.PropertyType);
             }
         }
         throw new ArgumentException($"Cannot resolve dynamic column '{propertyName}' because '{cleanVarName}' is not a registered entity in the current scope.");

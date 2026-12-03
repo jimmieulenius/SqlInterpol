@@ -159,60 +159,66 @@ public sealed class SqlTestCase : IXunitSerializable
                 int readerRecordsAffected;
                 var actualRows = new List<Dictionary<string, object?>>();
 
-                // Dispose reader BEFORE reading output parameters (required by SQL Server TDS and ODP.NET).
-                using (var reader = command.ExecuteReader())
+                // Synthesized RETURNING ... INTO statements (e.g. Oracle) are DML with Output parameters rather than a result set.
+                if (string.IsNullOrWhiteSpace(verifySql) && hasOutputs && HasSourceColumnOutputs(result.Parameters))
                 {
-                    readerFieldCount = reader.FieldCount;
-                    readerRecordsAffected = reader.RecordsAffected;
+                    readerFieldCount = 0;
+                    readerRecordsAffected = command.ExecuteNonQuery();
 
-                    ActualColumns = Enumerable.Range(0, readerFieldCount)
-                                              .Select(reader.GetName)
-                                              .ToArray();
-
-                    while (reader.Read())
+                    if (command is DbCommand nonQueryDbCmd)
                     {
-                        var row = new Dictionary<string, object?>();
-                        for (int i = 0; i < readerFieldCount; i++)
+                        SqlParameterBinder.ReadOutputParameters(nonQueryDbCmd, result.Parameters, bindStartIndex);
+                    }
+
+                    var synthesizedCols = new List<string>();
+                    var synthesizedRow = new Dictionary<string, object?>();
+
+                    for (int i = 0; i < paramSpan.Length; i++)
+                    {
+                        ref readonly var p = ref paramSpan[i];
+                        if (p.IsOutput && p.SourceColumn is not null)
                         {
-                            var val = reader.GetValue(i);
-                            row[ActualColumns[i]] = val == DBNull.Value ? null : val;
+                            var raw = (command.Parameters[bindStartIndex + i] as IDataParameter)?.Value;
+                            if (command is DbCommand synthDbCmd && SqlInterpolAdoNetExtensions.ResolveBinderStrategy(synthDbCmd) is { } synthStrategy)
+                                raw = synthStrategy.NormalizeOutputValue(raw);
+                            synthesizedCols.Add(p.SourceColumn);
+                            synthesizedRow[p.SourceColumn] = raw is null or DBNull ? null : raw;
                         }
-                        actualRows.Add(row);
+                    }
+
+                    ActualColumns = synthesizedCols.ToArray();
+                    if (readerRecordsAffected != 0)
+                    {
+                        actualRows.Add(synthesizedRow);
                     }
                 }
-
-                if (string.IsNullOrWhiteSpace(verifySql) && hasOutputs)
+                else
                 {
-                    if (command is DbCommand postReaderDbCmd)
+                    // Dispose reader BEFORE reading output parameters (required by SQL Server TDS and ODP.NET).
+                    using (var reader = command.ExecuteReader())
                     {
-                        SqlParameterBinder.ReadOutputParameters(postReaderDbCmd, result.Parameters, bindStartIndex);
+                        readerFieldCount = reader.FieldCount;
+                        readerRecordsAffected = reader.RecordsAffected;
+
+                        ActualColumns = Enumerable.Range(0, readerFieldCount)
+                                                  .Select(reader.GetName)
+                                                  .ToArray();
+
+                        while (reader.Read())
+                        {
+                            var row = new Dictionary<string, object?>();
+                            for (int i = 0; i < readerFieldCount; i++)
+                            {
+                                var val = reader.GetValue(i);
+                                row[ActualColumns[i]] = val == DBNull.Value ? null : val;
+                            }
+                            actualRows.Add(row);
+                        }
                     }
 
-                    // Synthesize a single returned row when a dialect (e.g. Oracle RETURNING ... INTO)
-                    // projects columns through Output parameters with SourceColumn metadata.
-                    if (readerFieldCount == 0 && HasSourceColumnOutputs(result.Parameters))
+                    if (string.IsNullOrWhiteSpace(verifySql) && hasOutputs && command is DbCommand postReaderDbCmd)
                     {
-                        var synthesizedCols = new List<string>();
-                        var synthesizedRow = new Dictionary<string, object?>();
-
-                        for (int i = 0; i < paramSpan.Length; i++)
-                        {
-                            ref readonly var p = ref paramSpan[i];
-                            if (p.IsOutput && p.SourceColumn is not null)
-                            {
-                                var raw = (command.Parameters[bindStartIndex + i] as IDataParameter)?.Value;
-                                if (command is DbCommand synthDbCmd && SqlInterpolAdoNetExtensions.ResolveBinderStrategy(synthDbCmd) is { } synthStrategy)
-                                    raw = synthStrategy.NormalizeOutputValue(raw);
-                                synthesizedCols.Add(p.SourceColumn);
-                                synthesizedRow[p.SourceColumn] = raw is null or DBNull ? null : raw;
-                            }
-                        }
-
-                        ActualColumns = synthesizedCols.ToArray();
-                        if (readerRecordsAffected != 0)
-                        {
-                            actualRows.Add(synthesizedRow);
-                        }
+                        SqlParameterBinder.ReadOutputParameters(postReaderDbCmd, result.Parameters, bindStartIndex);
                     }
                 }
 

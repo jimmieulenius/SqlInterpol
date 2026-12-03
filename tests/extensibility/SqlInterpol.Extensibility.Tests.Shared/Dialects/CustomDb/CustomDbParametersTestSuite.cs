@@ -14,7 +14,6 @@ public partial class CustomDbParametersTestSuite : IParametersTestSuite
         SqlBuilderFactory.CustomDb(options);
 #endif
 
-    // CustomDb's default options define ParameterIndexStart = 100
     public static TheoryData<SqlTestCase> SingleParameterData => [new SqlTestCase(
         expectedSql: ["SELECT * FROM Users WHERE Id = !!100 AND Name = !!101"],
         expectedParameters: [42, "Test"]
@@ -33,5 +32,65 @@ public partial class CustomDbParametersTestSuite : IParametersTestSuite
     public static TheoryData<SqlTestCase> ExplicitSqlArgData => [new SqlTestCase(
         expectedSql: ["SELECT * FROM Users WHERE Name = !!100"],
         expectedParameters: ["Alice"]
+    )];
+
+    public static TheoryData<SqlTestCase> ZeroParameterData => [new SqlTestCase(
+        expectedSql: ["SELECT 1"]
+    )];
+
+    public static TheoryData<SqlTestCase> TypedNullParametersData => [new SqlTestCase(
+        expectedSql: ["SELECT !!100, !!101, !!102"],
+        expectedParameters: [null, null, null]
+    )];
+
+    public static TheoryData<SqlTestCase> EnumIntegerParametersData => [new SqlTestCase(
+        expectedSql: ["SELECT !!100, !!101"],
+        expectedParameters: [(long)(ParameterTestFlags.Read | ParameterTestFlags.Admin), null]
+    )];
+
+    public static TheoryData<SqlTestCase> EnumStringParametersData => [new SqlTestCase(
+        expectedSql: ["SELECT !!100, !!101"],
+        expectedParameters: ["Read, Admin", null]
+    )];
+
+    public static TheoryData<SqlTestCase> ParameterPrefixOverrideData => [new SqlTestCase(
+        expectedSql: ["SELECT $arg100"],
+        expectedParameters: [42]
+    )];
+
+    public static TheoryData<SqlTestCase> InputAndOutputWrappersData => [new SqlTestCase(
+        expectedSql: ["CALL CreateOrder(!!100, !!101, !!102)"],
+        expectedParameters: ["SKU-01", null, 12.34m]
+    )];
+
+    public static TheoryData<SqlTestCase> ParameterNameCacheData => [new SqlTestCase(
+        expectedSql: ["!!128"]
+    )];
+
+    public static TheoryData<SqlTestCase> OutputConversionData => [new SqlTestCase(
+        expectedSql: ["SELECT !!100, !!101, !!102, !!103, !!104, !!105, !!106, !!107"],
+        expectedParameters: [null, null, null, null, null, null, null, null]
+    )];
+
+    public static TheoryData<SqlTestCase> BinderDbTypeInferenceData => [new SqlTestCase(
+        expectedSql: ["SELECT !!100, !!101, !!102"],
+        expectedParameters: [new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc), null, null]
+    )];
+
+    public static TheoryData<string, SqlTestCase> UnsizedOutputValidationData => new()
+    {
+        { "decimal", new SqlTestCase(expectedSql: ["SELECT !!100"], expectedParameters: [null]) },
+        { "string",  new SqlTestCase(expectedSql: ["SELECT !!100"], expectedParameters: [null]) },
+        { "binary",  new SqlTestCase(expectedSql: ["SELECT !!100"], expectedParameters: [null]) },
+    };
+
+    public static TheoryData<SqlTestCase> ReaderDeferredOutputData => [new SqlTestCase(
+        expectedSql: ["SELECT !!100"],
+        expectedParameters: [null]
+    )];
+
+    public static TheoryData<SqlTestCase> ManualReturningIntoData => [new SqlTestCase(
+        expectedExceptionType: typeof(SqlDialectException),
+        expectedExceptionMessage: "The SQL dialect 'CustomDb' does not support the operation or fragment type: 'RETURNING'."
     )];
 }

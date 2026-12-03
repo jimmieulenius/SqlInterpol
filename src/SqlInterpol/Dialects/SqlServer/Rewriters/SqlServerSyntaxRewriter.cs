@@ -137,6 +137,9 @@ public class SqlServerSyntaxRewriter : SqlSyntaxRewriterBase
             else break; 
         }
 
+        if (i + lookaheadOffset < segments.Count && segments[i + lookaheadOffset].HasTag(SqlSegmentTag.ReturningIntoKeyword))
+            return false;
+
         if (projections.Count > 0)
         {
             for (int j = rewritten.Count - 1; j >= 0; j--)

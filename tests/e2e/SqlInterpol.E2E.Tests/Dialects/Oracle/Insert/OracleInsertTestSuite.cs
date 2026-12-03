@@ -30,8 +30,8 @@ public partial class OracleInsertTestSuite : OracleInsertTestSuiteBase
             nameof(Insert_WithExplicitValuesKeyword) => new(SqlScriptExecute.None, InsertExpectedData.SingleProduct, SqlScriptExecute.Verify("VerifyProducts")),
             nameof(Insert_PureManual) => new(SqlScriptExecute.None, InsertExpectedData.ManualOrder, SqlScriptExecute.Verify("VerifyOrders")),
             nameof(Insert_BulkImplicitSyntax) => new(SqlScriptExecute.None, InsertExpectedData.BulkProducts, SqlScriptExecute.Verify("VerifyProducts")),
-            nameof(Insert_ReturningSingleColumn) => SqlTestE2EConfig.Skip("TODO: Oracle SQL requires RETURNING ... INTO bind variables (ORA-00925)."),
-            nameof(Insert_ReturningMultipleColumns) => SqlTestE2EConfig.Skip("TODO: Oracle SQL requires RETURNING ... INTO bind variables (ORA-00925)."),
+            nameof(Insert_ReturningSingleColumn) => new(SqlScriptExecute.None, InsertExpectedData.ReturningSingle),
+            nameof(Insert_ReturningMultipleColumns) => new(SqlScriptExecute.None, InsertExpectedData.ReturningMultiple),
             nameof(Insert_WithIgnoredProperty) => new(SqlScriptExecute.None, InsertExpectedData.IgnoredPropertyProduct, SqlScriptExecute.Verify("VerifyProductsIgnored")),
             nameof(Insert_RespectsEnumFormats_AndIgnoresComplexTypes) => SqlTestE2EConfig.Skip("TODO: ODP.NET rejects trailing semicolons on single non-PL/SQL DML statements (ORA-00911)."),
             _ => _fixture.Unmapped(testName)

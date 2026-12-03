@@ -112,7 +112,7 @@ public partial class SqlSegmentPreprocessor
         if (memberMeta == null)
             throw new ArgumentException($"Property '{dynCol.PropertyName}' not found on '{dynCol.EntityType.Name}'.");
 
-        return new SqlColumnReference(activeRef, entityMeta.Columns[memberMeta], memberMeta.Name);
+        return new SqlColumnReference(activeRef, entityMeta.Columns[memberMeta], memberMeta.Name, memberMeta.PropertyType);
     }
 
     private bool TryExtractInlineAlias(ref string text, SqlSegment segment, SqlPreprocessorState state)

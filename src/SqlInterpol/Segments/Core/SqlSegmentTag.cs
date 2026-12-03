@@ -39,6 +39,9 @@ public static class SqlSegmentTag
     /// <summary>Identifies a 'RETURNING' or 'OUTPUT' keyword used for retrieving modified rows.</summary>
     public const string ReturningKeyword = "ReturningKeyword";
 
+    /// <summary>Identifies an 'INTO' keyword used within a RETURNING ... INTO clause.</summary>
+    public const string ReturningIntoKeyword = "ReturningIntoKeyword";
+
     /// <summary>Identifies an 'ON CONFLICT' or similar keyword used for upsert operations.</summary>
     public const string OnConflictKeyword = "OnConflictKeyword";
 

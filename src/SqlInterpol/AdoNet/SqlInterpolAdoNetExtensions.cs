@@ -11,7 +11,7 @@ public static class SqlInterpolAdoNetExtensions
 
     /// <summary>
     /// Optional provider strategy resolvers keyed by <see cref="DbCommand"/> runtime type
-    /// (e.g. registering <c>OracleParameterBinderStrategy</c> for <c>OracleCommand</c>).
+    /// (e.g. registering a provider-specific binding strategy for a custom <see cref="DbCommand"/> subclass).
     /// </summary>
     public static IList<Func<Type, IParameterBinderStrategy?>> BinderStrategyResolvers { get; } = new List<Func<Type, IParameterBinderStrategy?>>();
 

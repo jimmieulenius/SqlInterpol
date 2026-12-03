@@ -14,6 +14,9 @@ public enum SqlFeature
     /// <summary><c>RETURNING</c> clause for retrieving values from DML statements. Supported by PostgreSQL, Firebird.</summary>
     Returning,
 
+    /// <summary><c>RETURNING ... INTO</c> clause for binding DML output values into parameters. Supported by Oracle.</summary>
+    ReturningInto,
+
     /// <summary><c>ON CONFLICT</c> upsert syntax. Supported by PostgreSQL, SQLite.</summary>
     OnConflict,
 

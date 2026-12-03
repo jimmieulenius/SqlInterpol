@@ -39,18 +39,18 @@ public abstract partial class OracleInsertTestSuiteBase : IInsertTestSuite
         expectedSql: ["""
             INSERT INTO "dbo"."Products" ("PROD_NAME", "CategoryId", "Price")
             VALUES (:0, :1, :2)
-            RETURNING "Id"
+            RETURNING "Id" INTO :3
             """],
-        expectedParameters: ["Test Product", 5, 19.99m]
+        expectedParameters: ["Test Product", 5, 19.99m, null]
     )];
 
     public static TheoryData<SqlTestCase> ReturningMultipleData => [new SqlTestCase(
         expectedSql: ["""
             INSERT INTO "dbo"."Products" ("PROD_NAME", "CategoryId", "Price")
             VALUES (:0, :1, :2)
-            RETURNING "Id", "PROD_NAME"
+            RETURNING "Id", "PROD_NAME" INTO :3, :4
             """],
-        expectedParameters: ["Test Product", 5, 19.99m]
+        expectedParameters: ["Test Product", 5, 19.99m, null, null]
     )];
 
     public static TheoryData<SqlTestCase> InsertWithIgnoreData => [new SqlTestCase(

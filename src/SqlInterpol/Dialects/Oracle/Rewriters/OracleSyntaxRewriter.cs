@@ -1,5 +1,7 @@
+using System.Data;
 using SqlInterpol.Configuration;
 using SqlInterpol.Pipeline;
+using SqlInterpol.Schema;
 using SqlInterpol.Segments;
 
 namespace SqlInterpol.Dialects.Oracle;
@@ -7,10 +9,11 @@ namespace SqlInterpol.Dialects.Oracle;
 /// <summary>
 /// A structural rewriter that transforms EXCEPT to MINUS, handles recursive CTE syntax, 
 /// strips invalid AS aliases recursively, transpiles LIMIT/OFFSET paging, safely repositions deferred locks,
-/// and transpiles Boolean keywords (TRUE/FALSE to 1/0) for Oracle.
+/// synthesizes Oracle <c>RETURNING ... INTO</c> output bind variables, and transpiles Boolean keywords (TRUE/FALSE to 1/0).
 /// </summary>
 public class OracleSyntaxRewriter : SqlSyntaxRewriterBase
 {
+    private const int DefaultOracleOutputBufferSize = 4000;
     private SqlLockMode? _deferredLock;
 
     public override IReadOnlyList<SqlSegment> Rewrite(IReadOnlyList<SqlSegment> segments, ISqlContext context)
@@ -63,6 +66,218 @@ public class OracleSyntaxRewriter : SqlSyntaxRewriterBase
             return true;
         }
         return false;
+    }
+
+    protected override bool TryRewriteReturning(SqlSegment segment, IReadOnlyList<SqlSegment> segments, List<SqlSegment> rewritten, ref int i)
+    {
+        if (!segment.HasTag(SqlSegmentTag.ReturningKeyword))
+            return false;
+
+        // Collect all segments belonging to this RETURNING clause up to a statement terminator ';' or end.
+        var clauseSegments = new List<SqlSegment>();
+        string? trailingAfterSemicolon = null;
+        int endIndex = i;
+
+        // Check if the RETURNING literal itself carries inline column text (e.g. "RETURNING \"Id\"").
+        SqlSegment keywordSegment = segment;
+        if (segment.Type == SqlSegmentType.Literal && segment.Value is string retText)
+        {
+            int kwIdx = retText.LastIndexOf(SqlKeyword.Returning.Value, StringComparison.OrdinalIgnoreCase);
+            if (kwIdx >= 0)
+            {
+                int afterKw = kwIdx + SqlKeyword.Returning.Value.Length;
+                if (afterKw < retText.Length)
+                {
+                    string remainder = retText[afterKw..];
+                    if (!string.IsNullOrWhiteSpace(remainder))
+                    {
+                        int leadingWs = 0;
+                        while (leadingWs < remainder.Length && char.IsWhiteSpace(remainder[leadingWs])) leadingWs++;
+                        keywordSegment = new SqlSegment(
+                            SqlSegmentType.Literal,
+                            retText[..(afterKw + leadingWs)],
+                            segment.RenderMode,
+                            segment.Tags);
+
+                        string inlineExpr = remainder[leadingWs..];
+                        int semiIdx = inlineExpr.IndexOf(';');
+                        if (semiIdx >= 0)
+                        {
+                            trailingAfterSemicolon = inlineExpr[semiIdx..];
+                            inlineExpr = inlineExpr[..semiIdx];
+                            if (!string.IsNullOrWhiteSpace(inlineExpr))
+                                clauseSegments.Add(new SqlSegment(SqlSegmentType.Literal, inlineExpr));
+                            goto InspectClause;
+                        }
+
+                        clauseSegments.Add(new SqlSegment(SqlSegmentType.Literal, inlineExpr));
+                    }
+                }
+            }
+        }
+
+        for (int j = i + 1; j < segments.Count; j++)
+        {
+            var next = segments[j];
+            if (next.Type == SqlSegmentType.Literal && next.Value is string lit)
+            {
+                int semiIdx = lit.IndexOf(';');
+                if (semiIdx >= 0)
+                {
+                    string beforeSemi = lit[..semiIdx];
+                    trailingAfterSemicolon = lit[semiIdx..];
+                    if (beforeSemi.Length > 0)
+                        clauseSegments.Add(new SqlSegment(SqlSegmentType.Literal, beforeSemi, next.RenderMode, next.Tags));
+                    endIndex = j;
+                    break;
+                }
+            }
+
+            clauseSegments.Add(next);
+            endIndex = j;
+        }
+
+    InspectClause:
+        if (clauseSegments.Count == 0)
+            return false;
+
+        // Bypass if the user already wrote an explicit INTO clause or bound an output parameter manually.
+        for (int k = 0; k < clauseSegments.Count; k++)
+        {
+            var s = clauseSegments[k];
+            if (s.Type == SqlSegmentType.Literal && s.Value is string sLit &&
+                SqlRewriterHelpers.ContainsKeyword(sLit, SqlKeyword.Into.Value))
+            {
+                return false;
+            }
+
+            if (s.Metadata?.Direction is ParameterDirection.Output or ParameterDirection.InputOutput)
+            {
+                return false;
+            }
+        }
+
+        // Trim trailing whitespace from the final literal segment before emitting " INTO ".
+        string? trailingWhitespace = null;
+        if (clauseSegments.Count > 0 &&
+            clauseSegments[^1].Type == SqlSegmentType.Literal &&
+            clauseSegments[^1].Value is string lastLit)
+        {
+            string trimmedEnd = lastLit.TrimEnd();
+            if (trimmedEnd.Length < lastLit.Length)
+            {
+                trailingWhitespace = lastLit[trimmedEnd.Length..];
+                if (trimmedEnd.Length == 0)
+                    clauseSegments.RemoveAt(clauseSegments.Count - 1);
+                else
+                    clauseSegments[^1] = new SqlSegment(SqlSegmentType.Literal, trimmedEnd, clauseSegments[^1].RenderMode, clauseSegments[^1].Tags);
+            }
+        }
+
+        var returnColumns = ExtractReturningColumns(clauseSegments);
+        if (returnColumns.Count == 0)
+            return false;
+
+        rewritten.Add(keywordSegment);
+        for (int k = 0; k < clauseSegments.Count; k++)
+            rewritten.Add(clauseSegments[k]);
+
+        rewritten.Add(new SqlSegment(SqlSegmentType.Literal, " INTO "));
+
+        for (int k = 0; k < returnColumns.Count; k++)
+        {
+            if (k > 0)
+                rewritten.Add(new SqlSegment(SqlSegmentType.Literal, ", "));
+
+            var (sourceColumn, clrType) = returnColumns[k];
+            var underlying = Nullable.GetUnderlyingType(clrType) ?? clrType;
+            int? bufferSize = underlying == typeof(string) || underlying == typeof(byte[])
+                ? DefaultOracleOutputBufferSize
+                : null;
+
+            rewritten.Add(new SqlSegment(SqlSegmentType.Parameter, null)
+            {
+                ClrType = clrType,
+                Metadata = new SqlQueryParameterMetadata
+                {
+                    Direction = ParameterDirection.Output,
+                    Size = bufferSize,
+                    SourceColumn = sourceColumn
+                }
+            });
+        }
+
+        if (!string.IsNullOrEmpty(trailingAfterSemicolon))
+            rewritten.Add(new SqlSegment(SqlSegmentType.Literal, trailingAfterSemicolon));
+        else if (!string.IsNullOrEmpty(trailingWhitespace))
+            rewritten.Add(new SqlSegment(SqlSegmentType.Literal, trailingWhitespace));
+
+        i = endIndex;
+        return true;
+    }
+
+    private static List<(string SourceColumn, Type ClrType)> ExtractReturningColumns(List<SqlSegment> clauseSegments)
+    {
+        var results = new List<(string SourceColumn, Type ClrType)>();
+        bool currentSlotResolved = false;
+        string? literalBuffer = null;
+
+        void FlushLiteralSlot()
+        {
+            if (!currentSlotResolved && !string.IsNullOrWhiteSpace(literalBuffer))
+            {
+                string col = literalBuffer.Trim().Trim('"');
+                if (col.Length > 0)
+                    results.Add((col, typeof(object)));
+            }
+            currentSlotResolved = false;
+            literalBuffer = null;
+        }
+
+        for (int k = 0; k < clauseSegments.Count; k++)
+        {
+            var seg = clauseSegments[k];
+
+            if (seg.Value is SqlColumnReferenceBase colRef)
+            {
+                results.Add((colRef.ColumnName, colRef.PropertyType ?? typeof(object)));
+                currentSlotResolved = true;
+                literalBuffer = null;
+            }
+            else if (seg.Value is SqlCollectionFragmentBase<ISqlFragment> collectionFrag)
+            {
+                foreach (var item in collectionFrag.Items)
+                {
+                    if (item is SqlColumnReferenceBase innerCol)
+                        results.Add((innerCol.ColumnName, innerCol.PropertyType ?? typeof(object)));
+                }
+                currentSlotResolved = true;
+                literalBuffer = null;
+            }
+            else if (seg.Type == SqlSegmentType.Literal && seg.Value is string lit)
+            {
+                int depth = 0;
+                int start = 0;
+                for (int c = 0; c < lit.Length; c++)
+                {
+                    char ch = lit[c];
+                    if (ch == '(') depth++;
+                    else if (ch == ')' && depth > 0) depth--;
+                    else if (ch == ',' && depth == 0)
+                    {
+                        literalBuffer = (literalBuffer ?? string.Empty) + lit[start..c];
+                        FlushLiteralSlot();
+                        start = c + 1;
+                    }
+                }
+
+                if (start < lit.Length)
+                    literalBuffer = (literalBuffer ?? string.Empty) + lit[start..];
+            }
+        }
+
+        FlushLiteralSlot();
+        return results;
     }
 
     protected override bool TryRewritePaging(SqlSegment segment, IReadOnlyList<SqlSegment> segments, List<SqlSegment> rewritten, ref int i)

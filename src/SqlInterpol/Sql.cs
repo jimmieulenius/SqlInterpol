@@ -109,7 +109,7 @@ public static class Sql
             }
             
             string columnName = meta.Columns[entityMember];
-            var reference = new SqlColumnReference(entity.Reference, columnName, prop.Name);
+            var reference = new SqlColumnReference(entity.Reference, columnName, prop.Name, entityMember.PropertyType);
 
             var value = prop.GetValue(dto);
             var clrType = prop.PropertyType;
