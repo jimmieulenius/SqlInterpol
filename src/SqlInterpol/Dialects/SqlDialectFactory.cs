@@ -1,4 +1,6 @@
 using System.Data;
+using SqlInterpol.AdoNet;
+using SqlInterpol.Infrastructure;
 
 namespace SqlInterpol.Dialects;
 
@@ -41,17 +43,20 @@ public static class SqlDialectFactory
             ["FirebirdSql.EntityFrameworkCore.Firebird"]),
     ];
 
+    private static readonly ThreadSafeResolverList<Func<string, ISqlDialect?>> _providerResolvers = new();
+    private static readonly ThreadSafeResolverList<Func<Type, ISqlDialect?>> _connectionResolvers = new();
+
     /// <summary>
     /// Custom resolvers for mapping EF Core or ADO.NET provider names to an <see cref="ISqlDialect"/>.
     /// Checked before built-in provider mappings.
     /// </summary>
-    public static IList<Func<string, ISqlDialect?>> ProviderResolvers { get; } = new List<Func<string, ISqlDialect?>>();
+    public static IList<Func<string, ISqlDialect?>> ProviderResolvers => _providerResolvers;
 
     /// <summary>
     /// Custom resolvers for mapping <see cref="IDbConnection"/> types to an <see cref="ISqlDialect"/>.
     /// Checked across the full connection type hierarchy before built-in connection mappings.
     /// </summary>
-    public static IList<Func<Type, ISqlDialect?>> ConnectionResolvers { get; } = new List<Func<Type, ISqlDialect?>>();
+    public static IList<Func<Type, ISqlDialect?>> ConnectionResolvers => _connectionResolvers;
 
     /// <summary>
     /// Attempts to resolve an <see cref="ISqlDialect"/> from a provider name (e.g. EF Core's <c>Database.ProviderName</c>).
@@ -61,16 +66,17 @@ public static class SqlDialectFactory
         if (string.IsNullOrEmpty(providerName))
             return null;
 
-        foreach (var resolver in ProviderResolvers)
+        var custom = _providerResolvers.Snapshot;
+        for (int i = 0; i < custom.Length; i++)
         {
-            if (resolver(providerName) is { } customDialect)
+            if (custom[i](providerName) is { } customDialect)
                 return customDialect;
         }
 
-        foreach (var entry in BuiltInDialects)
+        for (int i = 0; i < BuiltInDialects.Length; i++)
         {
-            if (entry.ProviderNames.Contains(providerName, StringComparer.Ordinal))
-                return entry.Dialect;
+            if (BuiltInDialects[i].ProviderNames.Contains(providerName, StringComparer.Ordinal))
+                return BuiltInDialects[i].Dialect;
         }
 
         return null;
@@ -84,23 +90,34 @@ public static class SqlDialectFactory
     {
         ArgumentNullException.ThrowIfNull(connection);
 
-        // 1. Check custom resolvers across the full type hierarchy first
-        for (var type = connection.GetType(); type != null && type != typeof(object); type = type.BaseType)
+        // 1. Check custom resolvers across the full type hierarchy first (lock-free snapshot)
+        var factoryCustom = _connectionResolvers.Snapshot;
+        var adoCustom = SqlInterpolAdoNetExtensions.ConnectionResolversSnapshot;
+        if (factoryCustom.Length > 0 || adoCustom.Length > 0)
         {
-            foreach (var resolver in ConnectionResolvers)
+            for (var type = connection.GetType(); type != null && type != typeof(object); type = type.BaseType)
             {
-                if (resolver(type) is { } customDialect)
-                    return customDialect;
+                for (int i = 0; i < factoryCustom.Length; i++)
+                {
+                    if (factoryCustom[i](type) is { } customDialect)
+                        return customDialect;
+                }
+
+                for (int i = 0; i < adoCustom.Length; i++)
+                {
+                    if (adoCustom[i](type) is { } customDialect)
+                        return customDialect;
+                }
             }
         }
 
         // 2. Fall back to built-in connection type matchers
         for (var type = connection.GetType(); type != null && type != typeof(object); type = type.BaseType)
         {
-            foreach (var entry in BuiltInDialects)
+            for (int i = 0; i < BuiltInDialects.Length; i++)
             {
-                if (entry.MatchesConnectionType(type))
-                    return entry.Dialect;
+                if (BuiltInDialects[i].MatchesConnectionType(type))
+                    return BuiltInDialects[i].Dialect;
             }
         }
 

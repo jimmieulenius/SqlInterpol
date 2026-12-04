@@ -3,7 +3,10 @@ using SqlInterpol.Dialects;
 
 namespace SqlInterpol.Extensibility.Dialects;
 
-[SqlDialect(OpenQuote = _openQuote, CloseQuote = _closeQuote)]
+[SqlDialect(
+    OpenQuote = _openQuote,
+    CloseQuote = _closeQuote,
+    SupportedFeatures = [SqlFeature.MultiTableDelete, SqlFeature.UpdatableInlineViews, SqlFeature.Schemas])]
 public class CustomDbSqlDialect : SqlDialectBase
 {
     private const string _openQuote = "<<";

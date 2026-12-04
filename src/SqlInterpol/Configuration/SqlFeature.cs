@@ -52,5 +52,11 @@ public enum SqlFeature
     /// Schema-qualified table names (e.g. <c>schema.table</c>).
     /// Supported by PostgreSQL, SQL Server, MySQL, and Oracle; omitted by Firebird and SQLite.
     /// </summary>
-    Schemas
+    Schemas,
+
+    /// <summary>
+    /// Native ANSI <c>CALL procedure(args)</c> stored procedure invocation syntax.
+    /// Supported natively by PostgreSQL, MySQL, SQLite, and Firebird.
+    /// </summary>
+    Call
 }

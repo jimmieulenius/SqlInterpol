@@ -11,7 +11,14 @@ namespace SqlInterpol.Dialects;
 /// The Oracle dialect: colon-prefixed parameters, double-quote identifiers, OFFSET/FETCH paging,
 /// MERGE-based multi-table UPDATE, EXISTS-based multi-table DELETE, and MINUS for EXCEPT.
 /// </summary>
-[SqlDialect(OpenQuote = _openQuote, CloseQuote = _closeQuote)]
+[SqlDialect(
+    OpenQuote = _openQuote,
+    CloseQuote = _closeQuote,
+    SupportedFeatures = [
+        SqlFeature.ForUpdate, SqlFeature.Returning, SqlFeature.ReturningInto,
+        SqlFeature.CreateTableAsSelect, SqlFeature.UpdatableInlineViews,
+        SqlFeature.MultiTableUpdate, SqlFeature.MultiTableDelete, SqlFeature.Schemas
+    ])]
 public class OracleDialect : SqlDialectBase
 {
     /// <inheritdoc />
@@ -138,5 +145,13 @@ public class OracleDialect : SqlDialectBase
         }
 
         return vsb.ToString();
+    }
+
+    /// <inheritdoc />
+    protected override string RenderProcedureCall(SqlProcedureCallFragment fragment, ISqlContext context)
+    {
+        var proc = fragment.Procedure.ToSql(context).Trim();
+        var args = fragment.Arguments.ToSql(context);
+        return $"BEGIN CALL {proc}({args}); END;";
     }
 }

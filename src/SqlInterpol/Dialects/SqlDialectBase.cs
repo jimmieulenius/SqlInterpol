@@ -49,6 +49,9 @@ public abstract class SqlDialectBase : ISqlDialect
     public virtual SqlInterpolOptions GetDefaultOptions() => (SqlInterpolOptions.DefaultFactory?.Invoke() ?? new SqlInterpolOptions()) with { Dialect = Kind };
 
     /// <inheritdoc />
+    public virtual void ValidateOutputParameter(in SqlQueryParameter parameter) { }
+
+    /// <inheritdoc />
     public virtual string QuoteIdentifier(string name)
     {
         if (string.IsNullOrWhiteSpace(name)) return name;
@@ -141,6 +144,7 @@ public abstract class SqlDialectBase : ISqlDialect
             SqlSelectIntoFragment selectInto => RenderSelectInto(selectInto, context),
             SqlUpdateSubqueryFragment upSub => RenderUpdateSubquery(upSub, context),
             SqlUpdateCteFragment upCte => RenderUpdateCte(upCte, context),
+            SqlProcedureCallFragment procCall => RenderProcedureCall(procCall, context),
             _ => throw new NotSupportedException($"The fragment type '{fragment.GetType().Name}' is not supported by {this.GetType().Name}.")
         };
     }
@@ -271,6 +275,16 @@ public abstract class SqlDialectBase : ISqlDialect
         return vsb.ToString();
     }
     
+    /// <summary>
+    /// Renders an ANSI-standard stored procedure invocation (<c>CALL procedure(args)</c>).
+    /// </summary>
+    protected virtual string RenderProcedureCall(SqlProcedureCallFragment fragment, ISqlContext context)
+    {
+        var proc = fragment.Procedure.ToSql(context).Trim();
+        var args = fragment.Arguments.ToSql(context);
+        return $"CALL {proc}({args})";
+    }
+
     /// <summary>
     /// Highly efficient helper to collapse multiple contiguous whitespace characters into a single space.
     /// Replaces the need for <c>Regex.Replace(..., @"\s+", " ")</c>.

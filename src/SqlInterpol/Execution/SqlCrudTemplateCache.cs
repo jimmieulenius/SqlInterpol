@@ -13,10 +13,13 @@ namespace SqlInterpol.Execution;
 /// </summary>
 internal static class SqlCrudTemplateCache
 {
-    private static readonly ConcurrentDictionary<(Type, Type, SqlDialectKind), ISqlTemplate> _insertCache = new();
-    private static readonly ConcurrentDictionary<(Type, Type, SqlDialectKind, string), ISqlTemplate> _updateCache = new();
-    private static readonly ConcurrentDictionary<(Type, Type, SqlDialectKind, string), ISqlTemplate> _deleteCache = new();
-    private static readonly ConcurrentDictionary<(Type, Type, SqlDialectKind, string), ISqlTemplate> _upsertCache = new();
+    private static readonly ConcurrentDictionary<(Type, Type, Type, string), ISqlTemplate> _insertCache = new();
+    private static readonly ConcurrentDictionary<(Type, Type, Type, string, string), ISqlTemplate> _updateCache = new();
+    private static readonly ConcurrentDictionary<(Type, Type, Type, string, string), ISqlTemplate> _deleteCache = new();
+    private static readonly ConcurrentDictionary<(Type, Type, Type, string, string), ISqlTemplate> _upsertCache = new();
+
+    private static string GetDialectCacheKey(ISqlDialect dialect) =>
+        string.Concat(dialect.Kind.Value, "|", dialect.OpenQuote, "|", dialect.CloseQuote, "|", dialect.ParameterPrefix);
 
     private static Type UnwrapType(Type type)
     {
@@ -33,7 +36,7 @@ internal static class SqlCrudTemplateCache
     public static ISqlTemplate GetInsertTemplate<TEntity, TDto>(ISqlDialect dialect)
     {
         Type dtoType = UnwrapType(typeof(TDto));
-        return _insertCache.GetOrAdd((typeof(TEntity), dtoType, dialect.Kind), _ =>
+        return _insertCache.GetOrAdd((typeof(TEntity), dtoType, dialect.GetType(), GetDialectCacheKey(dialect)), _ =>
         {
             var meta = SqlMetadataRegistry.GetMetadata<TEntity>();
             var props = SqlMetadataRegistry.GetDtoProperties(dtoType);
@@ -60,7 +63,7 @@ internal static class SqlCrudTemplateCache
                 new(SqlSegmentType.Raw, insertFragment)
             };
 
-            var options = dialect.GetDefaultOptions();
+            var options = SqlInterpolOptions.GetOptions(dialect);
             var formatString = RenderSegmentsToFormatString(segments, dialect, options);
 
             var splitMarker = $"{Environment.NewLine}{SqlKeyword.Values.Value} ";
@@ -92,7 +95,7 @@ internal static class SqlCrudTemplateCache
     public static ISqlTemplate GetUpdateTemplate<TEntity, TDto>(ISqlDialect dialect, string[] keyProperties)
     {
         Type dtoType = UnwrapType(typeof(TDto));
-        var cacheKey = (typeof(TEntity), dtoType, dialect.Kind, string.Join("|", keyProperties));
+        var cacheKey = (typeof(TEntity), dtoType, dialect.GetType(), GetDialectCacheKey(dialect), string.Join("|", keyProperties));
 
         return _updateCache.GetOrAdd(cacheKey, _ =>
         {
@@ -145,7 +148,7 @@ internal static class SqlCrudTemplateCache
                 segments.Add(new SqlSegment(SqlSegmentType.Raw, whereAssignments[i]));
             }
 
-            var options = dialect.GetDefaultOptions();
+            var options = SqlInterpolOptions.GetOptions(dialect);
             var formatString = RenderSegmentsToFormatString(segments, dialect, options);
 
             var allExtractors = setColumns.Select(c => c.Extractor)
@@ -166,7 +169,7 @@ internal static class SqlCrudTemplateCache
     public static ISqlTemplate GetDeleteTemplate<TEntity, TDto>(ISqlDialect dialect, string[] keyProperties)
     {
         Type dtoType = UnwrapType(typeof(TDto));
-        var cacheKey = (typeof(TEntity), dtoType, dialect.Kind, string.Join("|", keyProperties));
+        var cacheKey = (typeof(TEntity), dtoType, dialect.GetType(), GetDialectCacheKey(dialect), string.Join("|", keyProperties));
 
         return _deleteCache.GetOrAdd(cacheKey, _ =>
         {
@@ -203,7 +206,7 @@ internal static class SqlCrudTemplateCache
                 segments.Add(new SqlSegment(SqlSegmentType.Raw, whereAssignments[i]));
             }
 
-            var options = dialect.GetDefaultOptions();
+            var options = SqlInterpolOptions.GetOptions(dialect);
             var formatString = RenderSegmentsToFormatString(segments, dialect, options);
 
             var extractors = whereColumns.Select(c => c.Extractor).ToList();
@@ -220,7 +223,7 @@ internal static class SqlCrudTemplateCache
     public static ISqlTemplate GetUpsertTemplate<TEntity, TDto>(ISqlDialect dialect, string[] keyProperties)
     {
         Type dtoType = UnwrapType(typeof(TDto));
-        var cacheKey = (typeof(TEntity), dtoType, dialect.Kind, string.Join("|", keyProperties.OrderBy(k => k, StringComparer.OrdinalIgnoreCase)));
+        var cacheKey = (typeof(TEntity), dtoType, dialect.GetType(), GetDialectCacheKey(dialect), string.Join("|", keyProperties.OrderBy(k => k, StringComparer.OrdinalIgnoreCase)));
 
         return _upsertCache.GetOrAdd(cacheKey, _ =>
         {
@@ -285,7 +288,7 @@ internal static class SqlCrudTemplateCache
             segments.Add(new SqlSegment(SqlSegmentType.Literal, ")\nDO UPDATE "));
             segments.Add(new SqlSegment(SqlSegmentType.Raw, setFragment));
 
-            var options = dialect.GetDefaultOptions();
+            var options = SqlInterpolOptions.GetOptions(dialect);
             string formatString = RenderSegmentsToFormatString(segments, dialect, options);
 
             var insertExtractors = columns.Select(c => c.Extractor).ToList();
@@ -312,7 +315,7 @@ internal static class SqlCrudTemplateCache
     {
         var templateContext = new SqlTemplateContext(dialect, options);
         var preprocessor = options.Preprocessor ?? SqlSegmentPreprocessor.Instance;
-        var pipeline = new SqlPipeline(preprocessor, options.Rewriters);
+        var pipeline = new SqlPipeline(preprocessor, options.EffectiveRewriters);
         var compiledSegments = pipeline.Process(segments, templateContext);
 
         var renderer = options.Renderer ?? SqlSegmentRenderer.Instance;

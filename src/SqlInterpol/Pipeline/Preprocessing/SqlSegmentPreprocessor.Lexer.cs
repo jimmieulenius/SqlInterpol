@@ -22,7 +22,7 @@ public partial class SqlSegmentPreprocessor
         }
 
         bool transpilation = state.Context.Options.Value.CrossDialectSqlTranspilation;
-        bool hasKeywordTags = state.Context.Options.KeywordTags.Count > 0;
+        bool hasKeywordTags = state.Context.Options.HasKeywordTags;
         var keywordTagsDict = hasKeywordTags ? state.Context.Options.KeywordTags : null;
 
         int lastSplitIdx = 0;

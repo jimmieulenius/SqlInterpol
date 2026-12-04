@@ -10,7 +10,14 @@ namespace SqlInterpol.Dialects;
 /// The SQL Server dialect: bracket identifiers, OFFSET/FETCH paging, WITH (UPDLOCK) row locking,
 /// OUTPUT-based RETURNING emulation, and MERGE-based upsert transpilation.
 /// </summary>
-[SqlDialect(OpenQuote = _openQuote, CloseQuote = _closeQuote)]
+[SqlDialect(
+    OpenQuote = _openQuote,
+    CloseQuote = _closeQuote,
+    SupportedFeatures = [
+        SqlFeature.ForUpdate, SqlFeature.ForShare, SqlFeature.Returning, SqlFeature.OnConflict,
+        SqlFeature.SelectInto, SqlFeature.MultiTableDelete, SqlFeature.MultiTableUpdate,
+        SqlFeature.DeleteAs, SqlFeature.UpdateAs, SqlFeature.Schemas
+    ])]
 public class SqlServerDialect : SqlDialectBase
 {
     private const string _openQuote = "[";
@@ -104,5 +111,33 @@ public class SqlServerDialect : SqlDialectBase
         
         // FIX: Appended ' AS {alias}' to correctly alias the table in the FROM clause
         return $"DELETE {alias} FROM {baseName} AS {alias}";
+    }
+
+    /// <inheritdoc />
+    protected override string RenderProcedureCall(SqlProcedureCallFragment fragment, ISqlContext context)
+    {
+        var proc = fragment.Procedure.ToSql(context).Trim();
+        var args = fragment.Arguments.ToSql(context).Trim();
+        return string.IsNullOrEmpty(args) ? $"EXEC {proc}" : $"EXEC {proc} {args}";
+    }
+
+    /// <inheritdoc />
+    public override void ValidateOutputParameter(in SqlQueryParameter parameter)
+    {
+        var underlying = Nullable.GetUnderlyingType(parameter.ClrType) ?? parameter.ClrType;
+        if (underlying == typeof(decimal) && !parameter.Precision.HasValue)
+        {
+            throw new InvalidOperationException(
+                $"Output parameter '{parameter.Name}' of type decimal requires explicit Precision and Scale. " +
+                "SQL Server defaults to decimal(18,0) which silently truncates decimal places. " +
+                "Use db.Out<decimal>(precision: 29, scale: 4) or appropriate values.");
+        }
+
+        if ((underlying == typeof(string) || underlying == typeof(byte[])) && !parameter.Size.HasValue)
+        {
+            throw new InvalidOperationException(
+                $"Output parameter '{parameter.Name}' of type {underlying.Name} requires an explicit Size. " +
+                "Use db.Out<string>(size: -1) for NVARCHAR(MAX) or a positive value.");
+        }
     }
 }

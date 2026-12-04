@@ -40,21 +40,22 @@ public partial class SqlBuilder : ISqlGeneratorBuilder
 
         _requiresPipeline = true;
         FlushFastChunksToSegments();
-        _segments.Add(new SqlSegment(SqlSegmentType.Raw, rawSql, renderMode: null, tags: segmentTags));
+        (_segments ??= []).Add(new SqlSegment(SqlSegmentType.Raw, rawSql, renderMode: null, tags: segmentTags));
     }
 
     /// <inheritdoc />
     void ISqlGeneratorBuilder.AppendSegment(SqlSegment segment)
     {
         FlushFastChunksToSegments();
+        var segs = _segments ??= [];
 
         if (segment.Type == SqlSegmentType.Raw && segment.Value is SqlSegmentCollectionFragment collection)
         {
             _requiresPipeline = true; // collection fragment
             string indent = string.Empty;
-            if (_segments.Count > 0)
+            if (segs.Count > 0)
             {
-                var prev = _segments[^1];
+                var prev = segs[^1];
                 if (prev.Type == SqlSegmentType.Literal || prev.Type == SqlSegmentType.Raw)
                     indent = SqlIndentationHelper.ExtractTrailingLineIndent(prev.Value?.ToString());
             }
@@ -68,11 +69,11 @@ public partial class SqlBuilder : ISqlGeneratorBuilder
                     && (innerSeg.Type == SqlSegmentType.Literal || innerSeg.Type == SqlSegmentType.Raw)
                     && innerSeg.Value is string s && s.Contains('\n'))
                 {
-                    _segments.Add(new SqlSegment(innerSeg.Type, SqlIndentationHelper.ApplyIndent(s, indent), innerSeg.RenderMode, innerSeg.Tags));
+                    segs.Add(new SqlSegment(innerSeg.Type, SqlIndentationHelper.ApplyIndent(s, indent), innerSeg.RenderMode, innerSeg.Tags));
                 }
                 else
                 {
-                    _segments.Add(innerSeg);
+                    segs.Add(innerSeg);
                 }
             }
         }
@@ -84,14 +85,14 @@ public partial class SqlBuilder : ISqlGeneratorBuilder
             if (!IsFastPathSegment(segment))
                 _requiresPipeline = true;
 
-            _segments.Add(segment);
+            segs.Add(segment);
         }
     }
 
     /// <inheritdoc />
     string ISqlGeneratorBuilder.ResolveAlias(string variableName, string defaultTableName, bool wasAutoAliased)
     {
-        if (ScopedVariables.TryGetValue(variableName, out var entity))
+        if (TryGetScopedVariable(variableName, out var entity))
         {
             ISqlEntityBase? eBase = entity as ISqlEntityBase;
             if (entity is ISqlDeclaration decl) eBase = decl.Entity;
@@ -129,7 +130,7 @@ public partial class SqlBuilder : ISqlGeneratorBuilder
     /// <inheritdoc />
     string ISqlGeneratorBuilder.ResolveFallbackAlias(string variableName)
     {
-        if (ScopedVariables.TryGetValue(variableName, out var entity))
+        if (TryGetScopedVariable(variableName, out var entity))
         {
             ISqlEntityBase? eBase = entity as ISqlEntityBase;
             if (entity is ISqlDeclaration decl) eBase = decl.Entity;

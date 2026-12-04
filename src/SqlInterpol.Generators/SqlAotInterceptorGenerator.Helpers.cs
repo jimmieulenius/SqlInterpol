@@ -198,39 +198,181 @@ public partial class SqlAotInterceptorGenerator
         explicitExtensionMode = resolvedMode;
     }
 
-    private static Dictionary<string, (string Open, string Close)> ExtractDialectQuotes(
-        ImmutableArray<string> dialects, 
-        Compilation compilation)
+    internal readonly struct DialectQuoteInfo
     {
-        var quoteMap = new Dictionary<string, (string Open, string Close)>(StringComparer.OrdinalIgnoreCase);
-        
-        foreach (var dialectName in dialects)
+        public DialectQuoteInfo(string kind, string openQuote, string closeQuote, bool? supportsSchemas)
         {
-            string openQuote = "\""; 
-            string closeQuote = "\"";
+            Kind = kind;
+            OpenQuote = openQuote;
+            CloseQuote = closeQuote;
+            SupportsSchemas = supportsSchemas;
+        }
 
-            var dialectType = compilation.GetTypeByMetadataName(dialectName)
-                           ?? compilation.GetTypeByMetadataName($"SqlInterpol.Dialects.{dialectName}Dialect")
-                           ?? compilation.GetTypeByMetadataName($"SqlInterpol.{dialectName}Dialect");
+        public string Kind { get; }
+        public string OpenQuote { get; }
+        public string CloseQuote { get; }
+        public bool? SupportsSchemas { get; }
+    }
 
-            if (dialectType != null)
+    private static List<DialectQuoteInfo> ResolveTargetDialects(string? msBuildDialectsRaw, Compilation compilation)
+    {
+        var discovered = DiscoverCompiledDialects(compilation);
+
+        if (string.IsNullOrWhiteSpace(msBuildDialectsRaw))
+        {
+            discovered.Sort(static (a, b) => string.CompareOrdinal(a.Info.Kind, b.Info.Kind));
+            var all = new List<DialectQuoteInfo>(discovered.Count);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < discovered.Count; i++)
             {
-                var quoteAttribute = dialectType.GetAttributes()
-                    .FirstOrDefault(a => a.AttributeClass?.Name == "SqlDialectAttribute" || a.AttributeClass?.Name == "SqlDialect");
+                if (seen.Add(discovered[i].Info.Kind))
+                    all.Add(discovered[i].Info);
+            }
+            return all;
+        }
 
-                if (quoteAttribute != null)
+        var requested = msBuildDialectsRaw!
+            .Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(static d => d.Trim())
+            .Where(static d => d.Length > 0);
+
+        var resolved = new List<DialectQuoteInfo>();
+        var addedKinds = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var req in requested)
+        {
+            DialectQuoteInfo? match = null;
+            for (int i = 0; i < discovered.Count; i++)
+            {
+                var entry = discovered[i];
+                if (string.Equals(entry.Info.Kind, req, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(entry.TypeName, req, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(entry.FullName, req, StringComparison.OrdinalIgnoreCase))
                 {
-                    var openArg = quoteAttribute.NamedArguments.FirstOrDefault(n => n.Key == "OpenQuote");
-                    if (openArg.Value.Value is string o) openQuote = o;
-
-                    var closeArg = quoteAttribute.NamedArguments.FirstOrDefault(n => n.Key == "CloseQuote");
-                    if (closeArg.Value.Value is string c) closeQuote = c;
+                    match = entry.Info;
+                    break;
                 }
             }
-            
-            quoteMap[dialectName] = (openQuote, closeQuote);
+
+            if (match is null && compilation.GetTypeByMetadataName(req) is { } directType)
+            {
+                match = TryExtractDialectQuoteInfo(directType);
+            }
+
+            var finalInfo = match ?? new DialectQuoteInfo(req, "\"", "\"", null);
+            if (addedKinds.Add(finalInfo.Kind))
+                resolved.Add(finalInfo);
         }
-        
-        return quoteMap;
+
+        return resolved;
+    }
+
+    private static List<(DialectQuoteInfo Info, string TypeName, string FullName)> DiscoverCompiledDialects(Compilation compilation)
+    {
+        var results = new List<(DialectQuoteInfo, string, string)>();
+        CollectDialectTypesFromNamespace(compilation.Assembly.GlobalNamespace, results);
+
+        foreach (var asm in compilation.SourceModule.ReferencedAssemblySymbols)
+        {
+            if (string.Equals(asm.Name, "SqlInterpol", StringComparison.Ordinal) || ReferencesSqlInterpol(asm))
+            {
+                CollectDialectTypesFromNamespace(asm.GlobalNamespace, results);
+            }
+        }
+
+        return results;
+    }
+
+    private static bool ReferencesSqlInterpol(IAssemblySymbol assembly)
+    {
+        foreach (var module in assembly.Modules)
+        {
+            foreach (var refAsm in module.ReferencedAssemblies)
+            {
+                if (string.Equals(refAsm.Name, "SqlInterpol", StringComparison.Ordinal))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private static void CollectDialectTypesFromNamespace(
+        INamespaceSymbol ns,
+        List<(DialectQuoteInfo Info, string TypeName, string FullName)> results)
+    {
+        foreach (var type in ns.GetTypeMembers())
+        {
+            if (!type.IsAbstract && type.TypeKind == TypeKind.Class &&
+                TryExtractDialectQuoteInfo(type) is { } info)
+            {
+                results.Add((info, type.Name, type.ToDisplayString()));
+            }
+        }
+
+        foreach (var child in ns.GetNamespaceMembers())
+        {
+            CollectDialectTypesFromNamespace(child, results);
+        }
+    }
+
+    private static DialectQuoteInfo? TryExtractDialectQuoteInfo(INamedTypeSymbol dialectType)
+    {
+        var attr = dialectType.GetAttributes()
+            .FirstOrDefault(static a => a.AttributeClass?.Name is "SqlDialectAttribute" or "SqlDialect");
+
+        if (attr is null) return null;
+
+        string openQuote = "\"";
+        string closeQuote = "\"";
+        string? explicitKind = null;
+        bool? supportsSchemas = null;
+
+        foreach (var named in attr.NamedArguments)
+        {
+            switch (named.Key)
+            {
+                case "OpenQuote" when named.Value.Value is string o:
+                    openQuote = o;
+                    break;
+                case "CloseQuote" when named.Value.Value is string c:
+                    closeQuote = c;
+                    break;
+                case "Kind" when named.Value.Value is string k && !string.IsNullOrEmpty(k):
+                    explicitKind = k;
+                    break;
+                case "SupportedFeatures" when named.Value.Kind == TypedConstantKind.Array:
+                    bool foundSchemas = false;
+                    foreach (var elem in named.Value.Values)
+                    {
+                        if (elem.Type is INamedTypeSymbol enumType && elem.Value is not null)
+                        {
+                            foreach (var member in enumType.GetMembers("Schemas"))
+                            {
+                                if (member is IFieldSymbol { HasConstantValue: true } field &&
+                                    Equals(field.ConstantValue, elem.Value))
+                                {
+                                    foundSchemas = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (foundSchemas) break;
+                    }
+                    supportsSchemas = foundSchemas;
+                    break;
+            }
+        }
+
+        string kind = explicitKind ?? FormatDialectKindName(dialectType.Name);
+        return new DialectQuoteInfo(kind, openQuote, closeQuote, supportsSchemas);
+    }
+
+    private static string FormatDialectKindName(string typeName)
+    {
+        if (typeName.EndsWith("SqlDialect", StringComparison.Ordinal) && typeName.Length > 10)
+            return typeName.Substring(0, typeName.Length - 10);
+        if (typeName.EndsWith("Dialect", StringComparison.Ordinal) && typeName.Length > 7)
+            return typeName.Substring(0, typeName.Length - 7);
+        return typeName;
     }
 }

@@ -19,7 +19,7 @@ public partial class SqlSegmentPreprocessor : SqlSegmentPreprocessorBase
     internal IReadOnlyList<SqlSegment> Process(IReadOnlyList<SqlSegment> segments, SqlPreprocessorState state)
     {
         // MICRO-OPTIMIZATION: Cache the extension rules flag outside the loop!
-        var rules = state.Context.Options.PreprocessorRules;
+        var rules = state.Context.Options.EffectivePreprocessorRules;
         bool hasCustomRules = rules.Count > 0;
 
         for (int i = 0; i < segments.Count; i++)

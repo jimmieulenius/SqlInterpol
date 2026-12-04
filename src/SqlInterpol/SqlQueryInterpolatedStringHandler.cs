@@ -338,7 +338,7 @@ public ref struct SqlQueryInterpolatedStringHandler
             int dotIndex = expression!.IndexOf('.');
             if (dotIndex == -1)
             {
-                if (_builder.ScopedVariables.TryGetValue(expression, out var tableEntity))
+                if (_builder.TryGetScopedVariable(expression, out var tableEntity))
                 {
                     if (tableEntity is ISqlQuery queryEntity && tableEntity is ISqlEntityBase queryEntityBase)
                     {
@@ -415,7 +415,7 @@ public ref struct SqlQueryInterpolatedStringHandler
                 var varName = expression.Substring(0, dotIndex);
                 var propertyName = expression.Substring(dotIndex + 1);
 
-                if (_builder.ScopedVariables.TryGetValue(varName, out var entity))
+                if (_builder.TryGetScopedVariable(varName, out var entity))
                 {
                     ISqlEntityBase? entityBase = entity as ISqlEntityBase;
                     if (entity is ISqlDeclaration innerDecl)

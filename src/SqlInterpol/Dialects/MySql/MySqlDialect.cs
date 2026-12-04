@@ -11,7 +11,14 @@ namespace SqlInterpol.Dialects;
 /// The MySQL/MariaDB dialect: backtick identifiers, <c>@pN</c> parameters, ON DUPLICATE KEY UPDATE
 /// emulation of upserts, and MySQL-style multi-table UPDATE/DELETE syntax.
 /// </summary>
-[SqlDialect(OpenQuote = _openQuote, CloseQuote = _closeQuote)]
+[SqlDialect(
+    OpenQuote = _openQuote,
+    CloseQuote = _closeQuote,
+    SupportedFeatures = [
+        SqlFeature.ForUpdate, SqlFeature.MultiTableUpdate, SqlFeature.MultiTableDelete,
+        SqlFeature.UpdateAs, SqlFeature.UpdatableInlineViews, SqlFeature.CreateTableAsSelect,
+        SqlFeature.DeleteAs, SqlFeature.OnConflict, SqlFeature.Schemas, SqlFeature.Call
+    ])]
 public class MySqlDialect : SqlDialectBase
 {
     private const string _openQuote = "`";
@@ -40,7 +47,8 @@ public class MySqlDialect : SqlDialectBase
             SqlFeature.CreateTableAsSelect,
             SqlFeature.DeleteAs,
             SqlFeature.OnConflict,
-            SqlFeature.Schemas
+            SqlFeature.Schemas,
+            SqlFeature.Call
         ]);
     
     /// <inheritdoc />

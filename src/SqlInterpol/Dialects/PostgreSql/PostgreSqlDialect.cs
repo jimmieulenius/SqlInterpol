@@ -9,7 +9,14 @@ namespace SqlInterpol.Dialects;
 /// The PostgreSQL dialect: <c>@pN</c>-style named parameters for Npgsql compatibility, double-quote identifiers,
 /// and dialect-specific rendering for row locking, multi-table DELETE (USING), and SELECT INTO.
 /// </summary>
-[SqlDialect(OpenQuote = _openQuote, CloseQuote = _closeQuote)]
+[SqlDialect(
+    OpenQuote = _openQuote,
+    CloseQuote = _closeQuote,
+    SupportedFeatures = [
+        SqlFeature.ForUpdate, SqlFeature.ForShare, SqlFeature.Returning, SqlFeature.OnConflict,
+        SqlFeature.SelectInto, SqlFeature.MultiTableDelete, SqlFeature.MultiTableUpdate,
+        SqlFeature.DeleteAs, SqlFeature.UpdateAs, SqlFeature.Schemas, SqlFeature.Call
+    ])]
 public class PostgreSqlDialect : SqlDialectBase
 {
     private const string _openQuote = "\"";
@@ -38,7 +45,8 @@ public class PostgreSqlDialect : SqlDialectBase
             SqlFeature.MultiTableUpdate,
             SqlFeature.DeleteAs,
             SqlFeature.UpdateAs,
-            SqlFeature.Schemas
+            SqlFeature.Schemas,
+            SqlFeature.Call
         ]);
 
     /// <inheritdoc />

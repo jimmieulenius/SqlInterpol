@@ -11,7 +11,13 @@ namespace SqlInterpol.Dialects;
 /// The SQLite dialect: double-quote identifiers, 1-based <c>@pN</c> parameters, 
 /// and support for standard ON CONFLICT upsert syntax. Ignores unsupported locking hints.
 /// </summary>
-[SqlDialect(OpenQuote = _openQuote, CloseQuote = _closeQuote)]
+[SqlDialect(
+    OpenQuote = _openQuote,
+    CloseQuote = _closeQuote,
+    SupportedFeatures = [
+        SqlFeature.Returning, SqlFeature.OnConflict, SqlFeature.CreateTableAsSelect,
+        SqlFeature.MultiTableUpdate, SqlFeature.MultiTableDelete, SqlFeature.Call
+    ])]
 public class SqLiteDialect : SqlDialectBase
 {
     private const string _openQuote = "\"";
@@ -44,7 +50,8 @@ public class SqLiteDialect : SqlDialectBase
             SqlFeature.OnConflict,
             SqlFeature.CreateTableAsSelect,
             SqlFeature.MultiTableUpdate,
-            SqlFeature.MultiTableDelete
+            SqlFeature.MultiTableDelete,
+            SqlFeature.Call
         ]);
 
     /// <summary>

@@ -7,16 +7,35 @@ namespace SqlInterpol;
 
 public static partial class SqlBuilderExtensions
 {
+    private static readonly string[]?[] _asciiSingleCharNames = CreateSingleCharNames();
+
+    private static string[]?[] CreateSingleCharNames()
+    {
+        // Pre-intern single-character ASCII variable names ("p", "o", "u", etc.) for 0-alloc CallerArgumentExpression slicing
+        var table = new string[128][];
+        for (int i = 'A'; i <= 'Z'; i++) table[i] = [((char)i).ToString()];
+        for (int i = 'a'; i <= 'z'; i++) table[i] = [((char)i).ToString()];
+        table['_'] = ["_"];
+        return table;
+    }
+
     private static string? ExtractVariableName(string? expression)
     {
         if (string.IsNullOrWhiteSpace(expression)) return null;
-        var parts = expression.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return parts[^1].Trim();
+        var span = expression.AsSpan().Trim();
+        int lastSpace = span.LastIndexOf(' ');
+        if (lastSpace >= 0)
+            span = span[(lastSpace + 1)..].TrimStart();
+
+        if (span.Length == 1 && span[0] < 128 && _asciiSingleCharNames[span[0]] is { } cached)
+            return cached[0];
+
+        return span.Length == expression.Length ? expression : span.ToString();
     }
 
     private static string? GetExistingAlias(SqlBuilder builder, string? cleanVarName)
     {
-        if (!string.IsNullOrEmpty(cleanVarName) && builder.ScopedVariables.TryGetValue(cleanVarName, out var existingNode))
+        if (!string.IsNullOrEmpty(cleanVarName) && builder.TryGetScopedVariable(cleanVarName, out var existingNode))
         {
             if (existingNode is ISqlEntityBase eBase) return eBase.Reference.Alias;
             if (existingNode is ISqlDeclaration eDecl) return eDecl.Entity.Reference.Alias;
@@ -70,31 +89,24 @@ public static partial class SqlBuilderExtensions
         out T localDummy,
         [CallerArgumentExpression(nameof(localDummy))] string? localKey = null)
     {
-        static string? CleanKey(string? key)
-        {
-            if (string.IsNullOrWhiteSpace(key)) return null;
-            var parts = key.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            return parts[^1].Trim();
-        }
-
         if (typeof(T).IsValueType) localDummy = default!;
         else localDummy = (T)RuntimeHelpers.GetUninitializedObject(typeof(T));
 
-        var cleanSource = CleanKey(sourceKey);
-        var cleanLocal = CleanKey(localKey);
+        var cleanSource = ExtractVariableName(sourceKey);
+        var cleanLocal = ExtractVariableName(localKey);
         bool successfullyMapped = false;
 
         if (!string.IsNullOrEmpty(cleanSource) && !string.IsNullOrEmpty(cleanLocal))
         {
-            if (builder.ScopedVariables.TryGetValue(sourceKey!, out var node) ||
-                builder.ScopedVariables.TryGetValue(cleanSource, out node))
+            if (builder.TryGetScopedVariable(sourceKey!, out var node) ||
+                builder.TryGetScopedVariable(cleanSource, out node))
             {
                 builder.ScopedVariables[cleanLocal] = node;
                 successfullyMapped = true;
             }
             else
             {
-                foreach (var kvp in builder.ScopedVariables)
+                if (builder.HasScopedVariables) foreach (var kvp in builder.ScopedVariables)
                 {
                     if (kvp.Key.EndsWith(cleanSource))
                     {
@@ -248,7 +260,7 @@ public static partial class SqlBuilderExtensions
         [CallerArgumentExpression(nameof(dummyPoco))] string? varName = null)
     {
         string? cleanVarName = ExtractVariableName(varName);
-        if (!string.IsNullOrEmpty(cleanVarName) && builder.ScopedVariables.TryGetValue(cleanVarName, out var entity))
+        if (!string.IsNullOrEmpty(cleanVarName) && builder.TryGetScopedVariable(cleanVarName, out var entity))
         {
             ISqlEntityBase? entityBase = entity as ISqlEntityBase;
             if (entity is ISqlDeclaration decl)

@@ -14,13 +14,6 @@ namespace SqlInterpol.Dialects.Oracle;
 public class OracleSyntaxRewriter : SqlSyntaxRewriterBase
 {
     private const int DefaultOracleOutputBufferSize = 4000;
-    private SqlLockMode? _deferredLock;
-
-    public override IReadOnlyList<SqlSegment> Rewrite(IReadOnlyList<SqlSegment> segments, ISqlContext context)
-    {
-        _deferredLock = null; // Ensure clean state per pass across multiple queries
-        return base.Rewrite(segments, context);
-    }
 
     // Activates the alias dropping routine in the base class!
     protected override bool DropTableAliasAsKeyword => true;
@@ -58,11 +51,11 @@ public class OracleSyntaxRewriter : SqlSyntaxRewriterBase
         return newValue;
     }
 
-    protected override bool TryRewriteLock(SqlLockFragment lockFrag, IReadOnlyList<SqlSegment> segments, List<SqlSegment> rewritten, ref int i)
+    protected override bool TryRewriteLock(SqlLockFragment lockFrag, IReadOnlyList<SqlSegment> segments, List<SqlSegment> rewritten, ref int i, ref SqlLockMode? deferredLock)
     {
         if (lockFrag.Mode == SqlLockMode.Update)
         {
-            _deferredLock = lockFrag.Mode;
+            deferredLock = lockFrag.Mode;
             return true;
         }
         return false;
@@ -459,9 +452,9 @@ public class OracleSyntaxRewriter : SqlSyntaxRewriterBase
         return true;
     }
 
-    protected override void ApplyDeferredTransforms(List<SqlSegment> rewritten, ISqlContext context)
+    protected override void ApplyDeferredTransforms(List<SqlSegment> rewritten, ISqlContext context, SqlLockMode? deferredLock)
     {
-        if (_deferredLock == SqlLockMode.Update) rewritten.Add(new SqlSegment(SqlSegmentType.Literal, "\nFOR UPDATE"));
-        base.ApplyDeferredTransforms(rewritten, context);
+        if (deferredLock == SqlLockMode.Update) rewritten.Add(new SqlSegment(SqlSegmentType.Literal, "\nFOR UPDATE"));
+        base.ApplyDeferredTransforms(rewritten, context, deferredLock);
     }
 }

@@ -10,7 +10,10 @@ namespace SqlInterpol.Dialects;
 /// The Firebird dialect: positional parameters, strict maximum parameter limits,
 /// FIRST/SKIP pagination layout, and explicit feature gatekeeping.
 /// </summary>
-[SqlDialect(OpenQuote = _openQuote, CloseQuote = _closeQuote)]
+[SqlDialect(
+    OpenQuote = _openQuote,
+    CloseQuote = _closeQuote,
+    SupportedFeatures = [SqlFeature.ForUpdate, SqlFeature.Returning, SqlFeature.Call])]
 public partial class FirebirdDialect : SqlDialectBase
 {
     private const string _openQuote = "\"";
@@ -35,7 +38,8 @@ public partial class FirebirdDialect : SqlDialectBase
     public override IReadOnlySet<SqlFeature> SupportedFeatures => FrozenSet.ToFrozenSet(
         [
             SqlFeature.ForUpdate,
-            SqlFeature.Returning
+            SqlFeature.Returning,
+            SqlFeature.Call
         ]);
         
     /// <inheritdoc />

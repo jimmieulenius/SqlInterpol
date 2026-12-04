@@ -9,7 +9,7 @@ public partial class SqlAotInterceptorGenerator : IIncrementalGenerator
 {
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        // 1. Unified Configuration Provider for MSBuild Properties
+        // 1. Unified Configuration Provider for MSBuild Properties (structural value equality on string?)
         var configProvider = context.AnalyzerConfigOptionsProvider
             .Select(static (options, _) =>
             {
@@ -20,14 +20,14 @@ public partial class SqlAotInterceptorGenerator : IIncrementalGenerator
                     isDisabled = disableAot;
                 }
 
-                ImmutableArray<string> dialects = [GeneratorConstants.DefaultDialect];
+                string? dialectsRaw = null;
                 if (options.GlobalOptions.TryGetValue(GeneratorConstants.MsBuildDialects, out var dialectsString)
-                     && !string.IsNullOrWhiteSpace(dialectsString))
+                    && !string.IsNullOrWhiteSpace(dialectsString))
                 {
-                    dialects = [.. dialectsString.Split(',', ';').Select(d => d.Trim()).Where(d => !string.IsNullOrEmpty(d))];
+                    dialectsRaw = dialectsString;
                 }
 
-                return (Dialects: dialects, IsDisabled: isDisabled);
+                return (DialectsRaw: dialectsRaw, IsDisabled: isDisabled);
             });
 
         var queryContextProvider = context.SyntaxProvider.CreateSyntaxProvider(
@@ -57,7 +57,7 @@ public partial class SqlAotInterceptorGenerator : IIncrementalGenerator
                 return walker.CurrentContext.AppendCalls.Count > 0 ? walker.CurrentContext : null;
             })
             .Where(static ctx => ctx != null)
-            .Select(static (ctx, _) => ctx!); // FIX CS8620: Changes stream type to non-nullable context elements
+            .Select(static (ctx, _) => ctx!);
 
         var compilationProvider = queryContextProvider.Collect().Combine(configProvider).Combine(context.CompilationProvider);
 
@@ -67,17 +67,13 @@ public partial class SqlAotInterceptorGenerator : IIncrementalGenerator
 
             if (config.IsDisabled)
             {
-                var diagnostic = Diagnostic.Create(
-                    SqlAotDiagnostics.AotDisabledDiagnostic,
-                    Location.None);
-                
-                spc.ReportDiagnostic(diagnostic);
+                spc.ReportDiagnostic(Diagnostic.Create(SqlAotDiagnostics.AotDisabledDiagnostic, Location.None));
                 return;
             }
 
             if (contexts.IsEmpty) return;
 
-            Emit(spc, contexts, config.Dialects, compilation);
+            Emit(spc, contexts, config.DialectsRaw, compilation);
         });
     }
 }

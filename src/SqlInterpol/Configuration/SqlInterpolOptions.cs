@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using SqlInterpol.Dialects;
 using SqlInterpol.Pipeline;
 using SqlInterpol.Schema;
@@ -15,7 +16,19 @@ namespace SqlInterpol.Configuration;
 /// </remarks>
 public record SqlInterpolOptions
 {
+    private sealed record CachedDialectBaseline(int GlobalExtensionCount, object? LastExtension, SqlInterpolOptions Baseline);
+
+    private static readonly ConditionalWeakTable<ISqlDialect, CachedDialectBaseline> _dialectBaselineCache = new();
+    private static readonly IReadOnlyList<ISqlPreprocessorRule> _emptyRules = [];
+
     private SqlMetadataBuilder? _metadata;
+    private List<ISqlPreprocessorRule>? _preprocessorRules;
+    private Dictionary<string, string[]>? _keywordTags;
+    private List<ISqlMapping>? _mappings;
+    private SqlSegmentRewriterCollection? _rewriters;
+    private SqlSegmentRewriterCollection? _sharedRewriters;
+
+    internal bool IsBoundToBuilder { get; set; }
 
     /// <summary>
     /// A factory method used to generate the default options for every newly created SqlBuilder.
@@ -83,7 +96,7 @@ public record SqlInterpolOptions
     /// <summary>
     /// Gets the active dialect kind. Set automatically by <see cref="SqlBuilder"/> when constructing the context.
     /// </summary>
-    public SqlDialectKind Dialect { get; init; } = SqlDialectKind.SqlServer;
+    public SqlDialectKind Dialect { get; init; } = SqlDialectKind.Ansi;
 
     /// <summary>
     /// Gets an optional custom <see cref="ISqlSegmentPreprocessor"/>.
@@ -95,19 +108,38 @@ public record SqlInterpolOptions
     /// A pipeline of custom lexical rules executed before the core preprocessor.
     /// Modify this list to inject advanced syntax recognition from extension packages.
     /// </summary>
-    public List<ISqlPreprocessorRule> PreprocessorRules { get; } = new();
+    public List<ISqlPreprocessorRule> PreprocessorRules => _preprocessorRules ??= [];
+
+    internal bool HasPreprocessorRules => _preprocessorRules is { Count: > 0 };
+
+    internal IReadOnlyList<ISqlPreprocessorRule> EffectivePreprocessorRules =>
+        _preprocessorRules ?? _emptyRules;
 
     /// <summary>
     /// The compilation pipeline modules. Modifying this list allows you to inject 
     /// custom SQL structural transformations. Duplicate rewriter types are safely ignored.
     /// </summary>
-    public SqlSegmentRewriterCollection Rewriters { get; } =
-    [
-        new SqlCoreSyntaxRewriter(),
-        new SqlSelectIntoRewriter(),
-        new SqlMultiTableDmlRewriter(),
-        new SqlProcedureCallRewriter()
-    ];
+    public SqlSegmentRewriterCollection Rewriters
+    {
+        get
+        {
+            if (_rewriters is not null)
+                return _rewriters;
+
+            var cloned = new SqlSegmentRewriterCollection();
+            if (_sharedRewriters is not null)
+            {
+                for (int i = 0; i < _sharedRewriters.Count; i++)
+                    cloned.Add(_sharedRewriters[i]);
+            }
+
+            _rewriters = cloned;
+            return cloned;
+        }
+    }
+
+    internal SqlSegmentRewriterCollection EffectiveRewriters =>
+        _rewriters ?? _sharedRewriters ?? Rewriters;
 
     /// <summary>
     /// Gets an optional custom <see cref="ISqlSegmentRenderer"/>.
@@ -118,13 +150,28 @@ public record SqlInterpolOptions
     /// <summary>
     /// Gets the fluent builder for configuring database schema metadata.
     /// </summary>
-    public SqlMetadataBuilder Metadata => _metadata ??= new SqlMetadataBuilder(this);
+    public SqlMetadataBuilder Metadata
+    {
+        get
+        {
+            if (_metadata is null)
+            {
+                _metadata = new SqlMetadataBuilder(this);
+                if (IsBoundToBuilder && !ReferenceEquals(SqlMetadataRegistry.ActiveOptions.Value, this))
+                    SqlMetadataRegistry.ActiveOptions.Value = this;
+            }
+            return _metadata;
+        }
+    }
 
     /// <summary>
     /// A registry of custom keywords and their associated lexical tags.
     /// Extension packages can add keywords here so the Lexer automatically identifies them!
     /// </summary>
-    public Dictionary<string, string[]> KeywordTags { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, string[]> KeywordTags =>
+        _keywordTags ??= new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+
+    internal bool HasKeywordTags => _keywordTags is { Count: > 0 };
 
     /// <summary>
     /// An optional hook to capture query build metrics. 
@@ -137,19 +184,73 @@ public record SqlInterpolOptions
     /// </summary>
     public SqlInterpolOptionsValue Value => new SqlInterpolOptionsValue(this);
 
-    public List<ISqlMapping> Mappings { get; } = [];
+    public List<ISqlMapping> Mappings
+    {
+        get
+        {
+            if (_mappings is null)
+            {
+                _mappings = [];
+                if (IsBoundToBuilder && !ReferenceEquals(SqlMetadataRegistry.ActiveOptions.Value, this))
+                    SqlMetadataRegistry.ActiveOptions.Value = this;
+            }
+            return _mappings;
+        }
+    }
+
+    internal bool HasMetadataOrMappings => _metadata is not null || _mappings is { Count: > 0 };
 
     /// <summary>
     /// Creates a new instance of options and automatically applies any globally registered extensions.
     /// </summary>
     public SqlInterpolOptions()
     {
+        _rewriters =
+        [
+            new SqlCoreSyntaxRewriter(),
+            new SqlSelectIntoRewriter(),
+            new SqlMultiTableDmlRewriter(),
+            new SqlProcedureCallRewriter()
+        ];
+
         // Pull the deduplicated list of extensions from the registry!
         var globals = SqlExtensionRegistry.GetGlobalExtensions();
         for (int i = 0; i < globals.Count; i++)
         {
             globals[i].Register(this);
         }
+    }
+
+    /// <summary>
+    /// Lightweight internal shell constructor that shares a cached per-dialect baseline
+    /// without re-allocating default rewriters or empty extension collections.
+    /// </summary>
+    private SqlInterpolOptions(SqlInterpolOptions baseline, SqlDialectKind dialectKind)
+    {
+        ParameterIndexStart = baseline.ParameterIndexStart;
+        ParameterPrefixOverride = baseline.ParameterPrefixOverride;
+        CollectionSeparator = baseline.CollectionSeparator;
+        CollectionLayout = baseline.CollectionLayout;
+        IndentSize = baseline.IndentSize;
+        EnumFormat = baseline.EnumFormat;
+        QueryParametersMaxCount = baseline.QueryParametersMaxCount;
+        EntityAutoAliasing = baseline.EntityAutoAliasing;
+        CrossDialectSqlTranspilation = baseline.CrossDialectSqlTranspilation;
+        Dialect = dialectKind;
+        Preprocessor = baseline.Preprocessor;
+        Renderer = baseline.Renderer;
+        OnQueryBuilt = baseline.OnQueryBuilt;
+
+        _sharedRewriters = baseline._rewriters ?? baseline._sharedRewriters;
+
+        if (baseline._preprocessorRules is { Count: > 0 })
+            _preprocessorRules = [.. baseline._preprocessorRules];
+
+        if (baseline._keywordTags is { Count: > 0 })
+            _keywordTags = new Dictionary<string, string[]>(baseline._keywordTags, StringComparer.OrdinalIgnoreCase);
+
+        if (baseline._mappings is { Count: > 0 })
+            _mappings = [.. baseline._mappings];
     }
 
     /// <summary>
@@ -172,13 +273,41 @@ public record SqlInterpolOptions
         Renderer = original.Renderer;
         OnQueryBuilt = original.OnQueryBuilt;
 
-        PreprocessorRules = [.. original.PreprocessorRules];
-        KeywordTags = new Dictionary<string, string[]>(original.KeywordTags, StringComparer.OrdinalIgnoreCase);
-        Mappings = [.. original.Mappings];
+        if (original._preprocessorRules is { Count: > 0 })
+            _preprocessorRules = [.. original._preprocessorRules];
 
-        Rewriters = [];
-        foreach (var rewriter in original.Rewriters)
-            Rewriters.Add(rewriter);
+        if (original._keywordTags is { Count: > 0 })
+            _keywordTags = new Dictionary<string, string[]>(original._keywordTags, StringComparer.OrdinalIgnoreCase);
+
+        if (original._mappings is { Count: > 0 })
+            _mappings = [.. original._mappings];
+
+        var sourceRewriters = original._rewriters ?? original._sharedRewriters;
+        if (sourceRewriters is not null)
+        {
+            var clonedRewriters = new SqlSegmentRewriterCollection();
+            for (int i = 0; i < sourceRewriters.Count; i++)
+                clonedRewriters.Add(sourceRewriters[i]);
+            _rewriters = clonedRewriters;
+        }
+    }
+
+    private static SqlInterpolOptions GetOrCreateDialectBaseline(ISqlDialect dialect)
+    {
+        var globals = SqlExtensionRegistry.GetGlobalExtensions();
+        int globalCount = globals.Count;
+        object? lastExt = globalCount > 0 ? globals[globalCount - 1] : null;
+
+        if (_dialectBaselineCache.TryGetValue(dialect, out var cached) &&
+            cached.GlobalExtensionCount == globalCount &&
+            ReferenceEquals(cached.LastExtension, lastExt))
+        {
+            return cached.Baseline;
+        }
+
+        var baseline = dialect.GetDefaultOptions() with { Dialect = dialect.Kind };
+        _dialectBaselineCache.AddOrUpdate(dialect, new CachedDialectBaseline(globalCount, lastExt, baseline));
+        return baseline;
     }
 
     /// <summary>
@@ -189,12 +318,20 @@ public record SqlInterpolOptions
     /// <returns>A new <see cref="SqlInterpolOptions"/> combining the dialect's defaults and user overrides.</returns>
     public static SqlInterpolOptions GetOptions(ISqlDialect dialect, SqlInterpolOptions? overrides = null)
     {
-        var defaultOptions = dialect.GetDefaultOptions();
-
         if (overrides == null)
         {
-            return defaultOptions with { Dialect = dialect.Kind };
+            if (DefaultFactory is null)
+            {
+                var baseline = GetOrCreateDialectBaseline(dialect);
+                return new SqlInterpolOptions(baseline, dialect.Kind);
+            }
+
+            return dialect.GetDefaultOptions() with { Dialect = dialect.Kind };
         }
+
+        var defaultOptions = DefaultFactory is null
+            ? GetOrCreateDialectBaseline(dialect)
+            : dialect.GetDefaultOptions();
 
         // Coalesce the user's explicit overrides safely on top of the defaults.
         // The custom copy constructor clones Rewriters/Rules/Mappings so `overrides` is never mutated.
@@ -216,8 +353,12 @@ public record SqlInterpolOptions
         };
 
         // Merge dialect-specific rewriters into the cloned collection (deduplicated by type).
-        foreach (var rewriter in defaultOptions.Rewriters)
-            merged.Rewriters.Add(rewriter);
+        var defaultRewriters = defaultOptions._rewriters ?? defaultOptions._sharedRewriters;
+        if (defaultRewriters is not null)
+        {
+            for (int i = 0; i < defaultRewriters.Count; i++)
+                merged.Rewriters.Add(defaultRewriters[i]);
+        }
 
         return merged;
     }

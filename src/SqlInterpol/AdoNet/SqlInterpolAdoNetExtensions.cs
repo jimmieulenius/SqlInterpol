@@ -2,18 +2,24 @@ using System.Data;
 using System.Data.Common;
 using SqlInterpol.Configuration;
 using SqlInterpol.Dialects;
+using SqlInterpol.Infrastructure;
 
 namespace SqlInterpol.AdoNet;
 
 public static class SqlInterpolAdoNetExtensions
 {
-    public static IList<Func<Type, ISqlDialect?>> ConnectionResolvers { get; } = new List<Func<Type, ISqlDialect?>>();
+    private static readonly ThreadSafeResolverList<Func<Type, ISqlDialect?>> _connectionResolvers = new();
+    private static readonly ThreadSafeResolverList<Func<Type, IParameterBinderStrategy?>> _binderStrategyResolvers = new();
+
+    public static IList<Func<Type, ISqlDialect?>> ConnectionResolvers => _connectionResolvers;
+
+    internal static Func<Type, ISqlDialect?>[] ConnectionResolversSnapshot => _connectionResolvers.Snapshot;
 
     /// <summary>
     /// Optional provider strategy resolvers keyed by <see cref="DbCommand"/> runtime type
     /// (e.g. registering a provider-specific binding strategy for a custom <see cref="DbCommand"/> subclass).
     /// </summary>
-    public static IList<Func<Type, IParameterBinderStrategy?>> BinderStrategyResolvers { get; } = new List<Func<Type, IParameterBinderStrategy?>>();
+    public static IList<Func<Type, IParameterBinderStrategy?>> BinderStrategyResolvers => _binderStrategyResolvers;
 
     /// <summary>
     /// Resolves a registered <see cref="IParameterBinderStrategy"/> matching <paramref name="command"/>'s type hierarchy,
@@ -21,14 +27,15 @@ public static class SqlInterpolAdoNetExtensions
     /// </summary>
     public static IParameterBinderStrategy? ResolveBinderStrategy(DbCommand command)
     {
-        if (BinderStrategyResolvers.Count == 0) return null;
+        var snapshot = _binderStrategyResolvers.Snapshot;
+        if (snapshot.Length == 0) return null;
 
         var type = command.GetType();
         while (type != null && type != typeof(object))
         {
-            for (int i = 0; i < BinderStrategyResolvers.Count; i++)
+            for (int i = 0; i < snapshot.Length; i++)
             {
-                if (BinderStrategyResolvers[i](type) is IParameterBinderStrategy resolved)
+                if (snapshot[i](type) is IParameterBinderStrategy resolved)
                     return resolved;
             }
             type = type.BaseType;
@@ -46,7 +53,7 @@ public static class SqlInterpolAdoNetExtensions
         IParameterBinderStrategy? strategy = null)
     {
         strategy ??= ResolveBinderStrategy(command);
-        dialect ??= command.Connection is not null ? TryMatchConnectionHierarchy(command.Connection) : null;
+        dialect ??= command.Connection is not null ? SqlDialectFactory.TryResolveConnection(command.Connection) : null;
         return SqlParameterBinder.Bind(command, result.Parameters, dialect, strategy);
     }
 
@@ -300,50 +307,11 @@ public static class SqlInterpolAdoNetExtensions
         return false;
     }
 
-    // ── Dialect Detection Private Helpers ──────────────────────────────────────
+    // ── Dialect Detection Private Helpers (Delegated to SqlDialectFactory) ─────
 
-    private static ISqlDialect DetectDialect(IDbConnection connection)
-    {
-        var type = connection.GetType();
-        var currentType = type;
-
-        while (currentType != null && currentType != typeof(object))
-        {
-            foreach (var resolver in ConnectionResolvers)
-            {
-                if (resolver(currentType) is ISqlDialect customDialect) return customDialect;
-            }
-            currentType = currentType.BaseType;
-        }
-
-        var dialect = TryMatchConnectionHierarchy(connection);
-
-        return dialect ?? throw new NotSupportedException(
-            $"The connection type '{type.Name}' is not automatically mapped to a known SQL dialect. " +
-            "Instantiate SqlBuilder manually and provide a custom ISqlDialect, or register a resolver via SqlInterpolAdoNetExtensions.ConnectionResolvers.");
-    }
-
-    private static ISqlDialect? TryMatchConnectionHierarchy(IDbConnection connection)
-    {
-        var type = connection.GetType();
-        while (type != null && type != typeof(object))
-        {
-            var dialect = TryMatchConnectionType(type);
-            if (dialect != null) return dialect;
-            type = type.BaseType;
-        }
-        return null;
-    }
-
-    private static ISqlDialect? TryMatchConnectionType(Type type) => type.Name switch
-    {
-        "SqlConnection" when type.Namespace is "Microsoft.Data.SqlClient" or "System.Data.SqlClient"
-            => new SqlServerDialect(),
-        "NpgsqlConnection"  => new PostgreSqlDialect(),
-        "SqliteConnection"  => new SqLiteDialect(),
-        "MySqlConnection"   => new MySqlDialect(),
-        "OracleConnection"  => new OracleDialect(),
-        "FbConnection"      => new FirebirdDialect(),
-        _                   => null
-    };
+    private static ISqlDialect DetectDialect(IDbConnection connection) =>
+        SqlDialectFactory.TryResolveConnection(connection)
+        ?? throw new NotSupportedException(
+            $"The connection type '{connection.GetType().Name}' is not automatically mapped to a known SQL dialect. " +
+            "Instantiate SqlBuilder manually and provide a custom ISqlDialect, or register a resolver via SqlDialectFactory.ConnectionResolvers.");
 }

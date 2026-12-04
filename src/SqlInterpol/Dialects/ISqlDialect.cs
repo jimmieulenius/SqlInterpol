@@ -76,6 +76,13 @@ public interface ISqlDialect
     /// <returns>The SQL string representation of <paramref name="fragment"/>.</returns>
     string RenderFragment(ISqlFragment fragment, ISqlContext context);
 
+    /// <summary>
+    /// Validates an output parameter (<c>Output</c>, <c>InputOutput</c>, or <c>ReturnValue</c>)
+    /// against dialect-specific metadata constraints before ADO.NET command execution.
+    /// </summary>
+    /// <param name="parameter">The output parameter to validate.</param>
+    void ValidateOutputParameter(in SqlQueryParameter parameter) { }
+
     /// <summary>Returns the default <see cref="SqlInterpolOptions"/> for this dialect.</summary>
     /// <returns>A new <see cref="SqlInterpolOptions"/> with dialect-appropriate defaults.</returns>
     SqlInterpolOptions GetDefaultOptions() =>

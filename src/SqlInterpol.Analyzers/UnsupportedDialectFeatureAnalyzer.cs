@@ -27,23 +27,17 @@ public class UnsupportedDialectFeatureAnalyzer : DiagnosticAnalyzer
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule);
 
-    // Mirrors each dialect's SupportedFeatures set.
-    // Key: factory method name on SqlBuilder (e.g. "PostgreSql").
-    // Value: set of SqlFeature member names that are supported.
-    private static readonly IReadOnlyDictionary<string, ISet<string>> DialectFeatures =
-        new Dictionary<string, ISet<string>>(StringComparer.Ordinal)
+    private readonly struct ResolvedDialectInfo
+    {
+        public ResolvedDialectInfo(string displayName, ISet<string> supportedFeatures)
         {
-            ["PostgreSql"] = new HashSet<string>(StringComparer.Ordinal)
-                { "ForUpdate", "ForShare", "Returning", "OnConflict" },
-            ["SqlServer"] = new HashSet<string>(StringComparer.Ordinal)
-                { "ForUpdate", "ForShare", "Returning", "OnConflict" },
-            ["MySql"] = new HashSet<string>(StringComparer.Ordinal)
-                { "ForUpdate", "ForShare", "OnConflict" },
-            ["SqLite"] = new HashSet<string>(StringComparer.Ordinal)
-                { "Returning", "OnConflict" },
-            ["Oracle"] = new HashSet<string>(StringComparer.Ordinal)
-                { "ForUpdate", "Returning" },
-        };
+            DisplayName = displayName;
+            SupportedFeatures = supportedFeatures;
+        }
+
+        public string DisplayName { get; }
+        public ISet<string> SupportedFeatures { get; }
+    }
 
     private static readonly IReadOnlyDictionary<string, string> FeatureDisplayNames =
         new Dictionary<string, string>(StringComparer.Ordinal)
@@ -54,9 +48,6 @@ public class UnsupportedDialectFeatureAnalyzer : DiagnosticAnalyzer
             ["OnConflict"] = "ON CONFLICT",
         };
 
-    // Patterns for feature keywords that may appear as literal SQL text rather than holes.
-    // The runtime parser detects these by segment tagging, so they throw at runtime just like
-    // fragment holes do.
     private static readonly (string FeatureKey, Regex Pattern)[] TextFeaturePatterns =
     [
         ("ForUpdate",  new Regex(@"\bFOR\s+UPDATE\b", RegexOptions.IgnoreCase)),
@@ -74,35 +65,32 @@ public class UnsupportedDialectFeatureAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzeCodeBlock(CodeBlockStartAnalysisContext<SyntaxKind> blockContext)
     {
-        // Maps local variable name → dialect name within this block.
-        var variableDialects = new Dictionary<string, string>(StringComparer.Ordinal);
+        var variableDialects = new Dictionary<string, ResolvedDialectInfo>(StringComparer.Ordinal);
 
-        // Track: var db = SqlBuilder.PostgreSql(); (and similar)
         blockContext.RegisterSyntaxNodeAction(ctx =>
         {
             var local = (LocalDeclarationStatementSyntax)ctx.Node;
             foreach (var variable in local.Declaration.Variables)
             {
-                if (variable.Initializer?.Value is not InvocationExpressionSyntax initCall) continue;
-                var dialect = TryGetDialectFromFactoryCall(initCall, ctx.SemanticModel);
-                if (dialect != null)
-                    variableDialects[variable.Identifier.Text] = dialect;
+                if (variable.Initializer?.Value is { } initExpr &&
+                    TryResolveDialectFromExpression(initExpr, ctx.SemanticModel) is { } resolved)
+                {
+                    variableDialects[variable.Identifier.Text] = resolved;
+                }
             }
         }, SyntaxKind.LocalDeclarationStatement);
 
-        // Track: db = SqlBuilder.PostgreSql(); (reassignment)
         blockContext.RegisterSyntaxNodeAction(ctx =>
         {
             var expr = (ExpressionStatementSyntax)ctx.Node;
             if (expr.Expression is not AssignmentExpressionSyntax assignment) return;
             if (assignment.Left is not IdentifierNameSyntax leftIdent) return;
-            if (assignment.Right is not InvocationExpressionSyntax initCall) return;
-            var dialect = TryGetDialectFromFactoryCall(initCall, ctx.SemanticModel);
-            if (dialect != null)
-                variableDialects[leftIdent.Identifier.Text] = dialect;
+            if (TryResolveDialectFromExpression(assignment.Right, ctx.SemanticModel) is { } resolved)
+            {
+                variableDialects[leftIdent.Identifier.Text] = resolved;
+            }
         }, SyntaxKind.ExpressionStatement);
 
-        // Check each Append/AppendLine call for unsupported feature holes.
         blockContext.RegisterSyntaxNodeAction(ctx =>
         {
             var invoc = (InvocationExpressionSyntax)ctx.Node;
@@ -111,122 +99,200 @@ public class UnsupportedDialectFeatureAnalyzer : DiagnosticAnalyzer
             var methodName = memberAccess.Name.Identifier.Text;
             if (methodName != "Append" && methodName != "AppendLine") return;
 
-            // Verify via semantic model that this is SqlBuilder.Append/AppendLine.
             var symbolInfo = ctx.SemanticModel.GetSymbolInfo(invoc);
             if (symbolInfo.Symbol is not IMethodSymbol method) return;
             if (method.ContainingType.ToDisplayString() != "SqlInterpol.SqlBuilder") return;
 
-            // Resolve the dialect.
-            string? dialect = null;
+            ResolvedDialectInfo? resolvedDialect = null;
             switch (memberAccess.Expression)
             {
                 case IdentifierNameSyntax receiverIdent:
-                    variableDialects.TryGetValue(receiverIdent.Identifier.Text, out dialect);
+                    if (variableDialects.TryGetValue(receiverIdent.Identifier.Text, out var tracked))
+                        resolvedDialect = tracked;
                     break;
 
-                case InvocationExpressionSyntax chainedFactory:
-                    dialect = TryGetDialectFromFactoryCall(chainedFactory, ctx.SemanticModel);
+                default:
+                    resolvedDialect = TryResolveDialectFromExpression(memberAccess.Expression, ctx.SemanticModel);
                     break;
             }
 
-            // If still unknown, check if we're inside a lambda passed to .Query<T>() on a
-            // known-dialect builder: SqlBuilder.SqLite().Query<T>(p => <here>).
-            // The outer builder's dialect constrains which SQL features are legal here.
-            dialect ??= TryGetDialectFromLambdaContext(invoc, variableDialects, ctx.SemanticModel);
+            resolvedDialect ??= TryGetDialectFromLambdaContext(invoc, variableDialects, ctx.SemanticModel);
+            if (resolvedDialect is not { } dialectInfo) return;
 
-            if (dialect == null) return;
-            if (!DialectFeatures.TryGetValue(dialect, out var supportedFeatures)) return;
-
-            // Inspect every interpolated-string hole.
             var args = invoc.ArgumentList.Arguments;
             if (args.Count == 0) return;
             if (args[0].Expression is not InterpolatedStringExpressionSyntax interpolated) return;
 
             foreach (var content in interpolated.Contents)
             {
-                // Literal text spans — scan for feature keywords written directly in the SQL
-                // (e.g. "FOR SHARE", "ON CONFLICT"). The runtime parser tags these through
-                // segment detection, so they will throw at runtime just like fragment holes.
                 if (content is InterpolatedStringTextSyntax textSyntax)
                 {
                     var rawText = textSyntax.TextToken.ValueText;
                     var stripped = StripSqlStringLiterals(rawText);
                     foreach (var (textFeatureKey, pattern) in TextFeaturePatterns)
                     {
-                        if (pattern.IsMatch(stripped) && !supportedFeatures.Contains(textFeatureKey))
+                        if (pattern.IsMatch(stripped) && !dialectInfo.SupportedFeatures.Contains(textFeatureKey))
                         {
                             ctx.ReportDiagnostic(Diagnostic.Create(
                                 Rule,
                                 textSyntax.GetLocation(),
                                 FeatureDisplayNames[textFeatureKey],
-                                dialect));
+                                dialectInfo.DisplayName));
                         }
                     }
                     continue;
                 }
 
-                // Interpolated holes — check for ISqlFeatureRequirement fragment objects.
                 if (content is not InterpolationSyntax hole) continue;
 
                 var featureInfo = TryGetRequiredFeature(hole.Expression, ctx.SemanticModel);
                 if (featureInfo == null) continue;
 
                 var (holeFeatureKey, displayName) = featureInfo.Value;
-                if (!supportedFeatures.Contains(holeFeatureKey))
+                if (!dialectInfo.SupportedFeatures.Contains(holeFeatureKey))
                 {
                     ctx.ReportDiagnostic(Diagnostic.Create(
                         Rule,
                         hole.GetLocation(),
                         displayName,
-                        dialect));
+                        dialectInfo.DisplayName));
                 }
             }
         }, SyntaxKind.InvocationExpression);
     }
 
-    // Returns the dialect name (e.g. "PostgreSql") if the invocation is SqlBuilder.X().
-    private static string? TryGetDialectFromFactoryCall(InvocationExpressionSyntax invoc, SemanticModel model)
+    private static ResolvedDialectInfo? TryResolveDialectFromExpression(ExpressionSyntax expr, SemanticModel model)
     {
-        var symbolInfo = model.GetSymbolInfo(invoc);
-        if (symbolInfo.Symbol is not IMethodSymbol method) return null;
-        if (method.ContainingType.ToDisplayString() != "SqlInterpol.SqlBuilder") return null;
-        if (!method.IsStatic) return null;
-
-        // Named factory methods: PostgreSql(), SqlServer(), MySql(), SqLite(), Oracle()
-        if (DialectFeatures.ContainsKey(method.Name))
-            return method.Name;
-
-        // Generic Dialect<TDialect>() — map from dialect class name to factory key
-        if (method.Name == "Dialect" && method.TypeArguments.Length == 1)
+        if (expr is InvocationExpressionSyntax invoc &&
+            model.GetSymbolInfo(invoc).Symbol is IMethodSymbol method &&
+            method.ReturnType?.ToDisplayString() == "SqlInterpol.SqlBuilder")
         {
-            var dialectTypeName = method.TypeArguments[0].Name;
-            return DialectClassToFactoryName(dialectTypeName);
+            if (method.TypeArguments.Length == 1)
+            {
+                var typeArg = method.TypeArguments[0];
+                if (TryResolveFromDialectType(typeArg) is { } genericResolved)
+                    return genericResolved;
+            }
+
+            if (TryFindDialectTypeByConvention(method.Name, method.ContainingAssembly, model.Compilation) is { } conventionType &&
+                TryResolveFromDialectType(conventionType) is { } conventionResolved)
+            {
+                return conventionResolved;
+            }
+        }
+
+        if (expr is ObjectCreationExpressionSyntax creation &&
+            model.GetTypeInfo(creation).Type?.ToDisplayString() == "SqlInterpol.SqlBuilder" &&
+            creation.ArgumentList is { Arguments.Count: > 0 })
+        {
+            var firstArgType = model.GetTypeInfo(creation.ArgumentList.Arguments[0].Expression).Type;
+            if (firstArgType is not null && TryResolveFromDialectType(firstArgType) is { } ctorResolved)
+                return ctorResolved;
         }
 
         return null;
     }
 
-    // Maps dialect class names (e.g. "PostgreSqlSqlDialect") to factory method names ("PostgreSql").
-    private static string? DialectClassToFactoryName(string className) => className switch
+    private static ITypeSymbol? TryFindDialectTypeByConvention(
+        string factoryMethodName,
+        IAssemblySymbol definingAssembly,
+        Compilation compilation)
     {
-        "PostgreSqlSqlDialect" => "PostgreSql",
-        "SqlServerSqlDialect"  => "SqlServer",
-        "MySqlSqlDialect"      => "MySql",
-        "SqLiteSqlDialect"     => "SqLite",
-        "OracleSqlDialect"     => "Oracle",
-        _ => null
-    };
+        string[] candidateTypeNames = [$"{factoryMethodName}Dialect", $"{factoryMethodName}SqlDialect"];
 
-    // Returns (featureKey, displayName) if the expression is a known ISqlFeatureRequirement type.
+        foreach (var typeName in candidateTypeNames)
+        {
+            var builtIn = compilation.GetTypeByMetadataName($"SqlInterpol.Dialects.{typeName}");
+            if (builtIn is not null) return builtIn;
+        }
+
+        return FindTypeInNamespace(definingAssembly.GlobalNamespace, candidateTypeNames);
+    }
+
+    private static INamedTypeSymbol? FindTypeInNamespace(INamespaceSymbol ns, string[] candidateNames)
+    {
+        foreach (var type in ns.GetTypeMembers())
+        {
+            for (int i = 0; i < candidateNames.Length; i++)
+            {
+                if (string.Equals(type.Name, candidateNames[i], StringComparison.Ordinal))
+                    return type;
+            }
+        }
+
+        foreach (var childNs in ns.GetNamespaceMembers())
+        {
+            var found = FindTypeInNamespace(childNs, candidateNames);
+            if (found is not null) return found;
+        }
+
+        return null;
+    }
+
+    private static ResolvedDialectInfo? TryResolveFromDialectType(ITypeSymbol dialectType)
+    {
+        const string SqlDialectAttrName = "SqlInterpol.Dialects.SqlDialectAttribute";
+        const string SqlFeatureEnumName = "SqlInterpol.Configuration.SqlFeature";
+
+        var sqlFeatureEnum = dialectType.ContainingAssembly?.GetTypeByMetadataName(SqlFeatureEnumName);
+
+        foreach (var attr in dialectType.GetAttributes())
+        {
+            if (attr.AttributeClass?.ToDisplayString() != SqlDialectAttrName)
+                continue;
+
+            foreach (var named in attr.NamedArguments)
+            {
+                if (named.Key != "SupportedFeatures" || named.Value.Kind != TypedConstantKind.Array)
+                    continue;
+
+                var featureSet = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var element in named.Value.Values)
+                {
+                    var enumType = element.Type as INamedTypeSymbol ?? sqlFeatureEnum;
+                    if (enumType is not null && element.Value is not null)
+                    {
+                        var memberName = ResolveEnumMemberName(enumType, element.Value);
+                        if (memberName is not null)
+                            featureSet.Add(memberName);
+                    }
+                }
+
+                return new ResolvedDialectInfo(FormatDialectDisplayName(dialectType.Name), featureSet);
+            }
+        }
+
+        return null;
+    }
+
+    private static string? ResolveEnumMemberName(INamedTypeSymbol enumType, object constantValue)
+    {
+        foreach (var member in enumType.GetMembers())
+        {
+            if (member is IFieldSymbol { HasConstantValue: true } field &&
+                Equals(field.ConstantValue, constantValue))
+            {
+                return field.Name;
+            }
+        }
+        return null;
+    }
+
+    private static string FormatDialectDisplayName(string typeName)
+    {
+        if (typeName.EndsWith("SqlDialect", StringComparison.Ordinal) && typeName.Length > 10)
+            return typeName.Substring(0, typeName.Length - 10);
+        if (typeName.EndsWith("Dialect", StringComparison.Ordinal) && typeName.Length > 7)
+            return typeName.Substring(0, typeName.Length - 7);
+        return typeName;
+    }
+
     private static (string FeatureKey, string DisplayName)? TryGetRequiredFeature(
         ExpressionSyntax expr, SemanticModel model)
     {
-        var typeInfo = model.GetTypeInfo(expr);
-        var type = typeInfo.Type;
+        var type = model.GetTypeInfo(expr).Type;
         if (type == null) return null;
 
-        // Only flag known SqlInterpol fragment types that implement ISqlFeatureRequirement.
-        // We check by full type name to avoid false positives from user-defined types.
         const string FeatureRequirementInterface = "SqlInterpol.ISqlFeatureRequirement";
         var implementsInterface = false;
         foreach (var iface in type.AllInterfaces)
@@ -239,78 +305,42 @@ public class UnsupportedDialectFeatureAnalyzer : DiagnosticAnalyzer
         }
         if (!implementsInterface) return null;
 
-        switch (type.Name)
+        return type.Name switch
         {
-            case "SqlReturningFragment":
-                return ("Returning", FeatureDisplayNames["Returning"]);
-
-            case "SqlLockFragment":
+            "SqlReturningFragment" => ("Returning", FeatureDisplayNames["Returning"]),
+            "SqlLockFragment" => TryGetLockModeName(expr) switch
             {
-                // Determine ForUpdate vs ForShare by inspecting the SqlLockMode constructor argument.
-                var modeName = TryGetLockModeName(expr);
-                return modeName switch
-                {
-                    "Update" => ("ForUpdate", FeatureDisplayNames["ForUpdate"]),
-                    "Share"  => ("ForShare",  FeatureDisplayNames["ForShare"]),
-                    // NoLock: matches ForShare in the runtime code, but NoLock is only used
-                    // by SQL Server which already supports ForShare — don't flag.
-                    _ => null
-                };
-            }
-
-            default:
-                // Unknown ISqlFeatureRequirement implementor — we cannot determine the feature
-                // without running code, so skip to avoid false positives.
-                return null;
-        }
+                "Update" => ("ForUpdate", FeatureDisplayNames["ForUpdate"]),
+                "Share"  => ("ForShare",  FeatureDisplayNames["ForShare"]),
+                _ => null
+            },
+            _ => null
+        };
     }
 
-    // Reads the first argument's member name from a SqlLockFragment construction expression.
-    // Handles both `new SqlLockFragment(SqlLockMode.Update)` and `new(...) { Mode = ... }`.
     private static string? TryGetLockModeName(ExpressionSyntax expr)
     {
-        // Standard construction: new SqlLockFragment(SqlLockMode.Update)
-        if (expr is ObjectCreationExpressionSyntax { ArgumentList: { } argList } &&
-            argList.Arguments.Count > 0)
-        {
+        if (expr is ObjectCreationExpressionSyntax { ArgumentList: { } argList } && argList.Arguments.Count > 0)
             return ExtractMemberName(argList.Arguments[0].Expression);
-        }
 
-        // Target-typed new: new(SqlLockMode.Update)
-        if (expr is ImplicitObjectCreationExpressionSyntax { ArgumentList: { } implicitArgList } &&
-            implicitArgList.Arguments.Count > 0)
-        {
+        if (expr is ImplicitObjectCreationExpressionSyntax { ArgumentList: { } implicitArgList } && implicitArgList.Arguments.Count > 0)
             return ExtractMemberName(implicitArgList.Arguments[0].Expression);
-        }
 
         return null;
     }
 
-    private static string? ExtractMemberName(ExpressionSyntax expr)
-    {
-        // SqlLockMode.Update → "Update"
-        if (expr is MemberAccessExpressionSyntax member)
-            return member.Name.Identifier.Text;
+    private static string? ExtractMemberName(ExpressionSyntax expr) =>
+        expr is MemberAccessExpressionSyntax member ? member.Name.Identifier.Text : null;
 
-        return null;
-    }
-
-    // Walks up the syntax tree from an Append call to detect if it is inside a lambda
-    // argument of .Query<T>() called on a known-dialect builder, e.g.:
-    //   SqlBuilder.SqLite().Query<Product>(p => anyVar.Append($$"""..."""))
-    // The outer builder's dialect is used when the Append receiver's dialect is unknown.
-    private static string? TryGetDialectFromLambdaContext(
+    private static ResolvedDialectInfo? TryGetDialectFromLambdaContext(
         InvocationExpressionSyntax appendInvoc,
-        Dictionary<string, string> variableDialects,
+        Dictionary<string, ResolvedDialectInfo> variableDialects,
         SemanticModel model)
     {
         SyntaxNode? current = appendInvoc.Parent;
         while (current != null)
         {
-            // Don't cross declaration boundaries.
-            if (current is BaseMethodDeclarationSyntax or
-                TypeDeclarationSyntax or
-                AccessorDeclarationSyntax)
+            if (current is BaseMethodDeclarationSyntax or TypeDeclarationSyntax or AccessorDeclarationSyntax)
                 return null;
 
             if (current is LambdaExpressionSyntax &&
@@ -325,23 +355,17 @@ public class UnsupportedDialectFeatureAnalyzer : DiagnosticAnalyzer
                 if (queryInvoc.Expression is not MemberAccessExpressionSyntax queryMember)
                     break;
 
-                // Confirm the outer call is a Query method whose receiver is a SqlBuilder.
                 var receiverType = model.GetTypeInfo(queryMember.Expression).Type;
                 if (receiverType?.ToDisplayString() != "SqlInterpol.SqlBuilder")
                     break;
 
-                // Determine the dialect from the receiver of .Query<T>().
-                switch (queryMember.Expression)
+                if (queryMember.Expression is IdentifierNameSyntax queryReceiverIdent &&
+                    variableDialects.TryGetValue(queryReceiverIdent.Identifier.Text, out var tracked))
                 {
-                    case InvocationExpressionSyntax factoryCall:
-                        return TryGetDialectFromFactoryCall(factoryCall, model);
-
-                    case IdentifierNameSyntax queryReceiverIdent:
-                        variableDialects.TryGetValue(queryReceiverIdent.Identifier.Text, out var d);
-                        return d;
+                    return tracked;
                 }
 
-                break;
+                return TryResolveDialectFromExpression(queryMember.Expression, model);
             }
 
             current = current.Parent;
@@ -349,8 +373,6 @@ public class UnsupportedDialectFeatureAnalyzer : DiagnosticAnalyzer
         return null;
     }
 
-    // Replaces content inside SQL string literals ('...') with spaces so that feature keyword
-    // patterns are not matched against string data.
     private static string StripSqlStringLiterals(string text)
     {
         var sb = new StringBuilder(text.Length);

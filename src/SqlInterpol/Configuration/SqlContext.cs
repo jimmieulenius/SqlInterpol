@@ -15,7 +15,7 @@ namespace SqlInterpol.Configuration;
 public class SqlContext(SqlBuilder builder, ISqlDialect dialect, ISqlSegmentRenderer renderer, SqlInterpolOptions? options = null)
     : ISqlContextInternal
 {
-    private readonly List<SqlQueryParameter> _params = new(8);
+    private List<SqlQueryParameter>? _params;
 
     /// <summary>Gets the <see cref="SqlBuilder"/> that owns this context.</summary>
     public SqlBuilder Builder { get; } = builder;
@@ -27,10 +27,10 @@ public class SqlContext(SqlBuilder builder, ISqlDialect dialect, ISqlSegmentRend
     public ISqlSegmentRenderer Renderer { get; } = renderer;
 
     /// <summary>Gets the configuration options for this context.</summary>
-    public SqlInterpolOptions Options { get; } = options ?? new SqlInterpolOptions { Dialect = dialect.Kind };
+    public SqlInterpolOptions Options { get; } = options ?? SqlInterpolOptions.GetOptions(dialect);
 
     /// <inheritdoc />
-    public int ParameterCount => _params.Count;
+    public int ParameterCount => _params?.Count ?? 0;
 
     /// <inheritdoc />
     public string AddParameter<T>(T value) => CoreAddParameter(value, null);
@@ -46,31 +46,31 @@ public class SqlContext(SqlBuilder builder, ISqlDialect dialect, ISqlSegmentRend
 
     /// <inheritdoc />
     public SqlQueryParameterCollection GetParameters() =>
-        _params.Count == 0
+        _params is not { Count: > 0 }
             ? SqlQueryParameterCollection.Empty
             : new SqlQueryParameterCollection(_params.ToArray());
 
     /// <inheritdoc />
     public void Reset()
     {
-        _params.Clear();
+        _params?.Clear();
     }
 
     private string CoreAddParameter<T>(T value, SqlQueryParameterMetadata? metadata)
     {
         CheckParameterLimit();
-        int index = Options.Value.ParameterIndexStart + _params.Count;
+        int index = Options.Value.ParameterIndexStart + (_params?.Count ?? 0);
         string name = GetParameterName(index);
 
         var (resolvedValue, resolvedClrType) = ResolveEnumValue(value);
-        _params.Add(new SqlQueryParameter(name, resolvedValue, resolvedClrType, metadata));
+        (_params ??= new(4)).Add(new SqlQueryParameter(name, resolvedValue, resolvedClrType, metadata));
         return name;
     }
 
     private string CoreAddParameter(object? value, Type clrType, SqlQueryParameterMetadata? metadata)
     {
         CheckParameterLimit();
-        int index = Options.Value.ParameterIndexStart + _params.Count;
+        int index = Options.Value.ParameterIndexStart + (_params?.Count ?? 0);
         string name = GetParameterName(index);
 
         if (clrType == typeof(object) && value is Enum)
@@ -104,7 +104,7 @@ public class SqlContext(SqlBuilder builder, ISqlDialect dialect, ISqlSegmentRend
             }
         }
 
-        _params.Add(new SqlQueryParameter(name, value, clrType, metadata));
+        (_params ??= new(4)).Add(new SqlQueryParameter(name, value, clrType, metadata));
         return name;
     }
 
@@ -132,9 +132,9 @@ public class SqlContext(SqlBuilder builder, ISqlDialect dialect, ISqlSegmentRend
     private void CheckParameterLimit()
     {
         int maxParams = Options.QueryParametersMaxCount ?? Dialect.QueryParametersMaxCount;
-        if (_params.Count >= maxParams)
+        if ((_params?.Count ?? 0) >= maxParams)
         {
-            throw new SqlParameterLimitException(maxParams, _params.Count + 1);
+            throw new SqlParameterLimitException(maxParams, (_params?.Count ?? 0) + 1);
         }
     }
 

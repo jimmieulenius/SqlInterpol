@@ -12,21 +12,12 @@ namespace SqlInterpol.Dialects.Firebird;
 /// </summary>
 public class FirebirdSyntaxRewriter : SqlSyntaxRewriterBase
 {
-    private SqlLockMode? _deferredLock;
-
     /// <inheritdoc />
-    public override IReadOnlyList<SqlSegment> Rewrite(IReadOnlyList<SqlSegment> segments, ISqlContext context)
-    {
-        _deferredLock = null; // Ensure clean state per pass across multiple queries
-        return base.Rewrite(segments, context);
-    }
-
-    /// <inheritdoc />
-    protected override bool TryRewriteLock(SqlLockFragment lockFrag, IReadOnlyList<SqlSegment> segments, List<SqlSegment> rewritten, ref int i)
+    protected override bool TryRewriteLock(SqlLockFragment lockFrag, IReadOnlyList<SqlSegment> segments, List<SqlSegment> rewritten, ref int i, ref SqlLockMode? deferredLock)
     {
         if (lockFrag.Mode == SqlLockMode.Update)
         {
-            _deferredLock = lockFrag.Mode;
+            deferredLock = lockFrag.Mode;
             return true;
         }
         return false;
@@ -53,9 +44,9 @@ public class FirebirdSyntaxRewriter : SqlSyntaxRewriterBase
     }
 
     /// <inheritdoc />
-    protected override void ApplyDeferredTransforms(List<SqlSegment> rewritten, ISqlContext context)
+    protected override void ApplyDeferredTransforms(List<SqlSegment> rewritten, ISqlContext context, SqlLockMode? deferredLock)
     {
-        if (_deferredLock == SqlLockMode.Update) rewritten.Add(new SqlSegment(SqlSegmentType.Literal, "\nWITH LOCK"));
-        base.ApplyDeferredTransforms(rewritten, context);
+        if (deferredLock == SqlLockMode.Update) rewritten.Add(new SqlSegment(SqlSegmentType.Literal, "\nWITH LOCK"));
+        base.ApplyDeferredTransforms(rewritten, context, deferredLock);
     }
 }

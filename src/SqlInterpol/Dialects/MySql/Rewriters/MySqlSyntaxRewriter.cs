@@ -10,19 +10,10 @@ namespace SqlInterpol.Dialects.MySql;
 /// </summary>
 public class MySqlSyntaxRewriter : SqlSyntaxRewriterBase
 {
-    private SqlLockMode? _deferredLock;
-
     /// <inheritdoc />
-    public override IReadOnlyList<SqlSegment> Rewrite(IReadOnlyList<SqlSegment> segments, ISqlContext context)
+    protected override bool TryRewriteLock(SqlLockFragment lockFrag, IReadOnlyList<SqlSegment> segments, List<SqlSegment> rewritten, ref int i, ref SqlLockMode? deferredLock)
     {
-        _deferredLock = null; // Ensure clean state per pass across multiple queries
-        return base.Rewrite(segments, context);
-    }
-
-    /// <inheritdoc />
-    protected override bool TryRewriteLock(SqlLockFragment lockFrag, IReadOnlyList<SqlSegment> segments, List<SqlSegment> rewritten, ref int i)
-    {
-        _deferredLock = lockFrag.Mode;
+        deferredLock = lockFrag.Mode;
         return true;
     }
 
@@ -145,12 +136,12 @@ public class MySqlSyntaxRewriter : SqlSyntaxRewriterBase
     }
 
     /// <inheritdoc />
-    protected override void ApplyDeferredTransforms(List<SqlSegment> rewritten, ISqlContext context)
+    protected override void ApplyDeferredTransforms(List<SqlSegment> rewritten, ISqlContext context, SqlLockMode? deferredLock)
     {
-        if (_deferredLock == SqlLockMode.Update) rewritten.Add(new SqlSegment(SqlSegmentType.Literal, "\nFOR UPDATE"));
-        else if (_deferredLock == SqlLockMode.Share) rewritten.Add(new SqlSegment(SqlSegmentType.Literal, "\nFOR SHARE"));
+        if (deferredLock == SqlLockMode.Update) rewritten.Add(new SqlSegment(SqlSegmentType.Literal, "\nFOR UPDATE"));
+        else if (deferredLock == SqlLockMode.Share) rewritten.Add(new SqlSegment(SqlSegmentType.Literal, "\nFOR SHARE"));
        
-        base.ApplyDeferredTransforms(rewritten, context);
+        base.ApplyDeferredTransforms(rewritten, context, deferredLock);
     }
 
     /// <inheritdoc />

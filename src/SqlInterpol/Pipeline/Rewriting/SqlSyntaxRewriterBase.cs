@@ -16,6 +16,7 @@ public abstract class SqlSyntaxRewriterBase : ISqlSegmentRewriter
     {
         var rewritten = new List<SqlSegment>(segments.Count);
         bool droppedAs = false; // Tracks dropped 'AS' keywords to clean up trailing spaces
+        SqlLockMode? deferredLock = null;
 
         for (int i = 0; i < segments.Count; i++)
         {
@@ -23,6 +24,18 @@ public abstract class SqlSyntaxRewriterBase : ISqlSegmentRewriter
 
             // 1. Recursive Pass
             segment = ProcessRecursiveSegments(segment, context);
+            if (segment.Type == SqlSegmentType.Raw && segment.Value is SqlProcedureCallFragment procCall)
+            {
+                var rewrittenProc = Rewrite(procCall.Procedure.Segments, context);
+                var rewrittenArgs = Rewrite(procCall.Arguments.Segments, context);
+                segment = new SqlSegment(
+                    SqlSegmentType.Raw,
+                    new SqlProcedureCallFragment(
+                        new SqlSegmentCollectionFragment(rewrittenProc),
+                        new SqlSegmentCollectionFragment(rewrittenArgs)),
+                    segment.RenderMode,
+                    segment.Tags);
+            }
 
             // 2. Table Alias 'AS' Stripping
             if (DropTableAliasAsKeyword && segment.HasTag(SqlSegmentTag.TableAliasAsKeyword))
@@ -61,7 +74,7 @@ public abstract class SqlSyntaxRewriterBase : ISqlSegmentRewriter
             // 4. Locking Hints
             if (segment.Type == SqlSegmentType.Raw && segment.Value is SqlLockFragment lockFrag)
             {
-                if (TryRewriteLock(lockFrag, segments, rewritten, ref i)) continue;
+                if (TryRewriteLock(lockFrag, segments, rewritten, ref i, ref deferredLock)) continue;
             }
 
             // 5. Upsert (ON CONFLICT) Check
@@ -77,7 +90,7 @@ public abstract class SqlSyntaxRewriterBase : ISqlSegmentRewriter
             rewritten.Add(segment);
         }
 
-        ApplyDeferredTransforms(rewritten, context);
+        ApplyDeferredTransforms(rewritten, context, deferredLock);
 
         return rewritten;
     }
@@ -93,9 +106,14 @@ public abstract class SqlSyntaxRewriterBase : ISqlSegmentRewriter
     protected virtual string ProcessLiteral(string literal) => literal;
 
     protected virtual bool TryRewriteLock(SqlLockFragment lockFrag, IReadOnlyList<SqlSegment> segments, List<SqlSegment> rewritten, ref int i) => false;
+    protected virtual bool TryRewriteLock(SqlLockFragment lockFrag, IReadOnlyList<SqlSegment> segments, List<SqlSegment> rewritten, ref int i, ref SqlLockMode? deferredLock)
+        => TryRewriteLock(lockFrag, segments, rewritten, ref i);
     protected virtual bool TryRewriteUpsert(SqlSegment segment, IReadOnlyList<SqlSegment> segments, List<SqlSegment> rewritten, ref int i) => false;
     protected virtual bool TryRewriteReturning(SqlSegment segment, IReadOnlyList<SqlSegment> segments, List<SqlSegment> rewritten, ref int i) => false;
     protected virtual bool TryRewritePaging(SqlSegment segment, IReadOnlyList<SqlSegment> segments, List<SqlSegment> rewritten, ref int i) => false;
+
+    protected virtual void ApplyDeferredTransforms(List<SqlSegment> rewritten, ISqlContext context, SqlLockMode? deferredLock)
+        => ApplyDeferredTransforms(rewritten, context);
     
     protected virtual void ApplyDeferredTransforms(List<SqlSegment> rewritten, ISqlContext context)
     {

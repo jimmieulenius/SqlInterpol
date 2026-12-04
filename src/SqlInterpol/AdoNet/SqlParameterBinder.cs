@@ -63,7 +63,7 @@ public static class SqlParameterBinder
     {
         if (parameter.IsOutput && dialect is not null)
         {
-            ValidateOutputParameter(in parameter, dialect);
+            dialect.ValidateOutputParameter(in parameter);
         }
 
         var dbParam = command.CreateParameter();
@@ -160,24 +160,5 @@ public static class SqlParameterBinder
         }
     }
 
-    private static void ValidateOutputParameter(ref readonly SqlQueryParameter p, ISqlDialect dialect)
-    {
-        if (dialect.Kind != SqlDialectKind.SqlServer) return;
-
-        var underlying = Nullable.GetUnderlyingType(p.ClrType) ?? p.ClrType;
-        if (underlying == typeof(decimal) && !p.Precision.HasValue)
-        {
-            throw new InvalidOperationException(
-                $"Output parameter '{p.Name}' of type decimal requires explicit Precision and Scale. " +
-                "SQL Server defaults to decimal(18,0) which silently truncates decimal places. " +
-                "Use db.Out<decimal>(precision: 29, scale: 4) or appropriate values.");
-        }
-
-        if ((underlying == typeof(string) || underlying == typeof(byte[])) && !p.Size.HasValue)
-        {
-            throw new InvalidOperationException(
-                $"Output parameter '{p.Name}' of type {underlying.Name} requires an explicit Size. " +
-                "Use db.Out<string>(size: -1) for NVARCHAR(MAX) or a positive value.");
-        }
-    }
+    // Output validation delegated to ISqlDialect.ValidateOutputParameter
 }

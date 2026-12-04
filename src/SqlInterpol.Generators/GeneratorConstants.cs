@@ -13,9 +13,6 @@ internal static class GeneratorConstants
     /// <summary>MSBuild property key specifying the comma-separated list of target dialects.</summary>
     public const string MsBuildDialects = "build_property.sqlinterpoldialects";
 
-    /// <summary>Default dialect used when <see cref="MsBuildDialects"/> is absent.</summary>
-    public const string DefaultDialect = "PostgreSql";
-
     // SqlBuilder method names targeted by the walker and emitter
     /// <summary>The <c>Append</c> method name.</summary>
     public const string MethodAppend = "Append";
