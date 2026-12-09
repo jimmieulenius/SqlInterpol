@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+using System.Collections.ObjectModel;
 using System.Data;
 using SqlInterpol.AdoNet;
 using SqlInterpol.Configuration;
@@ -518,5 +520,230 @@ public abstract partial class ParametersTestSuite
         Assert.Equal(DbType.AnsiString, result.Parameters[4].DbType);
         Assert.Equal(16, result.Parameters[4].Size);
         Assert.Equal(ParameterDirection.Output, result.Parameters[5].Direction);
+    }
+
+    [SqlTest(nameof(IParametersTestSuite.ScalarCollectionShapesData))]
+    public void Parameters_ScalarCollection_ShapesEmptySingleBoxCacheAndNullableElements(SqlTestCase testCase)
+    {
+        static IEnumerable<int> YieldLazy(params int[] items)
+        {
+            foreach (var item in items)
+                yield return item;
+        }
+
+        var db = CreateBuilder();
+        int[] emptyArr = [];
+        int[] singleArr = [42];
+        int[] boxBounds = [-2, -1, 0, 256, 257, 42];
+        int?[] nullableInts = [7, null, 9];
+        string?[] nullableStrings = ["alpha", null];
+
+        List<int> emptyList = [];
+        List<int> listIds = [10, 20];
+
+        IReadOnlyList<int> emptyRo = new ReadOnlyCollection<int>([]);
+        IReadOnlyList<int> singleRo = new ReadOnlyCollection<int>([30]);
+        IReadOnlyList<int> multiRo = new ReadOnlyCollection<int>([31, 32]);
+
+        ImmutableArray<int> immIds = [40, 41];
+        ICollection<int> emptySet = new HashSet<int>();
+        HashSet<int> singleSet = [50];
+
+        IEnumerable<int> emptyLazy = YieldLazy();
+        IEnumerable<int> singleLazy = YieldLazy(60);
+        IEnumerable<int> multiLazy = YieldLazy(61, 62);
+        SqlQueryResult? result = null;
+
+        testCase.Act(() =>
+        {
+            result = db.Append($"""
+                SELECT * FROM Users
+                WHERE A0 IN ({emptyArr}) AND A1 IN ({singleArr}) AND AB IN ({boxBounds})
+                AND NI IN ({nullableInts}) AND NS IN ({nullableStrings})
+                AND L0 IN ({emptyList}) AND L2 IN ({listIds})
+                AND R0 IN ({emptyRo}) AND R1 IN ({singleRo}) AND R2 IN ({multiRo})
+                AND IM IN ({immIds}) AND S0 IN ({emptySet}) AND S1 IN ({singleSet})
+                AND E0 IN ({emptyLazy}) AND E1 IN ({singleLazy}) AND E2 IN ({multiLazy})
+                """).Build();
+            return result;
+        });
+
+        testCase.Assert();
+        db.AssertAotIntercepted();
+
+        Assert.NotNull(result);
+        Assert.Equal(23, result.Parameters.Count);
+        for (int i = 0; i <= 6; i++) Assert.Equal(typeof(int), result.Parameters[i].ClrType);
+        for (int i = 7; i <= 9; i++) Assert.Equal(typeof(int?), result.Parameters[i].ClrType);
+        for (int i = 10; i <= 11; i++) Assert.Equal(typeof(string), result.Parameters[i].ClrType);
+        for (int i = 12; i <= 22; i++) Assert.Equal(typeof(int), result.Parameters[i].ClrType);
+    }
+
+    [SqlTest(nameof(IParametersTestSuite.ScalarCollectionNullsAndBinaryData))]
+    public void Parameters_ScalarCollection_NullReferencesByteArrayAndPolymorphicEnumerables(SqlTestCase testCase)
+    {
+        var db = CreateBuilder();
+        int[]? nullArray = null;
+        List<string>? nullList = null;
+        IEnumerable<Guid>? nullEnumerable = null;
+        byte[] directBytes = ParameterProduct.SampleBinaryPayload;
+        IEnumerable<byte> polyByteArray = ParameterProduct.SampleBinaryPayload;
+        IEnumerable<byte> polyByteList = new List<byte> { 8, 9 };
+        IEnumerable<char> polyString = "abc";
+        SqlQueryResult? result = null;
+
+        testCase.Act(() =>
+        {
+            result = db.Append(
+                $"SELECT * FROM Users WHERE N1 = {nullArray} AND N2 = {nullList} AND N3 = {nullEnumerable} AND B1 = {directBytes} AND B2 = {polyByteArray} AND B3 IN ({polyByteList}) AND S = {polyString}")
+                .Build();
+            return result;
+        });
+
+        testCase.Assert();
+        db.AssertAotIntercepted();
+
+        Assert.NotNull(result);
+        Assert.Equal(8, result.Parameters.Count);
+        Assert.Equal(typeof(int[]), result.Parameters[0].ClrType);
+        Assert.Equal(typeof(List<string>), result.Parameters[1].ClrType);
+        Assert.Equal(typeof(IEnumerable<Guid>), result.Parameters[2].ClrType);
+        Assert.Equal(typeof(byte[]), result.Parameters[3].ClrType);
+        Assert.Same(directBytes, result.Parameters[3].Value);
+        Assert.Equal(typeof(byte[]), result.Parameters[4].ClrType);
+        Assert.Same(polyByteArray, result.Parameters[4].Value);
+        Assert.Equal(typeof(byte), result.Parameters[5].ClrType);
+        Assert.Equal(typeof(byte), result.Parameters[6].ClrType);
+        Assert.Equal(typeof(string), result.Parameters[7].ClrType);
+    }
+
+    [SqlTest(nameof(IParametersTestSuite.ScalarCollectionVerticalLayoutData))]
+    public void Parameters_ScalarCollection_VerticalLayoutAndCustomSeparator(SqlTestCase testCase)
+    {
+        static IEnumerable<int> YieldLazy(params int[] items)
+        {
+            foreach (var item in items)
+                yield return item;
+        }
+
+        var db = CreateBuilder(new SqlInterpolOptions
+        {
+            CollectionLayout = SqlCollectionLayout.Vertical,
+            IndentSize = 3,
+            CollectionSeparator = " ; "
+        });
+
+        int[] arr = [10, 20];
+        List<int> list = [30, 40];
+        IReadOnlyList<int> roList = new ReadOnlyCollection<int>([50, 60]);
+        IEnumerable<int> lazy = YieldLazy(70, 80);
+
+        testCase.Act(() =>
+            db.Append($"SELECT * FROM Users WHERE A IN ({arr}) AND L IN ({list}) AND R IN ({roList}) AND E IN ({lazy})").Build());
+
+        testCase.Assert();
+        db.AssertAotIntercepted();
+    }
+
+    [SqlTest(nameof(IParametersTestSuite.ScalarCollectionEnumsIntegerData))]
+    public void Parameters_ScalarCollection_EnumsAndNullableEnums_IntegerFormat(SqlTestCase testCase)
+    {
+        var db = CreateBuilder();
+        db.Context.Options.EnumFormat = SqlEnumFormat.Integer;
+
+        ParameterTestFlags[] nonNullFlags = [ParameterTestFlags.Read, ParameterTestFlags.Write | ParameterTestFlags.Admin];
+        List<ParameterTestFlags?> nullableFlags = [ParameterTestFlags.Read, null, ParameterTestFlags.Write];
+        SqlQueryResult? result = null;
+
+        testCase.Act(() =>
+        {
+            result = db.Append($"SELECT * FROM Users WHERE F1 IN ({nonNullFlags}) AND F2 IN ({nullableFlags})").Build();
+            return result;
+        });
+
+        testCase.Assert();
+        db.AssertAotIntercepted();
+
+        Assert.NotNull(result);
+        Assert.Equal(5, result.Parameters.Count);
+        for (int i = 0; i < 5; i++)
+            Assert.Equal(typeof(long), result.Parameters[i].ClrType);
+    }
+
+    [SqlTest(nameof(IParametersTestSuite.ScalarCollectionEnumsStringData))]
+    public void Parameters_ScalarCollection_EnumsAndNullableEnums_StringFormat(SqlTestCase testCase)
+    {
+        var db = CreateBuilder();
+        db.Context.Options.EnumFormat = SqlEnumFormat.String;
+
+        ParameterTestFlags[] nonNullFlags = [ParameterTestFlags.Read, ParameterTestFlags.Write | ParameterTestFlags.Admin];
+        List<ParameterTestFlags?> nullableFlags = [ParameterTestFlags.Read, null, ParameterTestFlags.Write];
+        SqlQueryResult? result = null;
+
+        testCase.Act(() =>
+        {
+            result = db.Append($"SELECT * FROM Users WHERE F1 IN ({nonNullFlags}) AND F2 IN ({nullableFlags})").Build();
+            return result;
+        });
+
+        testCase.Assert();
+        db.AssertAotIntercepted();
+
+        Assert.NotNull(result);
+        Assert.Equal(5, result.Parameters.Count);
+        for (int i = 0; i < 5; i++)
+            Assert.Equal(typeof(string), result.Parameters[i].ClrType);
+    }
+
+    [SqlTest(nameof(IParametersTestSuite.ScalarCollectionCacheOverflowData))]
+    public void Parameters_ScalarCollection_OverflowsParameterNameCache(SqlTestCase testCase)
+    {
+        var db = CreateBuilder();
+        int[] large = Enumerable.Range(0, 135).ToArray();
+        SqlQueryResult? result = null;
+
+        testCase.Act(() =>
+        {
+            result = db.Append($"SELECT * FROM Users WHERE Id IN ({large})").Build();
+            return result;
+        });
+
+        testCase.Assert();
+        db.AssertAotIntercepted();
+
+        Assert.NotNull(result);
+        Assert.Equal(135, result.Parameters.Count);
+    }
+
+    [SqlTest(nameof(IParametersTestSuite.ScalarCollectionParameterLimitData))]
+    public void Parameters_ScalarCollection_ExceedingMaxCountThrowsLimitException(SqlTestCase testCase)
+    {
+        var db = CreateBuilder(new SqlInterpolOptions { QueryParametersMaxCount = 3 });
+        int[] exceedsLimit = [10, 20, 30, 40];
+
+        testCase.Act(() => db.Append($"SELECT * FROM Users WHERE Id IN ({exceedsLimit})").Build());
+        testCase.Assert();
+        db.AssertAotIntercepted();
+    }
+
+    [SqlTest(nameof(IParametersTestSuite.ScalarCollectionAfterDeferredFragmentData))]
+    public void Parameters_ScalarCollection_AfterDeferredFragmentPreservesLexicalOrder(SqlTestCase testCase)
+    {
+        var db = CreateBuilder();
+        int tenantId = 99;
+        int[] ids = [10, 20];
+        int trailingStatus = 1;
+        var deferredSubquery = db.Fragment($"SELECT Id FROM Tenants WHERE TenantId = {tenantId}");
+
+        testCase.Act(() =>
+        {
+#pragma warning disable SQLIG10
+            db.Append($"SELECT * FROM Users WHERE EXISTS ({deferredSubquery})");
+#pragma warning restore SQLIG10
+            return db.Append($" AND Id IN ({ids}) AND Status = {trailingStatus}").Build();
+        });
+
+        testCase.Assert();
+        db.AssertAotIntercepted();
     }
 }

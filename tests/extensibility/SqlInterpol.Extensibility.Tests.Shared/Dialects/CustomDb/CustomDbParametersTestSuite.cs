@@ -108,4 +108,57 @@ public partial class CustomDbParametersTestSuite : IParametersTestSuite
         expectedSql: ["SELECT * FROM Users WHERE Active = !!100 AND Id IN (!!101, !!102) AND Note = !!103 AND Tag = !!104 AND Count = !!105"],
         expectedParameters: [true, 10, 20, null, "VIP", null]
     )];
+
+    public static TheoryData<SqlTestCase> ScalarCollectionShapesData => [new SqlTestCase(
+        expectedSql: ["""
+            SELECT * FROM Users
+            WHERE A0 IN () AND A1 IN (!!100) AND AB IN (!!101, !!102, !!103, !!104, !!105, !!106)
+            AND NI IN (!!107, !!108, !!109) AND NS IN (!!110, !!111)
+            AND L0 IN () AND L2 IN (!!112, !!113)
+            AND R0 IN () AND R1 IN (!!114) AND R2 IN (!!115, !!116)
+            AND IM IN (!!117, !!118) AND S0 IN () AND S1 IN (!!119)
+            AND E0 IN () AND E1 IN (!!120) AND E2 IN (!!121, !!122)
+            """],
+        expectedParameters: [42, -2, -1, 0, 256, 257, 42, 7, null, 9, "alpha", null, 10, 20, 30, 31, 32, 40, 41, 50, 60, 61, 62]
+    )];
+
+    public static TheoryData<SqlTestCase> ScalarCollectionNullsAndBinaryData => [new SqlTestCase(
+        expectedSql: ["SELECT * FROM Users WHERE N1 = !!100 AND N2 = !!101 AND N3 = !!102 AND B1 = !!103 AND B2 = !!104 AND B3 IN (!!105, !!106) AND S = !!107"],
+        expectedParameters: [null, null, null, ParameterProduct.SampleBinaryPayload, ParameterProduct.SampleBinaryPayload, (byte)8, (byte)9, "abc"]
+    )];
+
+    public static TheoryData<SqlTestCase> ScalarCollectionVerticalLayoutData => [new SqlTestCase(
+        expectedSql: ["""
+            SELECT * FROM Users WHERE A IN (!!100 ;
+               !!101) AND L IN (!!102 ;
+               !!103) AND R IN (!!104 ;
+               !!105) AND E IN (!!106 ;
+               !!107)
+            """],
+        expectedParameters: [10, 20, 30, 40, 50, 60, 70, 80]
+    )];
+
+    public static TheoryData<SqlTestCase> ScalarCollectionEnumsIntegerData => [new SqlTestCase(
+        expectedSql: ["SELECT * FROM Users WHERE F1 IN (!!100, !!101) AND F2 IN (!!102, !!103, !!104)"],
+        expectedParameters: [(long)ParameterTestFlags.Read, (long)(ParameterTestFlags.Write | ParameterTestFlags.Admin), (long)ParameterTestFlags.Read, null, (long)ParameterTestFlags.Write]
+    )];
+
+    public static TheoryData<SqlTestCase> ScalarCollectionEnumsStringData => [new SqlTestCase(
+        expectedSql: ["SELECT * FROM Users WHERE F1 IN (!!100, !!101) AND F2 IN (!!102, !!103, !!104)"],
+        expectedParameters: ["Read", "Write, Admin", "Read", null, "Write"]
+    )];
+
+    public static TheoryData<SqlTestCase> ScalarCollectionCacheOverflowData => [new SqlTestCase(
+        expectedSql: [$"SELECT * FROM Users WHERE Id IN ({string.Join(", ", Enumerable.Range(100, 135).Select(static i => $"!!{i}"))})"],
+        expectedParameters: Enumerable.Range(0, 135).Cast<object?>().ToArray()
+    )];
+
+    public static TheoryData<SqlTestCase> ScalarCollectionParameterLimitData => [new SqlTestCase(
+        expectedExceptionType: typeof(SqlParameterLimitException)
+    )];
+
+    public static TheoryData<SqlTestCase> ScalarCollectionAfterDeferredFragmentData => [new SqlTestCase(
+        expectedSql: ["SELECT * FROM Users WHERE EXISTS (SELECT Id FROM Tenants WHERE TenantId = !!100) AND Id IN (!!101, !!102) AND Status = !!103"],
+        expectedParameters: [99, 10, 20, 1]
+    )];
 }

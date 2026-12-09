@@ -85,13 +85,14 @@ public class SqlContext(SqlBuilder builder, ISqlDialect dialect, ISqlSegmentRend
 
     internal static string ResolveCollectionSeparator(SqlInterpolOptions options)
     {
-        string separator = options.CollectionSeparator ?? ", ";
-        if (options.CollectionLayout == SqlCollectionLayout.Vertical)
+        var resolved = options.Value;
+        string separator = resolved.CollectionSeparator;
+        if (resolved.CollectionLayout == SqlCollectionLayout.Vertical)
         {
             return string.Concat(
                 separator.TrimEnd(),
                 Environment.NewLine,
-                new string(' ', options.IndentSize ?? 4));
+                new string(' ', resolved.IndentSize));
         }
         return separator;
     }

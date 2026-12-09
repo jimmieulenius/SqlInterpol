@@ -33,4 +33,12 @@ public interface IParametersTestSuite : ISqlTestSuiteBase
     static abstract TheoryData<SqlTestCase> MultiRowInsertReturningData { get; }
     static abstract TheoryData<SqlTestCase> SynthesizedReturningReaderData { get; }
     static abstract TheoryData<SqlTestCase> ChainedAppendParametersData { get; }
+    static abstract TheoryData<SqlTestCase> ScalarCollectionShapesData { get; }
+    static abstract TheoryData<SqlTestCase> ScalarCollectionNullsAndBinaryData { get; }
+    static abstract TheoryData<SqlTestCase> ScalarCollectionVerticalLayoutData { get; }
+    static abstract TheoryData<SqlTestCase> ScalarCollectionEnumsIntegerData { get; }
+    static abstract TheoryData<SqlTestCase> ScalarCollectionEnumsStringData { get; }
+    static abstract TheoryData<SqlTestCase> ScalarCollectionCacheOverflowData { get; }
+    static abstract TheoryData<SqlTestCase> ScalarCollectionParameterLimitData { get; }
+    static abstract TheoryData<SqlTestCase> ScalarCollectionAfterDeferredFragmentData { get; }
 }

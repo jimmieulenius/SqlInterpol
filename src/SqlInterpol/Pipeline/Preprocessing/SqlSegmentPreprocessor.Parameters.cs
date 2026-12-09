@@ -179,7 +179,9 @@ public partial class SqlSegmentPreprocessor
             return true;
         }
 
-        var clrType = segment.ClrType ?? value?.GetType() ?? typeof(object);
+        var clrType = value is byte[] ? typeof(byte[])
+            : value is string ? typeof(string)
+            : segment.ClrType ?? value?.GetType() ?? typeof(object);
         string registeredParamKey = state.Context is ISqlContextInternal scalarCtx
             ? scalarCtx.AddParameter(value, clrType, segment.Metadata)
             : state.Context.AddParameter(value, clrType);

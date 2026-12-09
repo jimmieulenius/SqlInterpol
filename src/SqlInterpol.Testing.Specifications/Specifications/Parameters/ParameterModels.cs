@@ -13,4 +13,6 @@ public sealed class ParameterProduct
     public int CategoryId { get; set; }
 
     public decimal Price { get; set; }
+
+    public static readonly byte[] SampleBinaryPayload = [0xAA, 0xBB];
 }
