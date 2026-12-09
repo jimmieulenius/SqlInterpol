@@ -65,7 +65,7 @@ public abstract partial class OracleInsertTestSuiteBase : IInsertTestSuite
         expectedSql: ["""
             INSERT INTO "tbl_complex_products"
             ("Id", "Name", "Status", "Category")
-            VALUES (:0, :1, :2, :3);
+            VALUES (:0, :1, :2, :3)
             """],
         expectedParameters: [42, "Mechanical Keyboard", 1, "Electronics"]
     )];

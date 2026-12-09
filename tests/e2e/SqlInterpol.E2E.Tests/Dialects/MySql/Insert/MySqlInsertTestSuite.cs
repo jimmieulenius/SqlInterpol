@@ -30,8 +30,8 @@ public partial class MySqlInsertTestSuite : MySqlInsertTestSuiteBase
             nameof(Insert_WithExplicitValuesKeyword) => new(SqlScriptExecute.None, InsertExpectedData.SingleProduct, SqlScriptExecute.Verify("VerifyProducts")),
             nameof(Insert_PureManual) => new(SqlScriptExecute.None, InsertExpectedData.ManualOrder, SqlScriptExecute.Verify("VerifyOrders")),
             nameof(Insert_BulkImplicitSyntax) => new(SqlScriptExecute.None, InsertExpectedData.BulkProducts, SqlScriptExecute.Verify("VerifyProducts")),
-            nameof(Insert_ReturningSingleColumn) => SqlTestE2EConfig.Skip("MySQL dialect throws SqlDialectException for RETURNING at build time."),
-            nameof(Insert_ReturningMultipleColumns) => SqlTestE2EConfig.Skip("MySQL dialect throws SqlDialectException for RETURNING at build time."),
+            nameof(Insert_ReturningSingleColumn) => SqlTestE2EConfig.ExpectException,
+            nameof(Insert_ReturningMultipleColumns) => SqlTestE2EConfig.ExpectException,
             nameof(Insert_WithIgnoredProperty) => new(SqlScriptExecute.None, InsertExpectedData.IgnoredPropertyProduct, SqlScriptExecute.Verify("VerifyProductsIgnored")),
             nameof(Insert_RespectsEnumFormats_AndIgnoresComplexTypes) => new(SqlScriptExecute.None, InsertExpectedData.ComplexProductRow, SqlScriptExecute.Verify("VerifyComplexProducts")),
             _ => _fixture.Unmapped(testName)

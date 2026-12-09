@@ -1,5 +1,8 @@
-using System.Text.RegularExpressions;
 using System.Collections.Frozen;
+using System.Data;
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
 using SqlInterpol.Configuration;
 using SqlInterpol.Dialects.Firebird;
 using SqlInterpol.Segments;
@@ -7,13 +10,17 @@ using SqlInterpol.Segments;
 namespace SqlInterpol.Dialects;
 
 /// <summary>
-/// The Firebird dialect: positional parameters, strict maximum parameter limits,
-/// FIRST/SKIP pagination layout, and explicit feature gatekeeping.
+/// The Firebird 3.0+ dialect: positional parameters, strict maximum parameter limits,
+/// SQL:2008 OFFSET/FETCH pagination, typed CAST generation for SELECT parameters and multi-row inserts,
+/// and explicit feature gatekeeping.
 /// </summary>
 [SqlDialect(
     OpenQuote = _openQuote,
     CloseQuote = _closeQuote,
-    SupportedFeatures = [SqlFeature.ForUpdate, SqlFeature.Returning, SqlFeature.Call])]
+    SupportedFeatures = [
+        SqlFeature.ForUpdate, SqlFeature.Returning, SqlFeature.Call,
+        SqlFeature.TrailingStatementSemicolon
+    ])]
 public partial class FirebirdDialect : SqlDialectBase
 {
     private const string _openQuote = "\"";
@@ -38,7 +45,8 @@ public partial class FirebirdDialect : SqlDialectBase
         [
             SqlFeature.ForUpdate,
             SqlFeature.Returning,
-            SqlFeature.Call
+            SqlFeature.Call,
+            SqlFeature.TrailingStatementSemicolon
         ]);
 
     /// <inheritdoc />
@@ -55,10 +63,152 @@ public partial class FirebirdDialect : SqlDialectBase
         return options;
     }
 
+    /// <summary>
+    /// Maps a compiled <see cref="SqlQueryParameter"/> to a Firebird 3.0 SQL type suitable for <c>CAST(@pN AS type)</c>.
+    /// Returns <see langword="false"/> when the parameter is untyped (<see cref="object"/> without an explicit <see cref="DbType"/>).
+    /// </summary>
+    internal static bool TryGetSqlTypeName(in SqlQueryParameter parameter, out string sqlType)
+    {
+        if (parameter.DbType.HasValue)
+        {
+            sqlType = parameter.DbType.Value switch
+            {
+                DbType.Boolean => "BOOLEAN",
+                DbType.SByte or DbType.Byte or DbType.Int16 => "SMALLINT",
+                DbType.UInt16 or DbType.Int32 => "INTEGER",
+                DbType.UInt32 or DbType.Int64 => "BIGINT",
+                DbType.UInt64 => "DECIMAL(18, 0)",
+                DbType.Single => "FLOAT",
+                DbType.Double => "DOUBLE PRECISION",
+                DbType.Decimal or DbType.Currency or DbType.VarNumeric => FormatDecimal(parameter.Precision, parameter.Scale),
+                DbType.Date => "DATE",
+                DbType.Time => "TIME",
+                DbType.DateTime or DbType.DateTime2 => "TIMESTAMP",
+                DbType.DateTimeOffset => "VARCHAR(64)",
+                DbType.Guid => parameter.Size == 16 ? "CHAR(16) CHARACTER SET OCTETS" : "VARCHAR(36)",
+                DbType.Binary => "BLOB SUB_TYPE BINARY",
+                DbType.String or DbType.AnsiString or DbType.Xml => FormatVarchar(parameter.Size),
+                DbType.StringFixedLength or DbType.AnsiStringFixedLength =>
+                    parameter.Size is > 0 and <= 8191
+                        ? string.Create(CultureInfo.InvariantCulture, $"CHAR({parameter.Size.Value})")
+                        : "VARCHAR(4000)",
+                _ => string.Empty
+            };
+
+            if (sqlType.Length > 0) return true;
+        }
+
+        return TryGetSqlTypeName(parameter.ClrType, parameter.Size, parameter.Precision, parameter.Scale, out sqlType);
+    }
+
+    internal static bool TryGetSqlTypeName(Type? clrType, int? size, byte? precision, byte? scale, out string sqlType)
+    {
+        if (clrType is null)
+        {
+            sqlType = string.Empty;
+            return false;
+        }
+
+        var underlying = Nullable.GetUnderlyingType(clrType) ?? clrType;
+        if (underlying.IsEnum)
+        {
+            underlying = Enum.GetUnderlyingType(underlying);
+        }
+
+        if (underlying == typeof(bool))           { sqlType = "BOOLEAN"; return true; }
+        if (underlying == typeof(sbyte) ||
+            underlying == typeof(byte) ||
+            underlying == typeof(short))          { sqlType = "SMALLINT"; return true; }
+        if (underlying == typeof(ushort) ||
+            underlying == typeof(int))            { sqlType = "INTEGER"; return true; }
+        if (underlying == typeof(uint) ||
+            underlying == typeof(long))           { sqlType = "BIGINT"; return true; }
+        if (underlying == typeof(ulong))          { sqlType = "DECIMAL(18, 0)"; return true; }
+        if (underlying == typeof(float))          { sqlType = "FLOAT"; return true; }
+        if (underlying == typeof(double))         { sqlType = "DOUBLE PRECISION"; return true; }
+        if (underlying == typeof(decimal))        { sqlType = FormatDecimal(precision, scale); return true; }
+        if (underlying == typeof(char))           { sqlType = "CHAR(1)"; return true; }
+        if (underlying == typeof(string))         { sqlType = FormatVarchar(size); return true; }
+        if (underlying == typeof(byte[]))         { sqlType = "BLOB SUB_TYPE BINARY"; return true; }
+        if (underlying == typeof(DateTime))       { sqlType = "TIMESTAMP"; return true; }
+        if (underlying == typeof(DateOnly))       { sqlType = "DATE"; return true; }
+        if (underlying == typeof(TimeOnly) ||
+            underlying == typeof(TimeSpan))       { sqlType = "TIME"; return true; }
+        if (underlying == typeof(DateTimeOffset)) { sqlType = "VARCHAR(64)"; return true; }
+        if (underlying == typeof(Guid))
+        {
+            sqlType = size == 16 ? "CHAR(16) CHARACTER SET OCTETS" : "VARCHAR(36)";
+            return true;
+        }
+
+        sqlType = string.Empty;
+        return false;
+    }
+
+    private static string FormatDecimal(byte? precision, byte? scale)
+    {
+        int p = precision is > 0 ? Math.Min((int)precision.Value, 18) : 18;
+        int s = scale.HasValue ? Math.Min((int)scale.Value, p) : 4;
+        return string.Create(CultureInfo.InvariantCulture, $"DECIMAL({p}, {s})");
+    }
+
+    private static string FormatVarchar(int? size) =>
+        size == -1
+            ? "BLOB SUB_TYPE TEXT"
+            : size is > 0 and <= 8191
+                ? string.Create(CultureInfo.InvariantCulture, $"VARCHAR({size.Value})")
+                : "VARCHAR(4000)";
+
+    /// <inheritdoc />
+    public override string RenderMultiRowInsertBody(
+        IReadOnlyList<IReadOnlyList<(string ParameterName, Type ClrType)>> rows,
+        ISqlContext context)
+    {
+        var sb = new StringBuilder(rows.Count * 64);
+        var internalCtx = context as ISqlContextInternal;
+
+        for (int r = 0; r < rows.Count; r++)
+        {
+            if (r > 0)
+            {
+                sb.Append(Environment.NewLine);
+                sb.Append("UNION ALL");
+                sb.Append(Environment.NewLine);
+            }
+
+            sb.Append("SELECT ");
+            var row = rows[r];
+            for (int c = 0; c < row.Count; c++)
+            {
+                if (c > 0) sb.Append(", ");
+                var (paramName, clrType) = row[c];
+
+                bool mapped = internalCtx is not null && internalCtx.TryGetParameter(paramName, out var qp)
+                    ? TryGetSqlTypeName(in qp, out var fbType)
+                    : TryGetSqlTypeName(clrType, null, null, null, out fbType);
+
+                if (!mapped)
+                {
+                    throw new SqlDialectException(Kind.ToString(), "untyped multi-row INSERT parameter");
+                }
+
+                sb.Append("CAST(");
+                sb.Append(paramName);
+                sb.Append(" AS ");
+                sb.Append(fbType);
+                sb.Append(')');
+            }
+
+            sb.Append(" FROM RDB$DATABASE");
+        }
+
+        return sb.ToString();
+    }
+
     /// <inheritdoc />
     public override string RenderFragment(ISqlFragment fragment, ISqlContext context)
     {
-        if (fragment is SqlPagingFragment p) return $"FIRST {p.Limit} SKIP {p.Offset}";
+        if (fragment is SqlPagingFragment p) return $"OFFSET {p.Offset} ROWS FETCH NEXT {p.Limit} ROWS ONLY";
         if (fragment is SqlLockFragment) return string.Empty;
 
         if (fragment is SqlMultiTableUpdateFragment update && update.FromClause != null)

@@ -12,6 +12,6 @@ public interface ISelectTestSuite : ISqlTestSuiteBase
     static abstract TheoryData<SqlTestCase> LiteralParameterData { get; }
     static abstract TheoryData<SqlTestCase> CustomColumnAttributeData { get; }
     static abstract TheoryData<SqlTestCase> SelectDistinctVerticalLayoutData { get; }
-    static abstract TheoryData<SqlTestCase> TopKeywordData { get; }
+    static abstract TheoryData<SqlTestCase> LimitOnlyData { get; }
     static abstract TheoryData<SqlTestCase> SelectComplexData { get; }
 }

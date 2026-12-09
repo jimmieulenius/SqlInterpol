@@ -123,7 +123,7 @@ public abstract class SqlFixtureBase : IAsyncLifetime
 
         SqlTestCase.CurrentVerifySql.Value = null;
 
-        if (config.Seed.Kind == SqlScriptExecuteKind.Skip)
+        if (config.Seed.Kind == SqlScriptExecuteKind.Skip || testCase.ExpectedExceptionType is not null)
         {
             _isCurrentTestSkipped = true;
             SqlTestCase.CurrentConnection.Value = null;

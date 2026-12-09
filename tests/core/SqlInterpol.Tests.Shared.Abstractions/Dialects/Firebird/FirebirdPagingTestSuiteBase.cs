@@ -17,7 +17,7 @@ public abstract partial class FirebirdPagingTestSuiteBase : IPagingTestSuite
             SELECT "Products"."Id", "Products"."PROD_NAME"
             FROM "Products"
             ORDER BY "Products"."Id"
-            FIRST @p0 SKIP @p1
+            OFFSET @p1 ROWS FETCH NEXT @p0 ROWS ONLY
             """
         ],
         expectedParameters: _expectedParameters

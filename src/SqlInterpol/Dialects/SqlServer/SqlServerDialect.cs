@@ -16,7 +16,8 @@ namespace SqlInterpol.Dialects;
     SupportedFeatures = [
         SqlFeature.ForUpdate, SqlFeature.ForShare, SqlFeature.Returning, SqlFeature.OnConflict,
         SqlFeature.SelectInto, SqlFeature.MultiTableDelete, SqlFeature.MultiTableUpdate,
-        SqlFeature.DeleteAs, SqlFeature.UpdateAs, SqlFeature.Schemas
+        SqlFeature.DeleteAs, SqlFeature.UpdateAs, SqlFeature.Schemas,
+        SqlFeature.TrailingStatementSemicolon, SqlFeature.UntypedSelectParameters, SqlFeature.MultiRowInsertValues
     ])]
 public class SqlServerDialect : SqlDialectBase
 {
@@ -46,7 +47,10 @@ public class SqlServerDialect : SqlDialectBase
             SqlFeature.MultiTableUpdate,
             SqlFeature.DeleteAs,
             SqlFeature.UpdateAs,
-            SqlFeature.Schemas
+            SqlFeature.Schemas,
+            SqlFeature.TrailingStatementSemicolon,
+            SqlFeature.UntypedSelectParameters,
+            SqlFeature.MultiRowInsertValues
         ]);
 
     /// <inheritdoc />

@@ -82,17 +82,9 @@ public abstract partial class FirebirdFormattingTestSuiteBase : IFormattingTestS
             "CategoryId",
             "Price"
         )
-        VALUES
-        (
-            @p0,
-            @p1,
-            @p2
-        ),
-        (
-            @p3,
-            @p4,
-            @p5
-        )
+        SELECT CAST(@p0 AS VARCHAR(4000)), CAST(@p1 AS INTEGER), CAST(@p2 AS DECIMAL(18, 4)) FROM RDB$DATABASE
+        UNION ALL
+        SELECT CAST(@p3 AS VARCHAR(4000)), CAST(@p4 AS INTEGER), CAST(@p5 AS DECIMAL(18, 4)) FROM RDB$DATABASE
         """
     ])];
 

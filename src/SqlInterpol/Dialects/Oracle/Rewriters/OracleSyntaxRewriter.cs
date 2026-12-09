@@ -428,20 +428,32 @@ public class OracleSyntaxRewriter : SqlSyntaxRewriterBase
 
     protected override bool TryRewritePaging(SqlSegment segment, IReadOnlyList<SqlSegment> segments, List<SqlSegment> rewritten, ref int i)
     {
-        if (!segment.HasTag(SqlSegmentTag.Paging) || !SqlRewriterHelpers.TryExtractPagingNodes(segments, i, out var limitNode, out var offsetNode, out int nextIndex, out string trailingText)) 
+        if (!segment.HasTag(SqlSegmentTag.Paging) ||
+            !SqlRewriterHelpers.TryExtractPagingNodes(segments, i, out var limitNode, out var offsetNode, out bool hasOffset, out int nextIndex, out string trailingText))
+        {
             return false;
+        }
 
         if (segment.Value is string textPaging)
         {
             int index = textPaging.LastIndexOf(SqlKeyword.Limit.Value, StringComparison.OrdinalIgnoreCase);
-            if (index > -1) rewritten.Add(new SqlSegment(SqlSegmentType.Literal, textPaging[..index]));
+            if (index > 0) rewritten.Add(new SqlSegment(SqlSegmentType.Literal, textPaging[..index]));
         }
 
-        rewritten.Add(new SqlSegment(SqlSegmentType.Literal, "OFFSET "));
-        rewritten.Add(offsetNode); 
-        rewritten.Add(new SqlSegment(SqlSegmentType.Literal, " ROWS FETCH NEXT "));
-        rewritten.Add(limitNode); 
-        rewritten.Add(new SqlSegment(SqlSegmentType.Literal, " ROWS ONLY"));
+        if (hasOffset)
+        {
+            rewritten.Add(new SqlSegment(SqlSegmentType.Literal, "OFFSET "));
+            rewritten.Add(offsetNode!);
+            rewritten.Add(new SqlSegment(SqlSegmentType.Literal, " ROWS FETCH NEXT "));
+            rewritten.Add(limitNode);
+            rewritten.Add(new SqlSegment(SqlSegmentType.Literal, " ROWS ONLY"));
+        }
+        else
+        {
+            rewritten.Add(new SqlSegment(SqlSegmentType.Literal, "FETCH FIRST "));
+            rewritten.Add(limitNode);
+            rewritten.Add(new SqlSegment(SqlSegmentType.Literal, " ROWS ONLY"));
+        }
 
         if (!string.IsNullOrEmpty(trailingText))
         {
@@ -456,5 +468,51 @@ public class OracleSyntaxRewriter : SqlSyntaxRewriterBase
     {
         if (deferredLock == SqlLockMode.Update) rewritten.Add(new SqlSegment(SqlSegmentType.Literal, "\nFOR UPDATE"));
         base.ApplyDeferredTransforms(rewritten, context, deferredLock);
+
+        if (context.Options.Value.CrossDialectSqlTranspilation)
+        {
+            StripTrailingStatementSemicolon(rewritten);
+        }
+    }
+
+    private static void StripTrailingStatementSemicolon(List<SqlSegment> rewritten)
+    {
+        for (int idx = rewritten.Count - 1; idx >= 0; idx--)
+        {
+            var seg = rewritten[idx];
+            if (seg.Type == SqlSegmentType.Raw && seg.Value is SqlProcedureCallFragment)
+                return;
+
+            if ((seg.Type == SqlSegmentType.Literal || seg.Type == SqlSegmentType.Raw) && seg.Value is string text)
+            {
+                if (string.IsNullOrWhiteSpace(text)) continue;
+
+                var trimmedEnd = text.AsSpan().TrimEnd();
+                if (!trimmedEnd.EndsWith(";")) return;
+
+                // Preserve PL/SQL anonymous blocks (BEGIN ... END; / DECLARE ... END;)
+                var beforeSemi = trimmedEnd[..^1].TrimEnd();
+                if (beforeSemi.Length >= 3 &&
+                    beforeSemi[^3..].Equals("END", StringComparison.OrdinalIgnoreCase) &&
+                    (beforeSemi.Length == 3 || (!char.IsLetterOrDigit(beforeSemi[^4]) && beforeSemi[^4] != '_')))
+                {
+                    return;
+                }
+
+                int semiPos = trimmedEnd.Length - 1;
+                string updated = string.Concat(text.AsSpan(0, semiPos), text.AsSpan(semiPos + 1));
+                if (updated.Length == 0)
+                {
+                    rewritten.RemoveAt(idx);
+                }
+                else
+                {
+                    rewritten[idx] = new SqlSegment(seg.Type, updated, seg.RenderMode, seg.Tags);
+                }
+                return;
+            }
+
+            return;
+        }
     }
 }

@@ -33,7 +33,7 @@ public partial class OracleInsertTestSuite : OracleInsertTestSuiteBase
             nameof(Insert_ReturningSingleColumn) => new(SqlScriptExecute.None, InsertExpectedData.ReturningSingle),
             nameof(Insert_ReturningMultipleColumns) => new(SqlScriptExecute.None, InsertExpectedData.ReturningMultiple),
             nameof(Insert_WithIgnoredProperty) => new(SqlScriptExecute.None, InsertExpectedData.IgnoredPropertyProduct, SqlScriptExecute.Verify("VerifyProductsIgnored")),
-            nameof(Insert_RespectsEnumFormats_AndIgnoresComplexTypes) => SqlTestE2EConfig.Skip("TODO: ODP.NET rejects trailing semicolons on single non-PL/SQL DML statements (ORA-00911)."),
+            nameof(Insert_RespectsEnumFormats_AndIgnoresComplexTypes) => new(SqlScriptExecute.None, InsertExpectedData.ComplexProductRow, SqlScriptExecute.Verify("VerifyComplexProducts")),
             _ => _fixture.Unmapped(testName)
         };
 

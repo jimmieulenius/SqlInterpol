@@ -19,8 +19,27 @@ public static class SqlRewriterHelpers
         out int nextIndex,
         out string trailingText)
     {
+        bool ok = TryExtractPagingNodes(segments, currentIndex, out limitNode, out var rawOffset, out _, out nextIndex, out trailingText);
+        offsetNode = rawOffset ?? new SqlSegment(SqlSegmentType.Raw, new SqlRawFragment("0"));
+        return ok;
+    }
+
+    /// <summary>
+    /// Extracts limit and optional offset nodes from a <c>LIMIT [OFFSET]</c> sequence,
+    /// indicating via <paramref name="hasOffset"/> whether an explicit <c>OFFSET</c> clause was present.
+    /// </summary>
+    public static bool TryExtractPagingNodes(
+        IReadOnlyList<SqlSegment> segments,
+        int currentIndex,
+        out SqlSegment limitNode,
+        out SqlSegment? offsetNode,
+        out bool hasOffset,
+        out int nextIndex,
+        out string trailingText)
+    {
         limitNode = default!;
-        offsetNode = default!;
+        offsetNode = null;
+        hasOffset = false;
         nextIndex = currentIndex;
         trailingText = string.Empty;
 
@@ -97,8 +116,8 @@ public static class SqlRewriterHelpers
         if (pLimit != null)
         {
             limitNode = pLimit;
-            // Default offset to 0 if only LIMIT was provided
-            offsetNode = pOffset ?? new SqlSegment(SqlSegmentType.Raw, new SqlRawFragment("0"));
+            hasOffset = pOffset is not null;
+            offsetNode = pOffset;
             return true;
         }
 

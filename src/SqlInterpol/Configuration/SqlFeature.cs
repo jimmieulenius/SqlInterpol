@@ -58,5 +58,23 @@ public enum SqlFeature
     /// Native ANSI <c>CALL procedure(args)</c> stored procedure invocation syntax.
     /// Supported natively by PostgreSQL, MySQL, SQLite, and Firebird.
     /// </summary>
-    Call
+    Call,
+
+    /// <summary>
+    /// Trailing statement-terminating semicolons (<c>;</c>) on single non-block SQL statements.
+    /// Omitted by dialects such as Oracle (ODP.NET rejects trailing <c>;</c> outside PL/SQL blocks).
+    /// </summary>
+    TrailingStatementSemicolon,
+
+    /// <summary>
+    /// Untyped parameter placeholders in <c>SELECT</c> projection lists without an explicit <c>CAST</c>.
+    /// Omitted by dialects such as Firebird (which requires explicit <c>CAST(@pN AS type)</c>).
+    /// </summary>
+    UntypedSelectParameters,
+
+    /// <summary>
+    /// Multi-row <c>INSERT ... VALUES (...), (...)</c> row-value constructor lists.
+    /// Omitted by dialects such as Firebird 3.0 (which transpiles via <c>SELECT ... FROM RDB$DATABASE UNION ALL</c>).
+    /// </summary>
+    MultiRowInsertValues
 }

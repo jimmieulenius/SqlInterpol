@@ -54,4 +54,5 @@ internal interface ISqlContextInternal : ISqlContext
 {
     string AddParameter<T>(T value, SqlQueryParameterMetadata? metadata);
     string AddParameter(object? value, Type clrType, SqlQueryParameterMetadata? metadata);
+    bool TryGetParameter(string name, out SqlQueryParameter parameter);
 }

@@ -15,7 +15,8 @@ namespace SqlInterpol.Dialects;
     SupportedFeatures = [
         SqlFeature.ForUpdate, SqlFeature.ForShare, SqlFeature.Returning, SqlFeature.OnConflict,
         SqlFeature.SelectInto, SqlFeature.MultiTableDelete, SqlFeature.MultiTableUpdate,
-        SqlFeature.DeleteAs, SqlFeature.UpdateAs, SqlFeature.Schemas, SqlFeature.Call
+        SqlFeature.DeleteAs, SqlFeature.UpdateAs, SqlFeature.Schemas, SqlFeature.Call,
+        SqlFeature.TrailingStatementSemicolon, SqlFeature.UntypedSelectParameters, SqlFeature.MultiRowInsertValues
     ])]
 public class PostgreSqlDialect : SqlDialectBase
 {
@@ -45,7 +46,10 @@ public class PostgreSqlDialect : SqlDialectBase
             SqlFeature.DeleteAs,
             SqlFeature.UpdateAs,
             SqlFeature.Schemas,
-            SqlFeature.Call
+            SqlFeature.Call,
+            SqlFeature.TrailingStatementSemicolon,
+            SqlFeature.UntypedSelectParameters,
+            SqlFeature.MultiRowInsertValues
         ]);
 
     /// <inheritdoc />

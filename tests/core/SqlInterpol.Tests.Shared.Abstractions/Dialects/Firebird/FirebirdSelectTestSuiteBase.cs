@@ -26,8 +26,23 @@ public abstract partial class FirebirdSelectTestSuiteBase : ISelectTestSuite
     ])];
 
     public static TheoryData<SqlTestCase> LiteralParameterData => [new SqlTestCase([
-        "SELECT\n    @p0\nFROM \"Products\""
+        "SELECT\n    CAST(@p0 AS INTEGER)\nFROM \"Products\""
     ])];
+
+    [Fact]
+    public void FirebirdSelect_UntypedObjectParameter_ThrowsSqlDialectException()
+    {
+        var db = CreateBuilder();
+        object? untyped = null;
+        db.Entity<SelectTestSuite.Product>(out var p);
+
+        var ex = Assert.Throws<SqlDialectException>(() => db.Append($$"""
+            SELECT {{untyped}}
+            FROM {{p}}
+            """).Build());
+
+        Assert.Contains("untyped SELECT parameter", ex.Message);
+    }
 
     public static TheoryData<SqlTestCase> CustomColumnAttributeData => [new SqlTestCase([
         "SELECT\n    \"Products\".\"PROD_NAME\"\nFROM \"Products\""
@@ -37,8 +52,8 @@ public abstract partial class FirebirdSelectTestSuiteBase : ISelectTestSuite
         "SELECT DISTINCT\n    \"p1\".\"Id\",\n    \"p1\".\"PROD_NAME\"\nFROM \"Products\" AS \"p1\""
     ])];
 
-    public static TheoryData<SqlTestCase> TopKeywordData => [new SqlTestCase([
-        "SELECT TOP 10 \"Products\".\"Id\"\nFROM \"Products\""
+    public static TheoryData<SqlTestCase> LimitOnlyData => [new SqlTestCase([
+        "SELECT \"Products\".\"Id\"\nFROM \"Products\"\nORDER BY \"Products\".\"Id\"\nFETCH FIRST 1 ROWS ONLY"
     ])];
 
     public static TheoryData<SqlTestCase> SelectComplexData => [new SqlTestCase([

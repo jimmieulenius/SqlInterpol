@@ -62,6 +62,24 @@ public class SqlContext(SqlBuilder builder, ISqlDialect dialect, ISqlSegmentRend
             ? SqlQueryParameterCollection.Empty
             : new SqlQueryParameterCollection(_params.ToArray());
 
+    bool ISqlContextInternal.TryGetParameter(string name, out SqlQueryParameter parameter)
+    {
+        if (_params is not null)
+        {
+            for (int i = _params.Count - 1; i >= 0; i--)
+            {
+                if (string.Equals(_params[i].Name, name, StringComparison.Ordinal))
+                {
+                    parameter = _params[i];
+                    return true;
+                }
+            }
+        }
+
+        parameter = default;
+        return false;
+    }
+
     /// <inheritdoc />
     public void Reset()
     {

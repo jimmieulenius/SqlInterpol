@@ -83,6 +83,18 @@ public interface ISqlDialect
     /// <param name="parameter">The output parameter to validate.</param>
     void ValidateOutputParameter(in SqlQueryParameter parameter) { }
 
+    /// <summary>
+    /// Renders the body of a multi-row <c>INSERT</c> statement following the column list
+    /// when this dialect omits <see cref="SqlFeature.MultiRowInsertValues"/>.
+    /// </summary>
+    /// <param name="rows">Each row's ordered <c>(ParameterName, ClrType)</c> entries.</param>
+    /// <param name="context">The active SQL context.</param>
+    /// <returns>The dialect-specific multi-row insert body (for example, <c>SELECT ... UNION ALL ...</c>).</returns>
+    string RenderMultiRowInsertBody(
+        IReadOnlyList<IReadOnlyList<(string ParameterName, Type ClrType)>> rows,
+        ISqlContext context) =>
+        throw new SqlDialectException(Kind.ToString(), "multi-row INSERT VALUES");
+
     /// <summary>Returns the default <see cref="SqlInterpolOptions"/> for this dialect.</summary>
     /// <returns>A new <see cref="SqlInterpolOptions"/> with dialect-appropriate defaults.</returns>
     SqlInterpolOptions GetDefaultOptions() =>

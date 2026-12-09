@@ -174,19 +174,36 @@ public class SqlServerSyntaxRewriter : SqlSyntaxRewriterBase
     /// <inheritdoc />
     protected override bool TryRewritePaging(SqlSegment segment, IReadOnlyList<SqlSegment> segments, List<SqlSegment> rewritten, ref int i)
     {
-        if (!segment.HasTag(SqlSegmentTag.Paging) || !SqlRewriterHelpers.TryExtractPagingNodes(segments, i, out var limitNode, out var offsetNode, out int nextIndex, out string trailingText)) 
+        if (!segment.HasTag(SqlSegmentTag.Paging) ||
+            !SqlRewriterHelpers.TryExtractPagingNodes(segments, i, out var limitNode, out var offsetNode, out bool hasOffset, out int nextIndex, out string trailingText))
+        {
             return false;
+        }
 
         if (segment.Value is string textPaging)
         {
             int index = textPaging.LastIndexOf(SqlKeyword.Limit.Value, StringComparison.OrdinalIgnoreCase);
-            if (index > -1) rewritten.Add(new SqlSegment(SqlSegmentType.Literal, textPaging[..index]));
+            if (index > 0) rewritten.Add(new SqlSegment(SqlSegmentType.Literal, textPaging[..index]));
+        }
+
+        if (!hasOffset && TryInjectSqlServerTop(rewritten, limitNode))
+        {
+            TrimTrailingPagingWhitespace(rewritten);
+            if (!string.IsNullOrEmpty(trailingText))
+            {
+                string trimmedTrailing = trailingText.TrimStart();
+                string prefix = trimmedTrailing.StartsWith(';') ? string.Empty : " ";
+                rewritten.Add(new SqlSegment(SqlSegmentType.Literal, prefix + trimmedTrailing));
+            }
+
+            i = nextIndex;
+            return true;
         }
 
         rewritten.Add(new SqlSegment(SqlSegmentType.Literal, $"{SqlKeyword.Offset.Value} "));
-        rewritten.Add(offsetNode); 
+        rewritten.Add(offsetNode ?? new SqlSegment(SqlSegmentType.Raw, new SqlRawFragment("0")));
         rewritten.Add(new SqlSegment(SqlSegmentType.Literal, " ROWS FETCH NEXT "));
-        rewritten.Add(limitNode); 
+        rewritten.Add(limitNode);
         rewritten.Add(new SqlSegment(SqlSegmentType.Literal, " ROWS ONLY"));
 
         if (!string.IsNullOrEmpty(trailingText))
@@ -196,6 +213,67 @@ public class SqlServerSyntaxRewriter : SqlSyntaxRewriterBase
 
         i = nextIndex;
         return true;
+    }
+
+    private static bool TryInjectSqlServerTop(List<SqlSegment> rewritten, SqlSegment limitNode)
+    {
+        for (int k = 0; k < rewritten.Count; k++)
+        {
+            var s = rewritten[k];
+            if (s.Value is SqlSetOperationFragment ||
+                s.HasTag(SqlSegmentTag.UnionKeyword) ||
+                s.HasTag(SqlSegmentTag.UnionAllKeyword) ||
+                s.HasTag(SqlSegmentTag.IntersectKeyword) ||
+                s.HasTag(SqlSegmentTag.ExceptKeyword))
+            {
+                return false;
+            }
+        }
+
+        for (int k = rewritten.Count - 1; k >= 0; k--)
+        {
+            var s = rewritten[k];
+            if (s.HasTag(SqlSegmentTag.SelectDistinctKeyword) || s.HasTag(SqlSegmentTag.SelectKeyword))
+            {
+                rewritten.Insert(k + 1, new SqlSegment(SqlSegmentType.Literal, " TOP ("));
+                rewritten.Insert(k + 2, limitNode);
+                rewritten.Insert(k + 3, new SqlSegment(SqlSegmentType.Literal, ")"));
+                return true;
+            }
+
+            if (s.Value is SqlSelectFragment selectFrag)
+            {
+                rewritten[k] = new SqlSegment(SqlSegmentType.Literal, selectFrag.Keyword + " TOP (");
+                rewritten.Insert(k + 1, limitNode);
+                rewritten.Insert(k + 2, new SqlSegment(SqlSegmentType.Raw, selectFrag.CreatePostTopColumnsFragment()));
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void TrimTrailingPagingWhitespace(List<SqlSegment> list)
+    {
+        while (list.Count > 0)
+        {
+            var last = list[^1];
+            if (last.Type == SqlSegmentType.Literal && last.Value is string s)
+            {
+                if (string.IsNullOrWhiteSpace(s))
+                {
+                    list.RemoveAt(list.Count - 1);
+                    continue;
+                }
+
+                var trimmed = s.TrimEnd();
+                if (trimmed.Length != s.Length)
+                {
+                    list[^1] = new SqlSegment(SqlSegmentType.Literal, trimmed, last.RenderMode, last.Tags);
+                }
+            }
+            break;
+        }
     }
 
     /// <inheritdoc />

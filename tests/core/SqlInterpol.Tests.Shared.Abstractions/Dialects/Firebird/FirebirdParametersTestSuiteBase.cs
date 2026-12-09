@@ -34,22 +34,22 @@ public abstract partial class FirebirdParametersTestSuiteBase : IParametersTestS
     )];
 
     public static TheoryData<SqlTestCase> TypedNullParametersData => [new SqlTestCase(
-        expectedSql: ["SELECT @p0, @p1, @p2"],
+        expectedSql: ["SELECT CAST(@p0 AS BLOB SUB_TYPE BINARY), CAST(@p1 AS BIGINT), CAST(@p2 AS VARCHAR(4000))"],
         expectedParameters: [null, null, null]
     )];
 
     public static TheoryData<SqlTestCase> EnumIntegerParametersData => [new SqlTestCase(
-        expectedSql: ["SELECT @p0, @p1"],
+        expectedSql: ["SELECT CAST(@p0 AS BIGINT), CAST(@p1 AS BIGINT)"],
         expectedParameters: [(long)(ParameterTestFlags.Read | ParameterTestFlags.Admin), null]
     )];
 
     public static TheoryData<SqlTestCase> EnumStringParametersData => [new SqlTestCase(
-        expectedSql: ["SELECT @p0, @p1"],
+        expectedSql: ["SELECT CAST(@p0 AS VARCHAR(4000)), CAST(@p1 AS VARCHAR(4000))"],
         expectedParameters: ["Read, Admin", null]
     )];
 
     public static TheoryData<SqlTestCase> ParameterPrefixOverrideData => [new SqlTestCase(
-        expectedSql: ["SELECT $arg0"],
+        expectedSql: ["SELECT CAST($arg0 AS INTEGER)"],
         expectedParameters: [42]
     )];
 
@@ -68,7 +68,7 @@ public abstract partial class FirebirdParametersTestSuiteBase : IParametersTestS
     )];
 
     public static TheoryData<SqlTestCase> BinderDbTypeInferenceData => [new SqlTestCase(
-        expectedSql: ["SELECT @p0, @p1, @p2"],
+        expectedSql: ["SELECT CAST(@p0 AS TIMESTAMP), CAST(@p1 AS BLOB SUB_TYPE BINARY), @p2"],
         expectedParameters: [new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc), null, null]
     )];
 
@@ -90,12 +90,8 @@ public abstract partial class FirebirdParametersTestSuiteBase : IParametersTestS
     )];
 
     public static TheoryData<SqlTestCase> MultiRowInsertReturningData => [new SqlTestCase(
-        expectedSql: ["""
-            INSERT INTO "Products" ("PROD_NAME", "CategoryId", "Price")
-            VALUES (@p0, @p1, @p2), (@p3, @p4, @p5)
-            RETURNING "Id"
-            """],
-        expectedParameters: ["Prod1", 1, 10m, "Prod2", 2, 20m]
+        expectedExceptionType: typeof(SqlDialectException),
+        expectedExceptionMessage: "The SQL dialect 'Firebird' does not support the operation or fragment type: 'multi-row INSERT ... RETURNING'."
     )];
 
     public static TheoryData<SqlTestCase> SynthesizedReturningReaderData => [new SqlTestCase(

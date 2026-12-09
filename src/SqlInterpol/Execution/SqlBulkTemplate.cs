@@ -52,6 +52,40 @@ public class SqlBulkTemplate : ISqlTemplate
             return $"{_insertPrefix}{Environment.NewLine}{SqlKeyword.Values}";
         }
 
+        if (!context.Dialect.SupportedFeatures.Contains(SqlFeature.MultiRowInsertValues))
+        {
+            var buffered = new List<object>();
+            foreach (object item in items) buffered.Add(item);
+
+            if (buffered.Count > 1)
+            {
+                var internalCtx = context as ISqlContextInternal;
+                var rows = new List<IReadOnlyList<(string ParameterName, Type ClrType)>>(buffered.Count);
+
+                for (int r = 0; r < buffered.Count; r++)
+                {
+                    var vals = _rowExtractor(buffered[r]);
+                    var rowEntries = new (string ParameterName, Type ClrType)[vals.Length];
+                    for (int c = 0; c < vals.Length; c++)
+                    {
+                        var clrType = _columnTypes is not null && c < _columnTypes.Length
+                            ? _columnTypes[c]
+                            : vals[c]?.GetType() ?? typeof(object);
+                        string paramName = context.AddParameter(vals[c], clrType);
+                        Type resolvedType = internalCtx is not null && internalCtx.TryGetParameter(paramName, out var qp)
+                            ? qp.ClrType
+                            : clrType;
+                        rowEntries[c] = (paramName, resolvedType);
+                    }
+                    rows.Add(rowEntries);
+                }
+
+                return $"{_insertPrefix}{Environment.NewLine}{context.Dialect.RenderMultiRowInsertBody(rows, context)}";
+            }
+
+            items = buffered;
+        }
+
         var baseSeparator = _customSeparator ?? context.Options.Value.CollectionSeparator;
         var sb = new StringBuilder();
 

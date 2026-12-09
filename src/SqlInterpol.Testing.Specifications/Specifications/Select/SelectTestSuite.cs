@@ -146,8 +146,8 @@ public abstract partial class SelectTestSuite
         testCase.Assert();
     }
 
-    [SqlTest(nameof(ISelectTestSuite.TopKeywordData))]
-    public void Select_TopKeyword_PassesThrough(SqlTestCase testCase)
+    [SqlTest(nameof(ISelectTestSuite.LimitOnlyData))]
+    public void Select_LimitWithoutOffset(SqlTestCase testCase)
     {
         var db = CreateBuilder();
 
@@ -155,12 +155,15 @@ public abstract partial class SelectTestSuite
         {
             db.Entity<Product>(out var p);
             return db.Append($$"""
-                SELECT TOP 10 {{p.Id}}
+                SELECT {{p.Id}}
                 FROM {{p}}
+                ORDER BY {{p.Id}}
+                LIMIT 1
                 """).Build();
         });
 
         testCase.Assert();
+        db.AssertAotIntercepted();
     }
 
     [SqlTest(nameof(ISelectTestSuite.SelectComplexData))]

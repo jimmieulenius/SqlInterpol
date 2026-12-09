@@ -37,8 +37,8 @@ public abstract partial class SqlServerSelectTestSuiteBase : ISelectTestSuite
         "SELECT DISTINCT\n    [p1].[Id],\n    [p1].[PROD_NAME]\nFROM [dbo].[Products] AS [p1]"
     ])];
 
-    public static TheoryData<SqlTestCase> TopKeywordData => [new SqlTestCase([
-        "SELECT TOP 10 [dbo].[Products].[Id]\nFROM [dbo].[Products]"
+    public static TheoryData<SqlTestCase> LimitOnlyData => [new SqlTestCase([
+        "SELECT TOP (1) [dbo].[Products].[Id]\nFROM [dbo].[Products]\nORDER BY [dbo].[Products].[Id]"
     ])];
 
     public static TheoryData<SqlTestCase> SelectComplexData => [new SqlTestCase([

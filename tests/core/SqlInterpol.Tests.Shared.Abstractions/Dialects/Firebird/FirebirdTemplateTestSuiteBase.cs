@@ -24,7 +24,9 @@ public abstract partial class FirebirdTemplateTestSuiteBase : ITemplateTestSuite
         expectedSql: [
             """
             INSERT INTO "Orders" ("Id")
-            VALUES (@p0), (@p1)
+            SELECT CAST(@p0 AS INTEGER) FROM RDB$DATABASE
+            UNION ALL
+            SELECT CAST(@p1 AS INTEGER) FROM RDB$DATABASE
             """
         ]
     )];

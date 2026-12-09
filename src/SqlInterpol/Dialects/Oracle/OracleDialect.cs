@@ -17,7 +17,8 @@ namespace SqlInterpol.Dialects;
     SupportedFeatures = [
         SqlFeature.ForUpdate, SqlFeature.Returning, SqlFeature.ReturningInto,
         SqlFeature.CreateTableAsSelect, SqlFeature.UpdatableInlineViews,
-        SqlFeature.MultiTableUpdate, SqlFeature.MultiTableDelete, SqlFeature.Schemas
+        SqlFeature.MultiTableUpdate, SqlFeature.MultiTableDelete, SqlFeature.Schemas,
+        SqlFeature.UntypedSelectParameters, SqlFeature.MultiRowInsertValues
     ])]
 public class OracleDialect : SqlDialectBase
 {
@@ -45,7 +46,9 @@ public class OracleDialect : SqlDialectBase
             SqlFeature.UpdatableInlineViews,
             SqlFeature.MultiTableUpdate,
             SqlFeature.MultiTableDelete,
-            SqlFeature.Schemas
+            SqlFeature.Schemas,
+            SqlFeature.UntypedSelectParameters,
+            SqlFeature.MultiRowInsertValues
         ]);
 
     /// <inheritdoc />

@@ -6,7 +6,10 @@ namespace SqlInterpol.Extensibility.Dialects;
 [SqlDialect(
     OpenQuote = _openQuote,
     CloseQuote = _closeQuote,
-    SupportedFeatures = [SqlFeature.MultiTableDelete, SqlFeature.UpdatableInlineViews, SqlFeature.Schemas])]
+    SupportedFeatures = [
+        SqlFeature.MultiTableDelete, SqlFeature.UpdatableInlineViews, SqlFeature.Schemas,
+        SqlFeature.TrailingStatementSemicolon, SqlFeature.UntypedSelectParameters, SqlFeature.MultiRowInsertValues
+    ])]
 public class CustomDbSqlDialect : SqlDialectBase
 {
     private const string _openQuote = "<<";
@@ -27,7 +30,10 @@ public class CustomDbSqlDialect : SqlDialectBase
     {
         SqlFeature.MultiTableDelete,
         SqlFeature.UpdatableInlineViews,
-        SqlFeature.Schemas
+        SqlFeature.Schemas,
+        SqlFeature.TrailingStatementSemicolon,
+        SqlFeature.UntypedSelectParameters,
+        SqlFeature.MultiRowInsertValues
     };
 
     public override SqlInterpolOptions GetDefaultOptions() => new() { ParameterIndexStart = 100 };

@@ -410,7 +410,7 @@ public partial class SqlBuilder : ISqlEntityRegistry
         }
     }
 
-    private bool CanBypassPipeline(object? arguments)
+    private bool CanBypassPipeline(IReadOnlyList<SqlSegment> segmentsToBuild, object? arguments)
     {
         if (!IsAotIntercepted || _requiresPipeline || _hasDeferredParameters || arguments is not null)
             return false;
@@ -424,6 +424,16 @@ public partial class SqlBuilder : ISqlEntityRegistry
             return false;
         }
 
+        if (options.Value.CrossDialectSqlTranspilation)
+        {
+            var features = Context.Dialect.SupportedFeatures;
+            if (Context.ParameterCount > 0 && !features.Contains(SqlFeature.UntypedSelectParameters))
+                return false;
+
+            if (!features.Contains(SqlFeature.TrailingStatementSemicolon) && HasTrailingSemicolon(segmentsToBuild))
+                return false;
+        }
+
         var rewriters = options.EffectiveRewriters;
         var coreAssembly = typeof(SqlBuilder).Assembly;
         for (int i = 0; i < rewriters.Count; i++)
@@ -433,6 +443,28 @@ public partial class SqlBuilder : ISqlEntityRegistry
         }
 
         return true;
+    }
+
+    private bool HasTrailingSemicolon(IReadOnlyList<SqlSegment> segmentsToBuild)
+    {
+        if (_fastChunks is { Count: > 0 })
+        {
+            for (int i = _fastChunks.Count - 1; i >= 0; i--)
+            {
+                var val = _fastChunks[i].Value;
+                if (string.IsNullOrWhiteSpace(val)) continue;
+                return val.AsSpan().TrimEnd().EndsWith(";");
+            }
+            return false;
+        }
+
+        for (int i = segmentsToBuild.Count - 1; i >= 0; i--)
+        {
+            if (segmentsToBuild[i].Value is not string val || string.IsNullOrWhiteSpace(val)) continue;
+            return val.AsSpan().TrimEnd().EndsWith(";");
+        }
+
+        return false;
     }
 
     internal static bool IsFastPathSegment(SqlSegment segment) =>
@@ -449,7 +481,7 @@ public partial class SqlBuilder : ISqlEntityRegistry
         // already resolved all entities, parameters, and confirmed zero transpilation triggers.
         if (allowFastPath)
         {
-            if (CanBypassPipeline(arguments))
+            if (CanBypassPipeline(segmentsToBuild, arguments))
             {
                 if (_fastChunks is { Count: > 0 })
                 {

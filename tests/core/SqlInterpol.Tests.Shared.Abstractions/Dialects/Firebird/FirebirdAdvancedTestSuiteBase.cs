@@ -26,7 +26,7 @@ public abstract partial class FirebirdAdvancedTestSuiteBase : IAdvancedTestSuite
                 ) AS "stats"
                 WHERE "stats"."CustomerId" = @p0
                 ORDER BY "stats"."TotalAmount" DESC
-                FIRST @p1 SKIP @p2
+                OFFSET @p2 ROWS FETCH NEXT @p1 ROWS ONLY
                 """
             ]
         )
@@ -60,7 +60,7 @@ public abstract partial class FirebirdAdvancedTestSuiteBase : IAdvancedTestSuite
                 ) AS "stats"
                 WHERE "stats"."ProductName" = @p0
                 ORDER BY "stats"."TotalAmount" DESC
-                FIRST @p1 SKIP @p2
+                OFFSET @p2 ROWS FETCH NEXT @p1 ROWS ONLY
                 """
             ]
         )
@@ -78,7 +78,7 @@ public abstract partial class FirebirdAdvancedTestSuiteBase : IAdvancedTestSuite
                 GROUP BY "Products"."Id", "Products"."PROD_NAME"
                 HAVING COUNT(*) > 1
                 ORDER BY "Products"."PROD_NAME" DESC
-                LIMIT 10 OFFSET 5
+                OFFSET 5 ROWS FETCH NEXT 10 ROWS ONLY
                 """
             ]
         )

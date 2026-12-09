@@ -14,6 +14,19 @@ public class SqlSelectFragment : ISqlFragment
     /// <summary>Gets the list of projected column fragments.</summary>
     public IReadOnlyList<ISqlFragment> Columns { get; }
 
+    internal string Keyword => _keyword;
+
+    internal ISqlFragment CreatePostTopColumnsFragment() => new PostTopColumnsFragment(_collection);
+
+    private sealed class PostTopColumnsFragment(SqlCollectionFragment collection) : ISqlFragment
+    {
+        public string ToSql(ISqlContext context, SqlRenderMode mode = SqlRenderMode.Default)
+        {
+            var cols = collection.ToSql(context, mode);
+            return context.Options.CollectionLayout == SqlCollectionLayout.Vertical ? $"){cols}" : $") {cols}";
+        }
+    }
+
     /// <summary>
     /// Initializes a new <see cref="SqlSelectFragment"/>.
     /// </summary>

@@ -397,7 +397,19 @@ function Parse-SuiteModels([System.IO.FileInfo[]]$CsFiles, [string]$SuiteClassNa
         if ($cols.Count -eq 0) { continue }
 
         $tableKey = "$($rm.SchemaName)|$($rm.TableName)"
-        if (-not $seenTables.Add($tableKey)) { continue }
+        if (-not $seenTables.Add($tableKey)) {
+            $existingModel = $models | Where-Object { "$($_.SchemaName)|$($_.TableName)" -ieq $tableKey } | Select-Object -First 1
+            if ($null -ne $existingModel) {
+                $existingColSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+                foreach ($ec in $existingModel.Columns) { [void]$existingColSet.Add($ec.ColumnName) }
+                foreach ($nc in $cols) {
+                    if ($existingColSet.Add($nc.ColumnName)) {
+                        $existingModel.Columns += $nc
+                    }
+                }
+            }
+            continue
+        }
 
         $models += [pscustomobject]@{
             TypeName   = $rm.TypeName

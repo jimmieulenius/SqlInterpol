@@ -37,8 +37,8 @@ public abstract partial class SqLiteSelectTestSuiteBase : ISelectTestSuite
         "SELECT DISTINCT\n    \"p1\".\"Id\",\n    \"p1\".\"PROD_NAME\"\nFROM \"Products\" AS \"p1\""
     ])];
 
-    public static TheoryData<SqlTestCase> TopKeywordData => [new SqlTestCase([
-        "SELECT TOP 10 \"Products\".\"Id\"\nFROM \"Products\""
+    public static TheoryData<SqlTestCase> LimitOnlyData => [new SqlTestCase([
+        "SELECT \"Products\".\"Id\"\nFROM \"Products\"\nORDER BY \"Products\".\"Id\"\nLIMIT 1"
     ])];
 
     public static TheoryData<SqlTestCase> SelectComplexData => [new SqlTestCase([

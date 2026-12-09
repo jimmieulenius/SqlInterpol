@@ -42,8 +42,8 @@ public partial class CustomDbSelectTestSuite : ISelectTestSuite
         "SELECT DISTINCT\n    <<p1>>.<<Id>>,\n    <<p1>>.<<PROD_NAME>>\nFROM <<dbo>>.<<Products>> AS <<p1>>"
     ])];
 
-    public static TheoryData<SqlTestCase> TopKeywordData => [new SqlTestCase([
-        "SELECT TOP 10 <<dbo>>.<<Products>>.<<Id>>\nFROM <<dbo>>.<<Products>>"
+    public static TheoryData<SqlTestCase> LimitOnlyData => [new SqlTestCase([
+        "SELECT <<dbo>>.<<Products>>.<<Id>>\nFROM <<dbo>>.<<Products>>\nORDER BY <<dbo>>.<<Products>>.<<Id>>\nLIMIT 1"
     ])];
 
     public static TheoryData<SqlTestCase> SelectComplexData => [new SqlTestCase([

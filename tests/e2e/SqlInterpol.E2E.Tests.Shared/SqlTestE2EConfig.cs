@@ -19,6 +19,12 @@ public sealed record SqlTestE2EConfig(
     /// </summary>
     /// <param name="reason">An optional explanation documenting why E2E execution is skipped.</param>
     /// <returns>A new <see cref="SqlTestE2EConfig"/> marked as skipped.</returns>
+    /// <summary>
+    /// Marks a test case whose specification expects a build-time exception (such as <see cref="SqlDialectException"/>).
+    /// The fixture skips database setup while still executing and asserting the expected exception.
+    /// </summary>
+    public static SqlTestE2EConfig ExpectException { get; } = new(SqlScriptExecute.None);
+
     public static SqlTestE2EConfig Skip(string reason = "") =>
         new(SqlScriptExecute.Skip(reason));
 }

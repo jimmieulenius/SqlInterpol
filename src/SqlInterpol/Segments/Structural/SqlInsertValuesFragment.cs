@@ -53,6 +53,36 @@ public class SqlInsertValuesFragment : ISqlFragment, ISqlParameterGenerator
 
         var firstRow = _bulkAssignments[0];
         var columnNames = new SqlCollectionFragment([.. firstRow.Select(a => new SqlRawFragment(a.Reference.ToSql(context, SqlRenderMode.BaseName)))]);
+        var cols = columnNames.ToSql(context, mode);
+
+        if (_bulkAssignments.Count > 1 && !context.Dialect.SupportedFeatures.Contains(SqlFeature.MultiRowInsertValues))
+        {
+            var internalCtx = context as ISqlContextInternal;
+            var rows = new List<IReadOnlyList<(string ParameterName, Type ClrType)>>(_bulkAssignments.Count);
+
+            foreach (var row in _bulkAssignments)
+            {
+                var rowEntries = new (string ParameterName, Type ClrType)[row.Count];
+                for (int c = 0; c < row.Count; c++)
+                {
+                    var assignment = row[c];
+                    string paramName = assignment.ToSql(context).Split('=').Last().Trim();
+                    Type clrType = internalCtx is not null && internalCtx.TryGetParameter(paramName, out var qp)
+                        ? qp.ClrType
+                        : assignment is SqlAssignmentFragment saf
+                            ? saf.ClrType
+                            : typeof(object);
+                    rowEntries[c] = (paramName, clrType);
+                }
+                rows.Add(rowEntries);
+            }
+
+            string body = context.Dialect.RenderMultiRowInsertBody(rows, context);
+            return context.Options.CollectionLayout == SqlCollectionLayout.Vertical
+                ? $"({cols}{Environment.NewLine}){Environment.NewLine}{body}"
+                : $"({cols}){Environment.NewLine}{body}";
+        }
+
         var separator = context.Options.Value.CollectionSeparator;
         var valuesBlocks = new List<string>();
 
@@ -61,8 +91,6 @@ public class SqlInsertValuesFragment : ISqlFragment, ISqlParameterGenerator
             var paramNames = new SqlCollectionFragment([.. row.Select(a => new SqlRawFragment(a.ToSql(context).Split('=').Last().Trim()))]);
             valuesBlocks.Add($"{paramNames.ToSql(context, mode)}");
         }
-
-        var cols = columnNames.ToSql(context, mode);
 
         if (context.Options.CollectionLayout == SqlCollectionLayout.Vertical)
         {

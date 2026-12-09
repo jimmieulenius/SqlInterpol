@@ -18,7 +18,7 @@ public abstract partial class FirebirdCrossDialectSqlTranspilationTestSuiteBase 
             new SqlTestCase(
                 expectedSql: [
                     """
-                    SELECT * FROM Products FIRST @p0 SKIP @p1
+                    SELECT * FROM Products OFFSET @p1 ROWS FETCH NEXT @p0 ROWS ONLY
                     """
                 ], 
                 expectedParameters: _expectedParameters
@@ -44,7 +44,7 @@ public abstract partial class FirebirdCrossDialectSqlTranspilationTestSuiteBase 
             new SqlTestCase(
                 expectedSql: [
                     """
-                    SELECT * FROM Products LIMIT 10 OFFSET 20
+                    SELECT * FROM Products OFFSET 20 ROWS FETCH NEXT 10 ROWS ONLY
                     """
                 ]
             ) 

@@ -20,7 +20,7 @@ public abstract partial class FirebirdOptionsTestSuiteBase : IOptionsTestSuite
     )];
 
     public static TheoryData<SqlTestCase> CrossDialectTranspilationWithCustomOptionsData => [new SqlTestCase(
-        expectedSql: ["SELECT * FROM Products FIRST @p0 SKIP @p1"],
+        expectedSql: ["SELECT * FROM Products OFFSET @p1 ROWS FETCH NEXT @p0 ROWS ONLY"],
         expectedParameters: [10, 20]
     )];
 }
