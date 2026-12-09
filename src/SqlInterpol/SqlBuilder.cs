@@ -104,7 +104,7 @@ public partial class SqlBuilder : ISqlEntityRegistry
     {
         if (!_requiresPipeline && (_segments is null || _segments.Count == 0))
         {
-            (_fastChunks ??= new List<FastChunk>(8)).Add(new FastChunk(type, value));
+            (_fastChunks ??= new List<FastChunk>(16)).Add(new FastChunk(type, value));
             return;
         }
 

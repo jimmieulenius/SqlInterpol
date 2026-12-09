@@ -258,7 +258,7 @@ public class UnsupportedDialectFeatureAnalyzer : DiagnosticAnalyzer
                     }
                 }
 
-                return new ResolvedDialectInfo(FormatDialectDisplayName(dialectType.Name), featureSet);
+                return new ResolvedDialectInfo(ResolveDialectDisplayName(dialectType), featureSet);
             }
         }
 
@@ -278,13 +278,26 @@ public class UnsupportedDialectFeatureAnalyzer : DiagnosticAnalyzer
         return null;
     }
 
-    private static string FormatDialectDisplayName(string typeName)
+    private static string ResolveDialectDisplayName(ITypeSymbol dialectType)
     {
-        if (typeName.EndsWith("SqlDialect", StringComparison.Ordinal) && typeName.Length > 10)
-            return typeName.Substring(0, typeName.Length - 10);
-        if (typeName.EndsWith("Dialect", StringComparison.Ordinal) && typeName.Length > 7)
-            return typeName.Substring(0, typeName.Length - 7);
-        return typeName;
+        var typeName = dialectType.Name;
+        string? withoutDialect = typeName.EndsWith("Dialect", StringComparison.Ordinal) && typeName.Length > 7
+            ? typeName.Substring(0, typeName.Length - 7)
+            : null;
+        string? withoutSqlDialect = typeName.EndsWith("SqlDialect", StringComparison.Ordinal) && typeName.Length > 10
+            ? typeName.Substring(0, typeName.Length - 10)
+            : null;
+
+        var kindStruct = dialectType.ContainingAssembly?.GetTypeByMetadataName("SqlInterpol.Dialects.SqlDialectKind");
+        if (kindStruct is not null)
+        {
+            if (withoutDialect is not null && kindStruct.GetMembers(withoutDialect).Length > 0)
+                return withoutDialect;
+            if (withoutSqlDialect is not null && kindStruct.GetMembers(withoutSqlDialect).Length > 0)
+                return withoutSqlDialect;
+        }
+
+        return withoutSqlDialect ?? withoutDialect ?? typeName;
     }
 
     private static (string FeatureKey, string DisplayName)? TryGetRequiredFeature(

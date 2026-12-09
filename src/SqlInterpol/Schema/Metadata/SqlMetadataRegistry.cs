@@ -33,7 +33,7 @@ public static class SqlMetadataRegistry
         // 1. Get the highly optimized, shared reflection baseline
         var baseline = GetCachedReflectionMetadata(type);
 
-        if (options == null || options.Mappings == null || options.Mappings.Count == 0)
+        if (options is null || !options.HasMappings)
         {
             return baseline;
         }

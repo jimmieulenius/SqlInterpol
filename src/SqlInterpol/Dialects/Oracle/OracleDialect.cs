@@ -36,8 +36,7 @@ public class OracleDialect : SqlDialectBase
     /// <inheritdoc />
     public override string ParameterPrefix => ":";
     
-    /// <inheritdoc />
-    public override IReadOnlySet<SqlFeature> SupportedFeatures => FrozenSet.ToFrozenSet(
+    private static readonly FrozenSet<SqlFeature> _supportedFeatures = FrozenSet.ToFrozenSet(
         [
             SqlFeature.ForUpdate,
             SqlFeature.Returning,
@@ -48,6 +47,9 @@ public class OracleDialect : SqlDialectBase
             SqlFeature.MultiTableDelete,
             SqlFeature.Schemas
         ]);
+
+    /// <inheritdoc />
+    public override IReadOnlySet<SqlFeature> SupportedFeatures => _supportedFeatures;
     
     /// <inheritdoc />
     public override int QueryParametersMaxCount => 65535;

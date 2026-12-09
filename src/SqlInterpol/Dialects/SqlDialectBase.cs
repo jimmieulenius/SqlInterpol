@@ -81,8 +81,7 @@ public abstract class SqlDialectBase : ISqlDialect
         return $"{QuoteIdentifier(schema)}.{quotedTable}";
     }
 
-    /// <inheritdoc />
-    public virtual string GetParameterName(int index)
+    internal string[] GetOrCreateParameterNameCache()
     {
         var cache = Volatile.Read(ref _paramNameCache);
         if (cache is null)
@@ -90,7 +89,13 @@ public abstract class SqlDialectBase : ISqlDialect
             cache = BuildParameterNameCache();
             Volatile.Write(ref _paramNameCache, cache);
         }
+        return cache;
+    }
 
+    /// <inheritdoc />
+    public virtual string GetParameterName(int index)
+    {
+        var cache = GetOrCreateParameterNameCache();
         return (uint)index < (uint)cache.Length
             ? cache[index]
             : string.Concat(ParameterPrefix, index.ToString(CultureInfo.InvariantCulture));

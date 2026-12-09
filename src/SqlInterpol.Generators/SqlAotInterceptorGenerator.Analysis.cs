@@ -10,6 +10,10 @@ public partial class SqlAotInterceptorGenerator
 {
     private static readonly ConcurrentDictionary<string, Regex> _aliasRegexCache = new(StringComparer.OrdinalIgnoreCase);
 
+    private static readonly Regex _asKeywordRegex = new(
+        $@"\b{SqlKeyword.As.Value}\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     private static readonly Regex _returningRegex = new(
         $@"\b{SqlKeyword.Returning.Value}\b", 
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -50,8 +54,7 @@ public partial class SqlAotInterceptorGenerator
                 var val = textSyntax.TextToken.ValueText;
                 var upperText = val.ToUpperInvariant();
 
-                if (upperText.Contains(SqlKeyword.As.Value))
-                    result.HasAsKeywordOrAlias = true;
+
 
                 var trimmedEnd = val.TrimEnd();
                 if (trimmedEnd.EndsWith(SqlKeyword.As.Value, StringComparison.OrdinalIgnoreCase))
@@ -80,6 +83,14 @@ public partial class SqlAotInterceptorGenerator
                 }
 
                 var strippedVal = StripSqlStringsAndComments(val);
+                string strippedEffectiveForAs = strippedVal;
+                if (i > 0 &&
+                    result.ReplacementForNextText.TryGetValue(i - 1, out var replacedText) &&
+                    !IsUnconsumedEntityHole(contents[i - 1], queryContext))
+                {
+                    strippedEffectiveForAs = StripSqlStringsAndComments(replacedText);
+                }
+                if (_asKeywordRegex.IsMatch(strippedEffectiveForAs)) result.HasAsKeywordOrAlias = true;
                 if (_returningRegex.IsMatch(strippedVal)) result.HasReturning = true;
                 if (_dmlQueryRegex.IsMatch(strippedVal)) result.IsDmlQuery = true;
                 if (_setOperationRegex.IsMatch(strippedVal)) result.HasSetOperation = true;
@@ -250,5 +261,21 @@ public partial class SqlAotInterceptorGenerator
         }
 
         return result;
+    }
+
+    private static bool IsUnconsumedEntityHole(InterpolatedStringContentSyntax prevContent, CompileTimeQueryContext queryContext)
+    {
+        if (prevContent is not InterpolationSyntax hole) return false;
+        ExpressionSyntax expr = hole.Expression;
+        string? extMode = null;
+        UnwrapRenderExtension(ref expr, ref extMode);
+
+        if (expr is IdentifierNameSyntax id)
+            return queryContext.SubqueryEntities.Contains(id.Identifier.Text);
+
+        if (expr is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax propId })
+            return queryContext.SubqueryEntities.Contains(propId.Identifier.Text);
+
+        return false;
     }
 }

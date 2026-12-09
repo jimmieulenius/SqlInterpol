@@ -90,6 +90,47 @@ public partial class SqlBuilder : ISqlGeneratorBuilder
     }
 
     /// <inheritdoc />
+    ISqlEntityBase? ISqlGeneratorBuilder.TryGetScopedEntity(string variableName)
+    {
+        if (TryGetScopedVariable(variableName, out var entity))
+        {
+            if (entity is ISqlDeclaration decl) return decl.Entity;
+            return entity;
+        }
+        return null;
+    }
+
+    /// <inheritdoc />
+    ISqlEntityBase? ISqlGeneratorBuilder.ResolveEntity(string variableName, bool wasAutoAliased, bool isDmlQuery, out string resolvedAlias)
+    {
+        if (TryGetScopedVariable(variableName, out var entity))
+        {
+            ISqlEntityBase? eBase = entity is ISqlDeclaration decl ? decl.Entity : entity;
+            if (eBase is not null)
+            {
+                if (isDmlQuery && wasAutoAliased)
+                {
+                    resolvedAlias = string.Empty;
+                }
+                else
+                {
+                    string? alias = eBase.Reference.Alias;
+                    if (!string.IsNullOrEmpty(alias))
+                        resolvedAlias = alias;
+                    else if (wasAutoAliased && (Context.Options.EntityAutoAliasing ?? false))
+                        resolvedAlias = variableName;
+                    else
+                        resolvedAlias = string.Empty;
+                }
+                return eBase;
+            }
+        }
+
+        resolvedAlias = string.Empty;
+        return null;
+    }
+
+    /// <inheritdoc />
     string ISqlGeneratorBuilder.ResolveAlias(string variableName, string defaultTableName, bool wasAutoAliased)
     {
         if (TryGetScopedVariable(variableName, out var entity))

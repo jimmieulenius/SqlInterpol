@@ -1,8 +1,11 @@
 using System.Buffers;
 using System.ComponentModel;
-using SqlInterpol.Configuration;
 using System.Data;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using SqlInterpol.Configuration;
+using SqlInterpol.Execution;
+using SqlInterpol.Infrastructure;
 using SqlInterpol.Pipeline;
 using SqlInterpol.Schema;
 using SqlInterpol.Segments;
@@ -83,7 +86,7 @@ public ref struct SqlQueryInterpolatedStringHandler
         _holes[_count++] = new PendingHole
         {
             IsLiteral = false,
-            ObjectValue = value,
+            ObjectValue = SqlBoxCache.Box(value),
             ClrType = typeof(T),
             StringValue = format,
             Expression = expression
@@ -112,7 +115,7 @@ public ref struct SqlQueryInterpolatedStringHandler
         _holes[_count++] = new PendingHole
         {
             IsLiteral = false,
-            ObjectValue = param.Value,
+            ObjectValue = SqlBoxCache.Box(param.Value),
             ClrType = typeof(T),
             Metadata = metadata,
             StringValue = format,
@@ -194,10 +197,176 @@ public ref struct SqlQueryInterpolatedStringHandler
     {
         ref var hole = ref GetHoleRef(formattedHoleIndex);
 
+        if (context is SqlContext sc)
+            return sc.AddPreboxedParameter<T>(hole.ObjectValue, hole.Metadata);
+
         if (hole.Metadata is not null && context is ISqlContextInternal internalCtx)
             return internalCtx.AddParameter(hole.ObjectValue, typeof(T), hole.Metadata);
 
         return context.AddParameter(hole.ObjectValue, typeof(T));
+    }
+
+    /// <summary>
+    /// Registers all elements of a scalar collection hole directly into <paramref name="builder"/>'s context
+    /// and appends the formatted placeholder list onto the direct-render fast path without allocating
+    /// intermediate <see cref="SqlSegment"/> or <see cref="SqlRawCollectionFragment"/> instances.
+    /// Used exclusively by AOT interceptors.
+    /// </summary>
+    /// <typeparam name="TCollection">The compile-time collection type of the interpolation hole.</typeparam>
+    /// <typeparam name="TElement">The compile-time scalar element type of the collection.</typeparam>
+    /// <param name="formattedHoleIndex">The zero-based index of the formatted interpolation hole.</param>
+    /// <param name="builder">The active generator builder receiving the parameter placeholders.</param>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public void AppendScalarCollection<TCollection, TElement>(int formattedHoleIndex, ISqlGeneratorBuilder builder)
+    {
+        ref var hole = ref GetHoleRef(formattedHoleIndex);
+        if (hole.Metadata is not null)
+        {
+            builder.AppendSegment(EvaluateHole(ref hole));
+            return;
+        }
+
+        var raw = hole.ObjectValue;
+        var ctx = builder.Context;
+
+        if (raw is TElement[] array && typeof(TElement) != typeof(byte))
+        {
+            AppendScalarSpan<TElement>(array, ctx, builder);
+            return;
+        }
+
+        if (raw is not null && raw.GetType() == typeof(List<TElement>))
+        {
+            AppendScalarSpan<TElement>(CollectionsMarshal.AsSpan(Unsafe.As<List<TElement>>(raw)), ctx, builder);
+            return;
+        }
+
+        if (raw is null or string or byte[])
+        {
+            string singlePlaceholder = ctx.AddParameter(raw, raw?.GetType() ?? hole.ClrType ?? typeof(TCollection));
+            builder.AppendParameterPlaceholder(singlePlaceholder);
+            return;
+        }
+
+        if (raw is ISqlFragment or ISqlRenderModifier or ISqlEntityBase or ISqlExpandable)
+        {
+            builder.AppendSegment(EvaluateHole(ref hole));
+            return;
+        }
+
+        if (raw is IReadOnlyList<TElement> roList)
+        {
+            int count = roList.Count;
+            if (count == 0) return;
+            if (count == 1)
+            {
+                builder.AppendParameterPlaceholder(ctx.AddParameter<TElement>(roList[0]));
+                return;
+            }
+
+            if (ctx is SqlContext concreteRoCtx)
+                concreteRoCtx.EnsureParameterCapacity(count);
+
+            string separator = SqlContext.ResolveCollectionSeparator(ctx.Options);
+            var vsb = new ValueStringBuilder(stackalloc char[256]);
+            try
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    if (i > 0) vsb.Append(separator);
+                    vsb.Append(ctx.AddParameter<TElement>(roList[i]));
+                }
+                builder.AppendRaw(vsb.ToString());
+            }
+            finally
+            {
+                vsb.Dispose();
+            }
+            return;
+        }
+
+        if (raw is IEnumerable<TElement> enumerable)
+        {
+            if (raw is ICollection<TElement> coll)
+            {
+                int count = coll.Count;
+                if (count == 0) return;
+                if (ctx is SqlContext concreteCollCtx)
+                    concreteCollCtx.EnsureParameterCapacity(count);
+            }
+
+            string? separator = null;
+            var vsb = new ValueStringBuilder(stackalloc char[256]);
+            try
+            {
+                int index = 0;
+                string? firstParam = null;
+                foreach (TElement item in enumerable)
+                {
+                    string paramName = ctx.AddParameter<TElement>(item);
+                    if (index == 0)
+                    {
+                        firstParam = paramName;
+                    }
+                    else
+                    {
+                        if (index == 1)
+                        {
+                            separator = SqlContext.ResolveCollectionSeparator(ctx.Options);
+                            vsb.Append(firstParam!);
+                        }
+                        vsb.Append(separator!);
+                        vsb.Append(paramName);
+                    }
+                    index++;
+                }
+
+                if (index == 1)
+                    builder.AppendParameterPlaceholder(firstParam!);
+                else if (index > 1)
+                    builder.AppendRaw(vsb.ToString());
+            }
+            finally
+            {
+                vsb.Dispose();
+            }
+            return;
+        }
+
+        builder.AppendSegment(EvaluateHole(ref hole));
+    }
+
+    private static void AppendScalarSpan<TElement>(ReadOnlySpan<TElement> span, ISqlContext ctx, ISqlGeneratorBuilder builder)
+    {
+        int count = span.Length;
+        if (count == 0) return;
+        if (count == 1)
+        {
+            builder.AppendParameterPlaceholder(ctx.AddParameter<TElement>(span[0]));
+            return;
+        }
+
+        if (ctx is SqlContext concreteCtx)
+        {
+            builder.AppendRaw(concreteCtx.AddScalarParametersAndJoin<TElement>(span));
+            return;
+        }
+
+        string separator = SqlContext.ResolveCollectionSeparator(ctx.Options);
+        var vsb = new ValueStringBuilder(stackalloc char[256]);
+        try
+        {
+            for (int i = 0; i < count; i++)
+            {
+                if (i > 0) vsb.Append(separator);
+                vsb.Append(ctx.AddParameter<TElement>(span[i]));
+            }
+            builder.AppendRaw(vsb.ToString());
+        }
+        finally
+        {
+            vsb.Dispose();
+        }
     }
 
     /// <summary>

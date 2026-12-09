@@ -1,6 +1,10 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using SqlInterpol.Dialects;
+using SqlInterpol.Execution;
+using SqlInterpol.Infrastructure;
 using SqlInterpol.Pipeline;
+using SqlInterpol.Segments;
 
 namespace SqlInterpol.Configuration;
 
@@ -15,6 +19,14 @@ namespace SqlInterpol.Configuration;
 public class SqlContext(SqlBuilder builder, ISqlDialect dialect, ISqlSegmentRenderer renderer, SqlInterpolOptions? options = null)
     : ISqlContextInternal
 {
+    private static class ParameterTypeTraits<T>
+    {
+        public static readonly Type DeclaredType = typeof(T);
+        public static readonly Type EffectiveType = Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T);
+        public static readonly bool IsEnum = EffectiveType.IsEnum;
+        public static readonly Type? UnderlyingEnumType = IsEnum ? Enum.GetUnderlyingType(EffectiveType) : null;
+    }
+
     private List<SqlQueryParameter>? _params;
 
     /// <summary>Gets the <see cref="SqlBuilder"/> that owns this context.</summary>
@@ -56,10 +68,138 @@ public class SqlContext(SqlBuilder builder, ISqlDialect dialect, ISqlSegmentRend
         _params?.Clear();
     }
 
+    internal void EnsureParameterCapacity(int additionalCount)
+    {
+        if (additionalCount <= 0) return;
+        int maxParams = Options.QueryParametersMaxCount ?? Dialect.QueryParametersMaxCount;
+        int target = Math.Min((_params?.Count ?? 0) + additionalCount, maxParams);
+        if (_params is null)
+        {
+            _params = new List<SqlQueryParameter>(Math.Max(4, target));
+        }
+        else if (target > _params.Capacity)
+        {
+            _params.EnsureCapacity(target);
+        }
+    }
+
+    internal static string ResolveCollectionSeparator(SqlInterpolOptions options)
+    {
+        string separator = options.CollectionSeparator ?? ", ";
+        if (options.CollectionLayout == SqlCollectionLayout.Vertical)
+        {
+            return string.Concat(
+                separator.TrimEnd(),
+                Environment.NewLine,
+                new string(' ', options.IndentSize ?? 4));
+        }
+        return separator;
+    }
+
+    internal string AddPreboxedParameter<T>(object? boxedValue, SqlQueryParameterMetadata? metadata)
+    {
+        CheckParameterLimit();
+        int index = (Options.ParameterIndexStart ?? 0) + (_params?.Count ?? 0);
+        string name = GetParameterName(index);
+
+        object? resolvedValue;
+        Type resolvedClrType;
+
+        if (!ParameterTypeTraits<T>.IsEnum)
+        {
+            resolvedValue = boxedValue;
+            resolvedClrType = ParameterTypeTraits<T>.DeclaredType;
+        }
+        else if ((Options.EnumFormat ?? SqlEnumFormat.Integer) == SqlEnumFormat.String)
+        {
+            resolvedValue = boxedValue?.ToString();
+            resolvedClrType = typeof(string);
+        }
+        else
+        {
+            var underlyingType = ParameterTypeTraits<T>.UnderlyingEnumType!;
+            resolvedValue = boxedValue is not null
+                ? Convert.ChangeType(boxedValue, underlyingType, CultureInfo.InvariantCulture)
+                : null;
+            resolvedClrType = underlyingType;
+        }
+
+        (_params ??= new(4)).Add(new SqlQueryParameter(name, resolvedValue, resolvedClrType, metadata));
+        return name;
+    }
+
+    internal string AddScalarParametersAndJoin<TElement>(ReadOnlySpan<TElement> values)
+    {
+        int count = values.Length;
+        int existingCount = _params?.Count ?? 0;
+        int maxParams = Options.QueryParametersMaxCount ?? Dialect.QueryParametersMaxCount;
+
+        string separator = ResolveCollectionSeparator(Options);
+        var vsb = new ValueStringBuilder(stackalloc char[256]);
+        try
+        {
+            if (existingCount + count > maxParams)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    if (i > 0) vsb.Append(separator);
+                    vsb.Append(CoreAddParameter(values[i], null));
+                }
+                return vsb.ToString();
+            }
+
+            var list = _params;
+            if (list is null)
+            {
+                list = new List<SqlQueryParameter>(Math.Max(4, count));
+                _params = list;
+            }
+            else if (existingCount + count > list.Capacity)
+            {
+                list.EnsureCapacity(existingCount + count);
+            }
+
+            int paramIndex = (Options.ParameterIndexStart ?? 0) + existingCount;
+            string? prefixOverride = Options.ParameterPrefixOverride;
+            string[]? nameCache = prefixOverride is null && Dialect is SqlDialectBase dialectBase
+                ? dialectBase.GetOrCreateParameterNameCache()
+                : null;
+
+            bool isEnum = ParameterTypeTraits<TElement>.IsEnum;
+            Type declaredType = ParameterTypeTraits<TElement>.DeclaredType;
+
+            for (int i = 0; i < count; i++, paramIndex++)
+            {
+                string name = nameCache is not null && (uint)paramIndex < (uint)nameCache.Length
+                    ? nameCache[paramIndex]
+                    : GetParameterName(paramIndex);
+
+                if (!isEnum)
+                {
+                    list.Add(new SqlQueryParameter(name, SqlBoxCache.Box(values[i]), declaredType, null));
+                }
+                else
+                {
+                    var (resolvedValue, resolvedClrType) = ResolveEnumValue(values[i]);
+                    list.Add(new SqlQueryParameter(name, resolvedValue, resolvedClrType, null));
+                }
+
+                if (i > 0) vsb.Append(separator);
+                vsb.Append(name);
+            }
+
+            return vsb.ToString();
+        }
+        finally
+        {
+            vsb.Dispose();
+        }
+    }
+
     private string CoreAddParameter<T>(T value, SqlQueryParameterMetadata? metadata)
     {
         CheckParameterLimit();
-        int index = Options.Value.ParameterIndexStart + (_params?.Count ?? 0);
+        int index = (Options.ParameterIndexStart ?? 0) + (_params?.Count ?? 0);
         string name = GetParameterName(index);
 
         var (resolvedValue, resolvedClrType) = ResolveEnumValue(value);
@@ -70,7 +210,7 @@ public class SqlContext(SqlBuilder builder, ISqlDialect dialect, ISqlSegmentRend
     private string CoreAddParameter(object? value, Type clrType, SqlQueryParameterMetadata? metadata)
     {
         CheckParameterLimit();
-        int index = Options.Value.ParameterIndexStart + (_params?.Count ?? 0);
+        int index = (Options.ParameterIndexStart ?? 0) + (_params?.Count ?? 0);
         string name = GetParameterName(index);
 
         if (clrType == typeof(object) && value is Enum)
@@ -88,7 +228,7 @@ public class SqlContext(SqlBuilder builder, ISqlDialect dialect, ISqlSegmentRend
 
             if (effectiveEnumType is not null)
             {
-                if (Options.Value.EnumFormat == SqlEnumFormat.String)
+                if ((Options.EnumFormat ?? SqlEnumFormat.Integer) == SqlEnumFormat.String)
                 {
                     value = value?.ToString();
                     clrType = typeof(string);
@@ -108,22 +248,20 @@ public class SqlContext(SqlBuilder builder, ISqlDialect dialect, ISqlSegmentRend
         return name;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private (object? Value, Type ClrType) ResolveEnumValue<T>(T value)
     {
-        var declaredType = typeof(T);
-        var effectiveType = Nullable.GetUnderlyingType(declaredType) ?? declaredType;
-
-        if (!effectiveType.IsEnum)
+        if (!ParameterTypeTraits<T>.IsEnum)
         {
-            return (value is null ? null : (object)value, declaredType);
+            return (SqlBoxCache.Box(value), ParameterTypeTraits<T>.DeclaredType);
         }
 
-        if (Options.Value.EnumFormat == SqlEnumFormat.String)
+        if ((Options.EnumFormat ?? SqlEnumFormat.Integer) == SqlEnumFormat.String)
         {
             return (value?.ToString(), typeof(string));
         }
 
-        var underlyingType = Enum.GetUnderlyingType(effectiveType);
+        var underlyingType = ParameterTypeTraits<T>.UnderlyingEnumType!;
         return (
             value is not null ? Convert.ChangeType(value, underlyingType, CultureInfo.InvariantCulture) : null,
             underlyingType);

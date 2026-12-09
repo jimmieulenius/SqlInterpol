@@ -80,6 +80,89 @@ public partial class SqlAotInterceptorGenerator
     }
 
     /// <summary>
+    /// Detects 1D arrays and generic <see cref="System.Collections.Generic.IEnumerable{T}"/> collections
+    /// whose element type <c>T</c> is a direct scalar parameter type (excluding <c>string</c>, <c>byte[]</c>,
+    /// and SQL fragment/entity/modifier interfaces).
+    /// </summary>
+    private static bool TryGetDirectScalarCollectionElementType(ITypeSymbol? type, out ITypeSymbol elementType)
+    {
+        elementType = null!;
+        if (type is null || type.TypeKind == TypeKind.Error)
+            return false;
+
+        if (type.SpecialType == SpecialType.System_String)
+            return false;
+
+        if (type is IArrayTypeSymbol arrayType)
+        {
+            if (arrayType.Rank != 1 || arrayType.ElementType.SpecialType == SpecialType.System_Byte)
+                return false;
+
+            if (IsDirectScalarParameterType(arrayType.ElementType))
+            {
+                elementType = arrayType.ElementType;
+                return true;
+            }
+            return false;
+        }
+
+        if (IsSqlEngineInterface(type))
+            return false;
+
+        foreach (var iface in type.AllInterfaces)
+        {
+            if (IsSqlEngineInterface(iface))
+                return false;
+        }
+
+        ITypeSymbol? candidate = null;
+
+        if (type is INamedTypeSymbol namedSelf &&
+            namedSelf.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T &&
+            namedSelf.TypeArguments.Length == 1)
+        {
+            candidate = namedSelf.TypeArguments[0];
+        }
+        else
+        {
+            foreach (var iface in type.AllInterfaces)
+            {
+                if (iface.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IEnumerable_T &&
+                    iface.TypeArguments.Length == 1)
+                {
+                    if (candidate is not null && !SymbolEqualityComparer.Default.Equals(candidate, iface.TypeArguments[0]))
+                    {
+                        return false;
+                    }
+                    candidate = iface.TypeArguments[0];
+                }
+            }
+        }
+
+        if (candidate is not null && IsDirectScalarParameterType(candidate))
+        {
+            elementType = candidate;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsSqlEngineInterface(ITypeSymbol type)
+    {
+        var ns = type.ContainingNamespace?.ToDisplayString();
+        if (ns is null || (!ns.Equals("SqlInterpol", System.StringComparison.Ordinal) &&
+                           !ns.StartsWith("SqlInterpol.", System.StringComparison.Ordinal)))
+        {
+            return false;
+        }
+
+        return type.Name is "ISqlFragment" or "ISqlCollectionFragment" or "ISqlEntityBase"
+            or "ISqlDeclaration" or "ISqlReference" or "ISqlRenderModifier"
+            or "ISqlExpandable" or "ISqlQuery" or "ISqlQueryFragment";
+    }
+
+    /// <summary>
     /// Verifies that <paramref name="type"/> (and all containing/generic argument types) is accessible from
     /// the generated <c>SqlInterpol.Generators.Generated.AotInterceptors</c> class in the same assembly.
     /// </summary>
@@ -363,16 +446,252 @@ public partial class SqlAotInterceptorGenerator
             }
         }
 
-        string kind = explicitKind ?? FormatDialectKindName(dialectType.Name);
+        string kind = explicitKind ?? ResolveDialectKindName(dialectType);
         return new DialectQuoteInfo(kind, openQuote, closeQuote, supportsSchemas);
     }
 
-    private static string FormatDialectKindName(string typeName)
+    private static string ResolveDialectKindName(INamedTypeSymbol dialectType)
     {
-        if (typeName.EndsWith("SqlDialect", StringComparison.Ordinal) && typeName.Length > 10)
-            return typeName.Substring(0, typeName.Length - 10);
-        if (typeName.EndsWith("Dialect", StringComparison.Ordinal) && typeName.Length > 7)
-            return typeName.Substring(0, typeName.Length - 7);
-        return typeName;
+        var typeName = dialectType.Name;
+        string? withoutDialect = typeName.EndsWith("Dialect", StringComparison.Ordinal) && typeName.Length > 7
+            ? typeName.Substring(0, typeName.Length - 7)
+            : null;
+        string? withoutSqlDialect = typeName.EndsWith("SqlDialect", StringComparison.Ordinal) && typeName.Length > 10
+            ? typeName.Substring(0, typeName.Length - 10)
+            : null;
+
+        // Match against SqlDialectKind static properties if defined on SqlInterpol.Dialects.SqlDialectKind
+        var kindStruct = dialectType.ContainingAssembly?.GetTypeByMetadataName("SqlInterpol.Dialects.SqlDialectKind");
+        if (kindStruct is not null)
+        {
+            if (withoutDialect is not null && kindStruct.GetMembers(withoutDialect).Length > 0)
+                return withoutDialect;
+            if (withoutSqlDialect is not null && kindStruct.GetMembers(withoutSqlDialect).Length > 0)
+                return withoutSqlDialect;
+        }
+
+        return withoutSqlDialect ?? withoutDialect ?? typeName;
+    }
+
+    private static string SanitizeIdentifier(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return "entity";
+        var sb = new System.Text.StringBuilder(name.Length);
+        for (int i = 0; i < name.Length; i++)
+        {
+            char c = name[i];
+            if (char.IsLetterOrDigit(c) || c == '_')
+                sb.Append(c);
+        }
+        return sb.Length > 0 ? sb.ToString() : "entity";
+    }
+
+    internal sealed class HoistedEntityUsage
+    {
+        public List<string> ReferencedOrder { get; } = new();
+        public HashSet<string> NeedsAlias { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> NeedsRuntimePrefix { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> NeedsEntityInstance { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> HasDynamicAliasHole { get; } = new(StringComparer.Ordinal);
+
+        public bool CanHoistAlias(string varName, SqlAotAnalysisResult analysis) =>
+            !HasDynamicAliasHole.Contains(varName) &&
+            !analysis.InlineAliases.ContainsKey(varName) &&
+            !analysis.InlineAliasesFromHoles.ContainsKey(varName);
+    }
+
+    private static HoistedEntityUsage CollectEntityUsage(
+        InterpolatedStringExpressionSyntax interpolatedString,
+        CompileTimeQueryContext queryContext,
+        SqlAotAnalysisResult analysis)
+    {
+        var usage = new HoistedEntityUsage();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var contents = interpolatedString.Contents;
+
+        string currentSqlClause = "UNKNOWN";
+        string? activeTextReplacement = null;
+        bool expectsAlias = false;
+
+        void TrackOrdered(string varName)
+        {
+            if (seen.Add(varName))
+                usage.ReferencedOrder.Add(varName);
+        }
+
+        for (int i = 0; i < contents.Count; i++)
+        {
+            var content = contents[i];
+            if (content is InterpolatedStringTextSyntax textContent)
+            {
+                var rawText = textContent.TextToken.ValueText;
+                if (activeTextReplacement != null)
+                {
+                    rawText = activeTextReplacement;
+                    activeTextReplacement = null;
+                }
+
+                var trimmed = rawText.TrimEnd();
+                expectsAlias = trimmed.EndsWith(SqlKeyword.As.Value, StringComparison.OrdinalIgnoreCase) &&
+                    (trimmed.Length == SqlKeyword.As.Value.Length ||
+                     !char.IsLetterOrDigit(trimmed[trimmed.Length - (SqlKeyword.As.Value.Length + 1)]));
+
+                var upperText = rawText.ToUpperInvariant();
+                int maxIdx = -1;
+                SqlKeyword? matchedKeyword = null;
+                foreach (var kw in SqlKeyword.AllOrdered)
+                {
+                    if (!kw.IsClause) continue;
+                    int idx = upperText.LastIndexOf(kw.Value);
+                    if (idx > maxIdx)
+                    {
+                        maxIdx = idx;
+                        matchedKeyword = kw;
+                    }
+                }
+                if (matchedKeyword != null)
+                    currentSqlClause = matchedKeyword.ClauseGroup;
+            }
+            else if (content is InterpolationSyntax interpolation)
+            {
+                ExpressionSyntax baseExpr = interpolation.Expression;
+                string? explicitExtensionMode = null;
+                UnwrapRenderExtension(ref baseExpr, ref explicitExtensionMode);
+
+                string? format = explicitExtensionMode ?? interpolation.FormatClause?.FormatStringToken.ValueText;
+                bool isAliasHole = expectsAlias || string.Equals(format, "alias", StringComparison.OrdinalIgnoreCase);
+                bool isBaseHole = string.Equals(format, "col", StringComparison.OrdinalIgnoreCase) ||
+                                  string.Equals(format, "base", StringComparison.OrdinalIgnoreCase);
+                expectsAlias = false;
+
+                string? propertyName = null;
+                string? entityIdentifier = null;
+
+                if (baseExpr is MemberAccessExpressionSyntax holeMemberAccess &&
+                    holeMemberAccess.Expression is IdentifierNameSyntax identifier &&
+                    queryContext.Entities.ContainsKey(identifier.Identifier.Text))
+                {
+                    propertyName = holeMemberAccess.Name.Identifier.Text;
+                    entityIdentifier = identifier.Identifier.Text;
+                }
+                else if (baseExpr is InvocationExpressionSyntax inv &&
+                         inv.Expression is MemberAccessExpressionSyntax innerInvMa &&
+                         innerInvMa.Name.Identifier.Text == "Column" &&
+                         innerInvMa.Expression is IdentifierNameSyntax invIdent &&
+                         queryContext.Entities.ContainsKey(invIdent.Identifier.Text) &&
+                         inv.ArgumentList.Arguments.Count == 1 &&
+                         inv.ArgumentList.Arguments[0].Expression is LiteralExpressionSyntax lit)
+                {
+                    propertyName = lit.Token.ValueText;
+                    entityIdentifier = invIdent.Identifier.Text;
+                }
+
+                if (propertyName != null && entityIdentifier != null)
+                {
+                    if (queryContext.SubqueryEntities.Contains(entityIdentifier))
+                        continue;
+
+                    if (analysis.InlinePropertyAliases.ContainsKey(i) && string.IsNullOrEmpty(format) &&
+                        analysis.ReplacementForNextText.TryGetValue(i, out var rep))
+                    {
+                        activeTextReplacement = rep;
+                    }
+
+                    bool hasInline = analysis.InlineAliases.ContainsKey(entityIdentifier) ||
+                                     analysis.InlineAliasesFromHoles.ContainsKey(entityIdentifier);
+
+                    if (!isAliasHole && !isBaseHole && currentSqlClause != SqlKeyword.Insert.Value && !hasInline)
+                    {
+                        TrackOrdered(entityIdentifier);
+                        usage.NeedsAlias.Add(entityIdentifier);
+                        usage.NeedsRuntimePrefix.Add(entityIdentifier);
+                    }
+                }
+                else if (baseExpr is IdentifierNameSyntax singleIdentifier &&
+                         queryContext.Entities.TryGetValue(singleIdentifier.Identifier.Text, out var tableDecl))
+                {
+                    var varName = tableDecl.VariableName;
+                    if (queryContext.SubqueryEntities.Contains(varName))
+                        continue;
+
+                    string prevUpperText = "";
+                    if (i > 0 && contents[i - 1] is InterpolatedStringTextSyntax prevTextSyntax)
+                        prevUpperText = prevTextSyntax.TextToken.ValueText.ToUpperInvariant();
+
+                    bool isDeleteFrom = currentSqlClause == SqlKeyword.From.Value &&
+                                        prevUpperText.LastIndexOf(SqlKeyword.Delete.Value) > prevUpperText.LastIndexOf(SqlKeyword.Select.Value);
+
+                    if (currentSqlClause == SqlKeyword.Insert.Value || currentSqlClause == SqlKeyword.Update.Value || isDeleteFrom)
+                        continue;
+
+                    string? inlineAlias = null;
+                    if ((analysis.InlineAliases.TryGetValue(varName, out inlineAlias) ||
+                         analysis.InlineAliasesFromHoles.TryGetValue(varName, out inlineAlias)) &&
+                        string.IsNullOrEmpty(format))
+                    {
+                        if (analysis.ReplacementForNextText.TryGetValue(i, out var rep))
+                            activeTextReplacement = rep;
+                    }
+
+                    bool isFollowedByExplicitAliasHole = false;
+                    if (string.IsNullOrEmpty(format) && inlineAlias == null &&
+                        i + 1 < contents.Count && contents[i + 1] is InterpolatedStringTextSyntax nextTxt)
+                    {
+                        var ntTrimmed = nextTxt.TextToken.ValueText.TrimEnd();
+                        bool endsWithAs = ntTrimmed.EndsWith(SqlKeyword.As.Value, StringComparison.OrdinalIgnoreCase) &&
+                            (ntTrimmed.Length == SqlKeyword.As.Value.Length ||
+                             !char.IsLetterOrDigit(ntTrimmed[ntTrimmed.Length - (SqlKeyword.As.Value.Length + 1)]));
+
+                        if (endsWithAs && i + 2 < contents.Count && contents[i + 2] is InterpolationSyntax nextAliasHole)
+                        {
+                            ExpressionSyntax nextAliasExpr = nextAliasHole.Expression;
+                            string? nextAliasExtMode = null;
+                            UnwrapRenderExtension(ref nextAliasExpr, ref nextAliasExtMode);
+                            string? nextAliasFmt = nextAliasExtMode ?? nextAliasHole.FormatClause?.FormatStringToken.ValueText;
+
+                            isFollowedByExplicitAliasHole =
+                                nextAliasExpr is IdentifierNameSyntax nhAliasId &&
+                                nhAliasId.Identifier.Text == varName &&
+                                string.Equals(nextAliasFmt, "alias", StringComparison.OrdinalIgnoreCase);
+                        }
+                    }
+
+                    bool isColumnsExpansion =
+                        string.Equals(format, "columns", StringComparison.OrdinalIgnoreCase) ||
+                        (string.IsNullOrEmpty(format) && (currentSqlClause == SqlKeyword.Select.Value || currentSqlClause == SqlKeyword.Returning.Value));
+
+                    if (isColumnsExpansion)
+                    {
+                        if (inlineAlias == null)
+                        {
+                            TrackOrdered(varName);
+                            usage.NeedsAlias.Add(varName);
+                        }
+                    }
+                    else if (inlineAlias != null && string.IsNullOrEmpty(format))
+                    {
+                        TrackOrdered(varName);
+                        usage.NeedsEntityInstance.Add(varName);
+                    }
+                    else if (isAliasHole)
+                    {
+                        if (inlineAlias == null)
+                            usage.HasDynamicAliasHole.Add(varName);
+                    }
+                    else if (string.Equals(format, "base", StringComparison.OrdinalIgnoreCase) || isFollowedByExplicitAliasHole)
+                    {
+                        // Base-only table emission requires neither runtime alias nor entity instance.
+                    }
+                    else
+                    {
+                        TrackOrdered(varName);
+                        usage.NeedsAlias.Add(varName);
+                        usage.NeedsEntityInstance.Add(varName);
+                    }
+                }
+            }
+        }
+
+        return usage;
     }
 }

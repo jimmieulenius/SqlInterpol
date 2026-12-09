@@ -43,8 +43,7 @@ public class SqLiteDialect : SqlDialectBase
         return QuoteIdentifier(table);
     }
     
-    /// <inheritdoc />
-    public override IReadOnlySet<SqlFeature> SupportedFeatures => FrozenSet.ToFrozenSet(
+    private static readonly FrozenSet<SqlFeature> _supportedFeatures = FrozenSet.ToFrozenSet(
         [
             SqlFeature.Returning,
             SqlFeature.OnConflict,
@@ -53,6 +52,9 @@ public class SqLiteDialect : SqlDialectBase
             SqlFeature.MultiTableDelete,
             SqlFeature.Call
         ]);
+
+    /// <inheritdoc />
+    public override IReadOnlySet<SqlFeature> SupportedFeatures => _supportedFeatures;
 
     /// <summary>
     /// Injects the SQLite-specific syntax rewriter into the segment processing pipeline.

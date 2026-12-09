@@ -198,6 +198,8 @@ public record SqlInterpolOptions
         }
     }
 
+    internal bool HasMappings => _mappings is { Count: > 0 };
+
     internal bool HasMetadataOrMappings => _metadata is not null || _mappings is { Count: > 0 };
 
     /// <summary>

@@ -90,4 +90,18 @@ public interface ISqlGeneratorBuilder
     /// <param name="variableName">The C# local variable name (e.g., <c>"p"</c>).</param>
     /// <returns>The fallback alias string, or an empty string if not resolvable.</returns>
     string ResolveFallbackAlias(string variableName);
+
+    /// <summary>
+    /// Retrieves the scoped entity registered under <paramref name="variableName"/> without allocating segments.
+    /// </summary>
+    SqlInterpol.Schema.ISqlEntityBase? TryGetScopedEntity(string variableName) => null;
+
+    /// <summary>
+    /// Resolves both the scoped entity and its effective SQL alias in a single lookup.
+    /// </summary>
+    SqlInterpol.Schema.ISqlEntityBase? ResolveEntity(string variableName, bool wasAutoAliased, bool isDmlQuery, out string resolvedAlias)
+    {
+        resolvedAlias = isDmlQuery && wasAutoAliased ? string.Empty : ResolveAlias(variableName, string.Empty, wasAutoAliased);
+        return TryGetScopedEntity(variableName);
+    }
 }

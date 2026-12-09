@@ -36,8 +36,7 @@ public class MySqlDialect : SqlDialectBase
     /// <inheritdoc />
     public override string ParameterPrefix => "@p";
     
-    /// <inheritdoc />
-    public override IReadOnlySet<SqlFeature> SupportedFeatures => FrozenSet.ToFrozenSet(
+    private static readonly FrozenSet<SqlFeature> _supportedFeatures = FrozenSet.ToFrozenSet(
         [
             SqlFeature.ForUpdate,
             SqlFeature.MultiTableUpdate,
@@ -50,6 +49,9 @@ public class MySqlDialect : SqlDialectBase
             SqlFeature.Schemas,
             SqlFeature.Call
         ]);
+
+    /// <inheritdoc />
+    public override IReadOnlySet<SqlFeature> SupportedFeatures => _supportedFeatures;
     
     /// <inheritdoc />
     public override int QueryParametersMaxCount => 65535;

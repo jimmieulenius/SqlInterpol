@@ -33,8 +33,7 @@ public class PostgreSqlDialect : SqlDialectBase
 
     private static readonly string[] PostgresSymbols = ["->>", "->", "@>", "<@"];
 
-    /// <inheritdoc />
-    public override IReadOnlySet<SqlFeature> SupportedFeatures => FrozenSet.ToFrozenSet(
+    private static readonly FrozenSet<SqlFeature> _supportedFeatures = FrozenSet.ToFrozenSet(
         [
             SqlFeature.ForUpdate,
             SqlFeature.ForShare,
@@ -48,6 +47,9 @@ public class PostgreSqlDialect : SqlDialectBase
             SqlFeature.Schemas,
             SqlFeature.Call
         ]);
+
+    /// <inheritdoc />
+    public override IReadOnlySet<SqlFeature> SupportedFeatures => _supportedFeatures;
 
     /// <inheritdoc />
     public override int QueryParametersMaxCount => 65535;

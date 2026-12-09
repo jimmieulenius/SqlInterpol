@@ -35,8 +35,7 @@ public class SqlServerDialect : SqlDialectBase
     /// <inheritdoc />
     public override string ParameterPrefix => "@p";
     
-    /// <inheritdoc />
-    public override IReadOnlySet<SqlFeature> SupportedFeatures => FrozenSet.ToFrozenSet(
+    private static readonly FrozenSet<SqlFeature> _supportedFeatures = FrozenSet.ToFrozenSet(
         [
             SqlFeature.ForUpdate,
             SqlFeature.ForShare,
@@ -49,6 +48,9 @@ public class SqlServerDialect : SqlDialectBase
             SqlFeature.UpdateAs,
             SqlFeature.Schemas
         ]);
+
+    /// <inheritdoc />
+    public override IReadOnlySet<SqlFeature> SupportedFeatures => _supportedFeatures;
     
     /// <inheritdoc />
     public override int QueryParametersMaxCount => 2099;

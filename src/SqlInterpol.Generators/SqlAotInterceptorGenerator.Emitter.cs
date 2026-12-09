@@ -25,7 +25,6 @@ public partial class SqlAotInterceptorGenerator
         sb.AppendLine("using System;");
         sb.AppendLine("using System.Runtime.CompilerServices;");
         sb.AppendLine("using SqlInterpol;");
-        
         sb.AppendLine("using SqlInterpol.Configuration;");
         sb.AppendLine("using SqlInterpol.Execution;");
         sb.AppendLine("using SqlInterpol.Infrastructure;");
@@ -91,7 +90,7 @@ public partial class SqlAotInterceptorGenerator
                 {
                     if (appendCall.MethodName == "AppendLine")
                         sb.AppendLine("            genDb.AppendLiteral(\"\\n\");");
-                    
+
                     sb.AppendLine("            return builder;");
                     sb.AppendLine("        }");
                     continue;
@@ -101,10 +100,9 @@ public partial class SqlAotInterceptorGenerator
                 if (firstArg is InterpolatedStringExpressionSyntax interpolatedString)
                 {
                     var analysis = AnalyzeContents(interpolatedString, queryContext, semanticModel);
-                    
+
                     if (analysis.RequiresJitFallback)
                     {
-                        // Emit Roslyn Diagnostic so the developer knows the query is falling back to JIT
                         string reason = analysis switch
                         {
                             { HasWindowFunction: true } => "a window function (OVER)",
@@ -121,35 +119,55 @@ public partial class SqlAotInterceptorGenerator
                             reason));
 
                         sb.AppendLine("            builder.Append(ref handler); // JIT Dynamic Fallback");
-                        
+
                         if (appendCall.MethodName == "AppendLine")
                             sb.AppendLine("            genDb.AppendLiteral(\"\\n\");");
-                        
+
                         sb.AppendLine("            return builder;");
                         sb.AppendLine("        }");
                         sb.AppendLine("");
                         continue;
                     }
 
+                    var entityUsage = CollectEntityUsage(interpolatedString, queryContext, analysis);
+
                     sb.AppendLine("            genDb.IsAotIntercepted = true;");
                     if (analysis.RequiresPipeline)
                         sb.AppendLine("            genDb.MarkRequiresPipeline();");
                     sb.AppendLine("            var ctx = genDb.Context;");
-                    
-                    // FIX: Unbox the strictly non-nullable options!
                     sb.AppendLine("            var options = ctx.Options.Value;");
-                    
                     sb.AppendLine("            var dialect = ctx.Dialect;");
                     sb.AppendLine("            string dialectKind = dialect.Kind.Value;");
                     sb.AppendLine("            var layout = options.CollectionLayout;");
                     sb.AppendLine("            int indentSize = options.IndentSize;");
                     sb.AppendLine("            bool autoAliasing = options.EntityAutoAliasing;");
+
+                    string isDmlLiteral = analysis.IsDmlQuery ? "true" : "false";
+                    foreach (var varName in entityUsage.ReferencedOrder)
+                    {
+                        if (!queryContext.Entities.TryGetValue(varName, out var decl)) continue;
+                        string safeId = SanitizeIdentifier(varName);
+                        string wasAutoLiteral = decl.WasAutoAliased ? "true" : "false";
+
+                        if (entityUsage.CanHoistAlias(varName, analysis) && entityUsage.NeedsAlias.Contains(varName))
+                        {
+                            if (entityUsage.NeedsEntityInstance.Contains(varName))
+                                sb.AppendLine($"            var __ent_{safeId} = genDb.ResolveEntity(\"{Escape(varName)}\", {wasAutoLiteral}, {isDmlLiteral}, out string __alias_{safeId});");
+                            else
+                                sb.AppendLine($"            _ = genDb.ResolveEntity(\"{Escape(varName)}\", {wasAutoLiteral}, {isDmlLiteral}, out string __alias_{safeId});");
+                        }
+                        else if (entityUsage.NeedsEntityInstance.Contains(varName) && !entityUsage.HasDynamicAliasHole.Contains(varName))
+                        {
+                            sb.AppendLine($"            var __ent_{safeId} = genDb.TryGetScopedEntity(\"{Escape(varName)}\");");
+                        }
+                    }
+
                     sb.AppendLine();
                     sb.AppendLine("            try");
                     sb.AppendLine("            {");
-                    sb.AppendLine($"                switch (dialectKind)");
+                    sb.AppendLine("                switch (dialectKind)");
                     sb.AppendLine("                {");
-                    
+
                     bool hasSchemaEntities = queryContext.Entities.Values.Any(static e => e.MappedSchemaName != null);
                     var groupedCases = new List<(List<string> Labels, DialectQuoteInfo Quotes)>();
                     var groupIndexByKey = new Dictionary<(string Open, string Close, int SchemaMode), int>();
@@ -176,11 +194,11 @@ public partial class SqlAotInterceptorGenerator
 
                     for (int g = 0; g < groupedCases.Count; g++)
                     {
-                        EmitDialectSwitchCase(sb, groupedCases[g].Labels, interpolatedString, queryContext, analysis, semanticModel, groupedCases[g].Quotes);
+                        EmitDialectSwitchCase(sb, groupedCases[g].Labels, interpolatedString, queryContext, analysis, entityUsage, semanticModel, groupedCases[g].Quotes);
                     }
 
-                    EmitDialectSwitchCase(sb, null, interpolatedString, queryContext, analysis, semanticModel, new DialectQuoteInfo("RUNTIME", "\"", "\"", null));
-                    
+                    EmitDialectSwitchCase(sb, null, interpolatedString, queryContext, analysis, entityUsage, semanticModel, new DialectQuoteInfo("RUNTIME", "\"", "\"", null));
+
                     sb.AppendLine("                }");
                     sb.AppendLine("            }");
                     sb.AppendLine("            finally");
@@ -207,7 +225,7 @@ public partial class SqlAotInterceptorGenerator
                 sb.AppendLine("        }");
                 sb.AppendLine("");
             }
-            
+
             uniqueEntitiesFound += queryContext.Entities.Count;
         }
 
@@ -218,11 +236,19 @@ public partial class SqlAotInterceptorGenerator
 // Active AOT Target Dialects: {string.Join(", ", targetDialects.Select(static d => d.Kind))}
 // Found {uniqueEntitiesFound} tracked db.Entity() declarations.
 // Found {uniqueAppendsFound} unique Append/AppendLine calls to intercept.");
-        
+
         spc.AddSource("AotInterceptors.g.cs", sb.ToString());
     }
 
-    private static void EmitDialectSwitchCase(StringBuilder sb, IReadOnlyList<string>? caseLabels, InterpolatedStringExpressionSyntax interpolatedString, CompileTimeQueryContext queryContext, SqlAotAnalysisResult analysis, SemanticModel semanticModel, DialectQuoteInfo quotes)
+    private static void EmitDialectSwitchCase(
+        StringBuilder sb,
+        IReadOnlyList<string>? caseLabels,
+        InterpolatedStringExpressionSyntax interpolatedString,
+        CompileTimeQueryContext queryContext,
+        SqlAotAnalysisResult analysis,
+        HoistedEntityUsage entityUsage,
+        SemanticModel semanticModel,
+        DialectQuoteInfo quotes)
     {
         bool isRuntime = caseLabels == null;
 
@@ -263,21 +289,43 @@ public partial class SqlAotInterceptorGenerator
             return $"{QuoteIdRaw(sch)}.{quotedTbl}";
         }
 
-        string QuoteId(string id) => isRuntime 
-            ? $"dialect.QuoteIdentifier(\"{Escape(id)}\")" 
+        string QuoteId(string id) => isRuntime
+            ? $"dialect.QuoteIdentifier(\"{Escape(id)}\")"
             : $"\"{Escape(QuoteIdRaw(id))}\"";
-        
+
         string QuoteEnt(string tbl, string? sch) => !CanInlineEntity(sch)
-            ? $"dialect.QuoteEntityName(\"{Escape(tbl)}\", {(sch == null ? "null" : $"\"{Escape(sch)}\"")})" 
+            ? $"dialect.QuoteEntityName(\"{Escape(tbl)}\", {(sch == null ? "null" : $"\"{Escape(sch)}\"")})"
             : $"\"{Escape(QuoteEntRaw(tbl, sch))}\"";
-            
-        string QuoteVar(string varName) => isRuntime 
-            ? $"dialect.QuoteIdentifier({varName})" 
+
+        string QuoteEntWithDot(string tbl, string? sch) => !CanInlineEntity(sch)
+            ? $"({QuoteEnt(tbl, sch)} + \".\")"
+            : $"\"{Escape(QuoteEntRaw(tbl, sch))}.\"";
+
+        string QuoteVar(string varName) => isRuntime
+            ? $"dialect.QuoteIdentifier({varName})"
             : $"(\"{Escape(quotes.OpenQuote)}\" + {varName} + \"{Escape(quotes.CloseQuote)}\")";
 
-        StringBuilder compileTimeBuffer = new StringBuilder();
+        string QuoteVarWithDot(string varName) => isRuntime
+            ? $"(dialect.QuoteIdentifier({varName}) + \".\")"
+            : $"(\"{Escape(quotes.OpenQuote)}\" + {varName} + \"{Escape(quotes.CloseQuote)}.\")";
 
-        Action flushLiteral = () =>
+        // Hoist per-entity column prefix once per dialect branch
+        foreach (var varName in entityUsage.ReferencedOrder)
+        {
+            if (!entityUsage.NeedsRuntimePrefix.Contains(varName) || !entityUsage.CanHoistAlias(varName, analysis))
+                continue;
+            if (!queryContext.Entities.TryGetValue(varName, out var decl))
+                continue;
+
+            string safeId = SanitizeIdentifier(varName);
+            string unaliasedPrefix = QuoteEntWithDot(decl.MappedTableName, decl.MappedSchemaName);
+            string aliasedPrefix = QuoteVarWithDot($"__alias_{safeId}");
+            sb.AppendLine($"                    string __prefix_{safeId} = string.IsNullOrEmpty(__alias_{safeId}) ? {unaliasedPrefix} : {aliasedPrefix};");
+        }
+
+        var compileTimeBuffer = new StringBuilder();
+
+        void FlushLiteral()
         {
             if (compileTimeBuffer.Length > 0)
             {
@@ -285,15 +333,15 @@ public partial class SqlAotInterceptorGenerator
                 sb.AppendLine($"                    genDb.AppendLiteral(\"{text}\");");
                 compileTimeBuffer.Clear();
             }
-        };
-        
-        Action<string> appendLiteral = (text) => compileTimeBuffer.Append(text);
+        }
 
-        Action<string> appendDynamic = (expr) =>
+        void AppendLiteral(string text) => compileTimeBuffer.Append(text);
+
+        void AppendDynamic(string expr)
         {
-            flushLiteral();
+            FlushLiteral();
             sb.AppendLine($"                    genDb.AppendRaw({expr});");
-        };
+        }
 
         var contents = interpolatedString.Contents;
 
@@ -304,7 +352,7 @@ public partial class SqlAotInterceptorGenerator
             if (content is InterpolatedStringTextSyntax textContent2)
             {
                 var rawText = textContent2.TextToken.ValueText;
-                
+
                 if (activeTextReplacement != null)
                 {
                     rawText = activeTextReplacement;
@@ -345,16 +393,11 @@ public partial class SqlAotInterceptorGenerator
                 {
                     ExpressionSyntax nextExpr = nextHole.Expression;
                     string? nextExplicitMode = null;
-                    
+
                     UnwrapRenderExtension(ref nextExpr, ref nextExplicitMode);
                     string? nextFormat = nextExplicitMode ?? nextHole.FormatClause?.FormatStringToken.ValueText;
-                    
-                    bool isEntityHole = false;
-                    
-                    if (nextExpr is IdentifierNameSyntax nId && queryContext.Entities.ContainsKey(nId.Identifier.Text))
-                    {
-                        isEntityHole = true;
-                    }
+
+                    bool isEntityHole = nextExpr is IdentifierNameSyntax nId && queryContext.Entities.ContainsKey(nId.Identifier.Text);
 
                     if (isEntityHole && (string.Equals(nextFormat, "columns", StringComparison.OrdinalIgnoreCase) || (string.IsNullOrEmpty(nextFormat) && (currentSqlClause == SqlKeyword.Select.Value || currentSqlClause == SqlKeyword.Returning.Value))))
                     {
@@ -372,7 +415,7 @@ public partial class SqlAotInterceptorGenerator
                     nextRequiresHorizontalSpace = false;
                 }
 
-                appendLiteral(rawText);
+                AppendLiteral(rawText);
             }
             else if (content is InterpolationSyntax interpolation)
             {
@@ -382,7 +425,7 @@ public partial class SqlAotInterceptorGenerator
                 UnwrapRenderExtension(ref baseExpr, ref explicitExtensionMode);
 
                 string? format = explicitExtensionMode ?? interpolation.FormatClause?.FormatStringToken.ValueText;
-                
+
                 bool isAliasHole = expectsAlias || string.Equals(format, "alias", StringComparison.OrdinalIgnoreCase);
                 bool isBaseHole = string.Equals(format, "col", StringComparison.OrdinalIgnoreCase) || string.Equals(format, "base", StringComparison.OrdinalIgnoreCase);
                 expectsAlias = false;
@@ -412,90 +455,68 @@ public partial class SqlAotInterceptorGenerator
                 if (propertyName != null && entityIdentifier != null)
                 {
                     var entityDecl = queryContext.Entities[entityIdentifier];
-                    
+
                     if (queryContext.SubqueryEntities.Contains(entityDecl.VariableName))
                     {
-                        flushLiteral();
-                        hasDeferredHoleInThisCall = true; // prop-subquery
-                        sb.AppendLine($"                    // AOT Mapped Property Subquery/Dynamic Fallback: {entityDecl.VariableName}");
+                        FlushLiteral();
+                        hasDeferredHoleInThisCall = true;
                         sb.AppendLine($"                    genDb.AppendSegment(handler.GetSegment({segmentIndex}));");
                         segmentIndex++;
-                        continue; 
+                        continue;
                     }
 
-                    if (analysis.InlinePropertyAliases.TryGetValue(i, out var propAlias) && string.IsNullOrEmpty(format))
+                    if (analysis.InlinePropertyAliases.ContainsKey(i) && string.IsNullOrEmpty(format))
                     {
                         if (analysis.ReplacementForNextText.TryGetValue(i, out var rep))
-                            activeTextReplacement = rep; 
+                            activeTextReplacement = rep;
                     }
 
                     var colMap = entityDecl.Columns.FirstOrDefault(c => c.PropertyName == propertyName);
                     var columnName = colMap != null ? colMap.ColumnName : propertyName;
-                    
-                    string wasAuto = entityDecl.WasAutoAliased.ToString().ToLower();
 
                     if (isAliasHole)
                     {
-                        sb.AppendLine($"                    // AOT Mapped Property Alias: {propertyName}");
-                        if (isRuntime) appendDynamic(QuoteId(propertyName));
-                        else appendLiteral(QuoteIdRaw(propertyName));
+                        if (isRuntime) AppendDynamic(QuoteId(propertyName));
+                        else AppendLiteral(QuoteIdRaw(propertyName));
                     }
                     else if (isBaseHole || currentSqlClause == SqlKeyword.Insert.Value)
                     {
-                        sb.AppendLine($"                    // AOT Mapped Property (Unprefixed): {entityDecl.VariableName}.{propertyName} -> {columnName}");
-                        if (isRuntime) appendDynamic(QuoteId(columnName));
-                        else appendLiteral(QuoteIdRaw(columnName));
+                        if (isRuntime) AppendDynamic(QuoteId(columnName));
+                        else AppendLiteral(QuoteIdRaw(columnName));
+                    }
+                    else if (analysis.InlineAliases.TryGetValue(entityDecl.VariableName, out var inlineAlias) ||
+                             analysis.InlineAliasesFromHoles.TryGetValue(entityDecl.VariableName, out inlineAlias))
+                    {
+                        if (isRuntime) AppendDynamic($"{QuoteId(inlineAlias)} + \".\" + {QuoteId(columnName)}");
+                        else AppendLiteral($"{QuoteIdRaw(inlineAlias)}.{QuoteIdRaw(columnName)}");
+                    }
+                    else if (entityUsage.CanHoistAlias(entityDecl.VariableName, analysis))
+                    {
+                        string safeId = SanitizeIdentifier(entityDecl.VariableName);
+                        FlushLiteral();
+                        sb.AppendLine($"                    genDb.AppendRaw(__prefix_{safeId});");
+                        if (isRuntime) sb.AppendLine($"                    genDb.AppendRaw({QuoteId(columnName)});");
+                        else AppendLiteral(QuoteIdRaw(columnName));
                     }
                     else
                     {
-                        sb.AppendLine($"                    // AOT Mapped Property: {entityDecl.VariableName}.{propertyName} -> {columnName}");
-                        
-                        if (analysis.InlineAliases.TryGetValue(entityDecl.VariableName, out var inlineAlias) ||
-                            analysis.InlineAliasesFromHoles.TryGetValue(entityDecl.VariableName, out inlineAlias))
-                        {
-                            if (isRuntime) appendDynamic($"{QuoteId(inlineAlias)} + \".\" + {QuoteId(columnName)}");
-                            else appendLiteral($"{QuoteIdRaw(inlineAlias)}.{QuoteIdRaw(columnName)}");
-                        }
-                        else
-                        {
-                            flushLiteral();
-                            sb.AppendLine($"                    bool suppressAutoAlias_{segmentIndex} = {analysis.IsDmlQuery.ToString().ToLower()} && {wasAuto};");
-                            sb.AppendLine($"                    string resolvedAlias_{segmentIndex} = suppressAutoAlias_{segmentIndex} ? \"\" : genDb.ResolveAlias(\"{Escape(entityDecl.VariableName)}\", \"\", {wasAuto});");
-                            
-                            sb.AppendLine($"                    string finalPrefix_{segmentIndex} = \"\";");
-                            sb.AppendLine($"                    if (!suppressAutoAlias_{segmentIndex})");
-                            sb.AppendLine($"                    {{");
-                            sb.AppendLine($"                        if (!string.IsNullOrEmpty(resolvedAlias_{segmentIndex})) finalPrefix_{segmentIndex} = resolvedAlias_{segmentIndex};");
-                            sb.AppendLine($"                        else");
-                            sb.AppendLine($"                        {{");
-                            sb.AppendLine($"                            var rawObj_{segmentIndex} = handler.GetRawObject({segmentIndex});");
-                            sb.AppendLine($"                            SqlInterpol.Schema.ISqlEntityBase? entBase_{segmentIndex} = rawObj_{segmentIndex} as SqlInterpol.Schema.ISqlEntityBase;");
-                            sb.AppendLine($"                            if (rawObj_{segmentIndex} is SqlInterpol.Schema.ISqlDeclaration decl_{segmentIndex}) entBase_{segmentIndex} = decl_{segmentIndex}.Entity;");
-                            sb.AppendLine($"                            if (entBase_{segmentIndex} != null)");
-                            sb.AppendLine($"                                finalPrefix_{segmentIndex} = entBase_{segmentIndex}.Reference.FallbackAlias ?? \"\";");
-                            sb.AppendLine($"                        }}");
-                            sb.AppendLine($"                    }}");
+                        FlushLiteral();
+                        string wasAuto = entityDecl.WasAutoAliased ? "true" : "false";
+                        bool suppressAuto = analysis.IsDmlQuery && entityDecl.WasAutoAliased;
+                        string resolvedExpr = suppressAuto
+                            ? "\"\""
+                            : $"genDb.ResolveAlias(\"{Escape(entityDecl.VariableName)}\", \"\", {wasAuto})";
 
-                            sb.AppendLine($"                    if (!string.IsNullOrEmpty(finalPrefix_{segmentIndex}))");
-                            sb.AppendLine($"                    {{");
-                            if (isRuntime) sb.AppendLine($"                        genDb.AppendRaw({QuoteVar($"finalPrefix_{segmentIndex}")} + \".\");");
-                            else sb.AppendLine($"                        genDb.AppendRaw(\"{Escape(quotes.OpenQuote)}\" + finalPrefix_{segmentIndex} + \"{Escape(quotes.CloseQuote)}.\");");
-                            sb.AppendLine($"                    }}");
-                            sb.AppendLine($"                    else");
-                            sb.AppendLine($"                    {{");
-                            if (isRuntime) sb.AppendLine($"                        genDb.AppendRaw({QuoteEnt(entityDecl.MappedTableName, entityDecl.MappedSchemaName)} + \".\");");
-                            else sb.AppendLine($"                        genDb.AppendRaw({QuoteEnt(entityDecl.MappedTableName, entityDecl.MappedSchemaName)} + \".\");");
-                            sb.AppendLine($"                    }}");
-                            
-                            if (isRuntime) sb.AppendLine($"                    genDb.AppendRaw({QuoteId(columnName)});");
-                            else sb.AppendLine($"                    genDb.AppendRaw({QuoteId(columnName)});");
-                        }
+                        sb.AppendLine($"                    string resolvedAlias_{segmentIndex} = {resolvedExpr};");
+                        sb.AppendLine($"                    genDb.AppendRaw(string.IsNullOrEmpty(resolvedAlias_{segmentIndex}) ? {QuoteEntWithDot(entityDecl.MappedTableName, entityDecl.MappedSchemaName)} : {QuoteVarWithDot($"resolvedAlias_{segmentIndex}")});");
+                        if (isRuntime) sb.AppendLine($"                    genDb.AppendRaw({QuoteId(columnName)});");
+                        else AppendLiteral(QuoteIdRaw(columnName));
                     }
-                    
+
                     if (analysis.InlinePropertyAliases.TryGetValue(i, out var pAlias) && string.IsNullOrEmpty(format))
                     {
-                        if (isRuntime) appendDynamic($"\" {SqlKeyword.As.Value} \" + {QuoteId(pAlias)}");
-                        else appendLiteral($" {SqlKeyword.As.Value} {QuoteIdRaw(pAlias)}");
+                        if (isRuntime) AppendDynamic($"\" {SqlKeyword.As.Value} \" + {QuoteId(pAlias)}");
+                        else AppendLiteral($" {SqlKeyword.As.Value} {QuoteIdRaw(pAlias)}");
                     }
 
                     segmentIndex++;
@@ -505,41 +526,40 @@ public partial class SqlAotInterceptorGenerator
                 {
                     if (queryContext.SubqueryEntities.Contains(tableDecl.VariableName))
                     {
-                        flushLiteral();
-                        hasDeferredHoleInThisCall = true; // table-subquery
-                        sb.AppendLine($"                    // AOT Mapped Subquery/Dynamic Fallback: {tableDecl.VariableName}");
-                        sb.AppendLine($"                    genDb.AppendSegment(handler.GetSegment({segmentIndex}));");
-                        segmentIndex++;
-                        continue; 
-                    }
-
-                    string prevUpperText = "";
-                    if (i > 0 && contents[i - 1] is InterpolatedStringTextSyntax prevTextSyntax)
-                        prevUpperText = prevTextSyntax.TextToken.ValueText.ToUpperInvariant();
-                        
-                    bool isDeleteFrom = currentSqlClause == SqlKeyword.From.Value && prevUpperText.LastIndexOf(SqlKeyword.Delete.Value) > prevUpperText.LastIndexOf(SqlKeyword.Select.Value);
-
-                    if (currentSqlClause == SqlKeyword.Insert.Value || currentSqlClause == SqlKeyword.Update.Value || isDeleteFrom)
-                    {
-                        flushLiteral();
-                        sb.AppendLine($"                    // AOT Fallback to JIT for DML target entity context registration");
+                        FlushLiteral();
+                        hasDeferredHoleInThisCall = true;
                         sb.AppendLine($"                    genDb.AppendSegment(handler.GetSegment({segmentIndex}));");
                         segmentIndex++;
                         continue;
                     }
 
-                    if ((analysis.InlineAliases.TryGetValue(tableDecl.VariableName, out var inlineAlias) ||
+                    string prevUpperText = "";
+                    if (i > 0 && contents[i - 1] is InterpolatedStringTextSyntax prevTextSyntax)
+                        prevUpperText = prevTextSyntax.TextToken.ValueText.ToUpperInvariant();
+
+                    bool isDeleteFrom = currentSqlClause == SqlKeyword.From.Value && prevUpperText.LastIndexOf(SqlKeyword.Delete.Value) > prevUpperText.LastIndexOf(SqlKeyword.Select.Value);
+
+                    if (currentSqlClause == SqlKeyword.Insert.Value || currentSqlClause == SqlKeyword.Update.Value || isDeleteFrom)
+                    {
+                        FlushLiteral();
+                        sb.AppendLine($"                    genDb.AppendSegment(handler.GetSegment({segmentIndex}));");
+                        segmentIndex++;
+                        continue;
+                    }
+
+                    string? inlineAlias = null;
+                    if ((analysis.InlineAliases.TryGetValue(tableDecl.VariableName, out inlineAlias) ||
                          analysis.InlineAliasesFromHoles.TryGetValue(tableDecl.VariableName, out inlineAlias)) &&
                         string.IsNullOrEmpty(format))
                     {
                         if (analysis.ReplacementForNextText.TryGetValue(i, out var rep))
-                            activeTextReplacement = rep; 
+                            activeTextReplacement = rep;
                     }
-                    
-                    string wasAuto = tableDecl.WasAutoAliased.ToString().ToLower();
 
-                    // Detect {{entity}} AS {{entity:alias}} - the alias follows as literal "AS" + alias hole,
-                    // so we must emit only the base table name here (no ApplyAlias) to avoid a double alias.
+                    string wasAuto = tableDecl.WasAutoAliased ? "true" : "false";
+                    string safeId = SanitizeIdentifier(tableDecl.VariableName);
+                    bool canHoist = entityUsage.CanHoistAlias(tableDecl.VariableName, analysis);
+
                     bool isFollowedByExplicitAliasHole = false;
                     if (string.IsNullOrEmpty(format) && inlineAlias == null)
                     {
@@ -565,9 +585,6 @@ public partial class SqlAotInterceptorGenerator
                         }
                     }
 
-                    // Detect if this entity later appears as an alias hole ({entity:alias}) anywhere in
-                    // the same interpolated string. In that case, keep full AOT and let column-prefix
-                    // inference use the entity fallback alias instead of forcing a JIT segment fallback.
                     bool hasAliasHoleForEntityLater = false;
                     if (string.IsNullOrEmpty(format))
                     {
@@ -590,45 +607,40 @@ public partial class SqlAotInterceptorGenerator
                     }
 
                     if (string.Equals(format, "columns", StringComparison.OrdinalIgnoreCase) ||
-                              (string.IsNullOrEmpty(format) && (currentSqlClause == SqlKeyword.Select.Value || currentSqlClause == SqlKeyword.Returning.Value)))
+                        (string.IsNullOrEmpty(format) && (currentSqlClause == SqlKeyword.Select.Value || currentSqlClause == SqlKeyword.Returning.Value)))
                     {
-                        flushLiteral();
-                        sb.AppendLine($"                    // AOT Mapped Columns: {tableDecl.VariableName}");
-                        
+                        FlushLiteral();
                         sb.AppendLine($"                    string indent_{segmentIndex} = new string(' ', indentSize);");
                         sb.AppendLine($"                    bool omitPrefix_{segmentIndex} = (\"{currentSqlClause}\" == \"{SqlKeyword.Insert.Value}\");");
-                        
-                        sb.AppendLine($"                    bool suppressAutoAlias_{segmentIndex} = {analysis.IsDmlQuery.ToString().ToLower()} && {wasAuto};");
-                        sb.AppendLine($"                    string resolvedAlias_{segmentIndex} = suppressAutoAlias_{segmentIndex} ? \"\" : genDb.ResolveAlias(\"{Escape(tableDecl.VariableName)}\", \"\", {wasAuto});");
+                        sb.AppendLine($"                    bool suppressAutoAlias_{segmentIndex} = {(analysis.IsDmlQuery && tableDecl.WasAutoAliased ? "true" : "false")};");
+
+                        if (inlineAlias == null && canHoist)
+                            sb.AppendLine($"                    string resolvedAlias_{segmentIndex} = __alias_{safeId};");
+                        else
+                            sb.AppendLine($"                    string resolvedAlias_{segmentIndex} = suppressAutoAlias_{segmentIndex} ? \"\" : genDb.ResolveAlias(\"{Escape(tableDecl.VariableName)}\", \"\", {wasAuto});");
 
                         if (inlineAlias != null)
                         {
-                            // Inline alias known at compile time — emit directly.
                             sb.AppendLine($"                    string prefix_{segmentIndex} = {QuoteId(inlineAlias)} + \".\";");
                         }
                         else if (tableDecl.ExplicitAlias != null)
                         {
-                            // Explicit alias known at compile time — emit directly.
-                            sb.AppendLine($"                    string prefix_{segmentIndex} = !string.IsNullOrEmpty(resolvedAlias_{segmentIndex}) ? ({QuoteVar($"resolvedAlias_{segmentIndex}")} + \".\") : ({QuoteId(tableDecl.ExplicitAlias)} + \".\");");
+                            sb.AppendLine($"                    string prefix_{segmentIndex} = !string.IsNullOrEmpty(resolvedAlias_{segmentIndex}) ? {QuoteVarWithDot($"resolvedAlias_{segmentIndex}")} : ({QuoteId(tableDecl.ExplicitAlias)} + \".\");");
                         }
                         else
                         {
-                            // No compile-time alias. Use JIT fallback when no runtime alias is available (e.g. no
-                            // auto-aliasing and the alias will be set later by an {{entity:alias}} hole).
                             string hasAliasHoleLiteral = hasAliasHoleForEntityLater ? "true" : "false";
                             sb.AppendLine($"                    if (string.IsNullOrEmpty(resolvedAlias_{segmentIndex}) && !autoAliasing && !suppressAutoAlias_{segmentIndex} && !{hasAliasHoleLiteral})");
-                            sb.AppendLine($"                    {{");
-                            sb.AppendLine($"                        // JIT fallback: alias not known at intercept time; preprocessor will expand with the correct alias.");
+                            sb.AppendLine("                    {");
                             sb.AppendLine($"                        genDb.AppendSegment(handler.GetSegment({segmentIndex}));");
-                            // We must skip the rest of the column expansion — jump to segmentIndex++ and continue.
-                            sb.AppendLine($"                    }}");
-                            sb.AppendLine($"                    else");
-                            sb.AppendLine($"                    {{");
+                            sb.AppendLine("                    }");
+                            sb.AppendLine("                    else");
+                            sb.AppendLine("                    {");
 
                             sb.AppendLine($"                    string prefix_{segmentIndex} = \"\";");
                             sb.AppendLine($"                    string finalAlias_{segmentIndex} = \"\";");
                             sb.AppendLine($"                    if (!suppressAutoAlias_{segmentIndex})");
-                            sb.AppendLine($"                    {{");
+                            sb.AppendLine("                    {");
                             sb.AppendLine($"                        if (!string.IsNullOrEmpty(resolvedAlias_{segmentIndex})) finalAlias_{segmentIndex} = resolvedAlias_{segmentIndex};");
                             if (hasAliasHoleForEntityLater)
                             {
@@ -638,185 +650,154 @@ public partial class SqlAotInterceptorGenerator
                             }
                             else
                             {
-                                sb.AppendLine($"                        else");
-                                sb.AppendLine($"                        {{");
+                                sb.AppendLine("                        else");
+                                sb.AppendLine("                        {");
                                 sb.AppendLine($"                            var rawObj_{segmentIndex} = handler.GetRawObject({segmentIndex});");
                                 sb.AppendLine($"                            SqlInterpol.Schema.ISqlEntityBase? entBase_{segmentIndex} = rawObj_{segmentIndex} as SqlInterpol.Schema.ISqlEntityBase;");
                                 sb.AppendLine($"                            if (rawObj_{segmentIndex} is SqlInterpol.Schema.ISqlDeclaration decl_{segmentIndex}) entBase_{segmentIndex} = decl_{segmentIndex}.Entity;");
                                 sb.AppendLine($"                            if (entBase_{segmentIndex} != null)");
                                 sb.AppendLine($"                                finalAlias_{segmentIndex} = entBase_{segmentIndex}.Reference.FallbackAlias ?? \"\";");
-                                sb.AppendLine($"                        }}");
+                                sb.AppendLine("                        }");
                             }
-                            sb.AppendLine($"                    }}");
-                            sb.AppendLine($"                    if (!string.IsNullOrEmpty(finalAlias_{segmentIndex}))");
-                            sb.AppendLine($"                    {{");
-                            sb.AppendLine($"                        prefix_{segmentIndex} = {QuoteVar($"finalAlias_{segmentIndex}")} + \".\";");
-                            sb.AppendLine($"                    }}");
-                            sb.AppendLine($"                    else");
-                            sb.AppendLine($"                    {{");
-                            if (isRuntime) sb.AppendLine($"                        prefix_{segmentIndex} = {QuoteEnt(tableDecl.MappedTableName, tableDecl.MappedSchemaName)} + \".\";");
-                            else sb.AppendLine($"                        prefix_{segmentIndex} = {QuoteEnt(tableDecl.MappedTableName, tableDecl.MappedSchemaName)} + \".\";");
-                            sb.AppendLine($"                    }}");
+                            sb.AppendLine("                    }");
+                            sb.AppendLine($"                    prefix_{segmentIndex} = !string.IsNullOrEmpty(finalAlias_{segmentIndex}) ? {QuoteVarWithDot($"finalAlias_{segmentIndex}")} : {QuoteEntWithDot(tableDecl.MappedTableName, tableDecl.MappedSchemaName)};");
                         }
 
-                        // Only emit column-by-column code when NOT in the JIT fallback branch.
                         bool needsClosingBrace = inlineAlias == null && tableDecl.ExplicitAlias == null;
-                        
+
                         for (int k = 0; k < tableDecl.Columns.Length; k++)
                         {
                             var col = tableDecl.Columns[k];
-
                             if (k > 0)
                             {
-                                sb.AppendLine($"                    if (layout == SqlCollectionLayout.Vertical)");
-                                sb.AppendLine($"                    {{");
-                                sb.AppendLine($"                        genDb.AppendRaw(\",\\n\");");
+                                sb.AppendLine("                    if (layout == SqlCollectionLayout.Vertical)");
+                                sb.AppendLine("                    {");
+                                sb.AppendLine("                        genDb.AppendRaw(\",\\n\");");
                                 sb.AppendLine($"                        genDb.AppendRaw(indent_{segmentIndex});");
-                                sb.AppendLine($"                    }}");
-                                sb.AppendLine($"                    else genDb.AppendRaw(\", \");");
+                                sb.AppendLine("                    }");
+                                sb.AppendLine("                    else genDb.AppendRaw(\", \");");
                             }
                             else
                             {
-                                sb.AppendLine($"                    if (layout == SqlCollectionLayout.Vertical)");
-                                sb.AppendLine($"                    {{");
-                                sb.AppendLine($"                        genDb.AppendRaw(\"\\n\");");
+                                sb.AppendLine("                    if (layout == SqlCollectionLayout.Vertical)");
+                                sb.AppendLine("                    {");
+                                sb.AppendLine("                        genDb.AppendRaw(\"\\n\");");
                                 sb.AppendLine($"                        genDb.AppendRaw(indent_{segmentIndex});");
-                                sb.AppendLine($"                    }}");
-                                
+                                sb.AppendLine("                    }");
+
                                 if (nextRequiresHorizontalSpace)
-                                {
-                                    sb.AppendLine($"                    else genDb.AppendRaw(\" \");");
-                                }
+                                    sb.AppendLine("                    else genDb.AppendRaw(\" \");");
                             }
-                            
+
                             sb.AppendLine($"                    if (!omitPrefix_{segmentIndex}) genDb.AppendRaw(prefix_{segmentIndex});");
                             sb.AppendLine($"                    genDb.AppendRaw({QuoteId(col.ColumnName)});");
                         }
 
                         if (needsClosingBrace)
-                        {
-                            sb.AppendLine($"                    }}"); // closes the `else` of the JIT fallback check
-                        }
-                        
+                            sb.AppendLine("                    }");
+
                         nextRequiresHorizontalSpace = false;
                     }
                     else if (inlineAlias != null && string.IsNullOrEmpty(format))
                     {
-                        flushLiteral();
-                        sb.AppendLine($"                    // AOT Mapped Inline Alias Table: {tableDecl.VariableName} -> {inlineAlias}");
-                        
-                        sb.AppendLine($"                    var segVal_{segmentIndex} = handler.GetSegment({segmentIndex}).Value;");
-                        sb.AppendLine($"                    if (segVal_{segmentIndex} is SqlInterpol.Schema.ISqlEntityBase entBase_{segmentIndex} && entBase_{segmentIndex}.Reference is SqlInterpol.Schema.ISqlAliasable aliasable_{segmentIndex})");
-                        sb.AppendLine($"                    {{");
+                        FlushLiteral();
+                        string entVar = !entityUsage.HasDynamicAliasHole.Contains(tableDecl.VariableName)
+                            ? $"__ent_{safeId}"
+                            : $"genDb.TryGetScopedEntity(\"{Escape(tableDecl.VariableName)}\")";
+
+                        sb.AppendLine($"                    var entBase_{segmentIndex} = {entVar} ?? (handler.GetRawObject({segmentIndex}) as SqlInterpol.Schema.ISqlEntityBase);");
+                        sb.AppendLine($"                    if (entBase_{segmentIndex}?.Reference is SqlInterpol.Schema.ISqlAliasable aliasable_{segmentIndex})");
+                        sb.AppendLine("                    {");
                         sb.AppendLine($"                        aliasable_{segmentIndex}.Alias = \"{Escape(inlineAlias)}\";");
                         sb.AppendLine($"                        aliasable_{segmentIndex}.IsAliasQuoted = false;");
-                        sb.AppendLine($"                    }}");
-
+                        sb.AppendLine("                    }");
                         sb.AppendLine($"                    genDb.AppendRaw(dialect.ApplyAlias({QuoteEnt(tableDecl.MappedTableName, tableDecl.MappedSchemaName)}, {QuoteId(inlineAlias)}));");
                     }
                     else if (isAliasHole)
                     {
-                        sb.AppendLine($"                    // AOT Mapped Alias-Only: {tableDecl.VariableName}");
-
                         if (inlineAlias != null)
                         {
-                            if (isRuntime) appendDynamic(QuoteId(inlineAlias));
-                            else appendLiteral(QuoteIdRaw(inlineAlias));
+                            if (isRuntime) AppendDynamic(QuoteId(inlineAlias));
+                            else AppendLiteral(QuoteIdRaw(inlineAlias));
                         }
                         else
                         {
-                            flushLiteral();
-                            sb.AppendLine($"                    string alias_{segmentIndex} = \"\";");
-                            sb.AppendLine($"                    if (autoAliasing && {wasAuto}) alias_{segmentIndex} = \"{Escape(tableDecl.VariableName)}\";");
-
-                            sb.AppendLine($"                    var rawObj_{segmentIndex} = handler.GetRawObject({segmentIndex});");
-                            sb.AppendLine($"                    SqlInterpol.Schema.ISqlEntityBase? rawEnt_{segmentIndex} = rawObj_{segmentIndex} as SqlInterpol.Schema.ISqlEntityBase;");
-                            sb.AppendLine($"                    if (rawObj_{segmentIndex} is SqlInterpol.Schema.ISqlDeclaration decl_{segmentIndex}) rawEnt_{segmentIndex} = decl_{segmentIndex}.Entity;");
-                            
-                            sb.AppendLine($"                    if (rawEnt_{segmentIndex} != null)");
-                            sb.AppendLine($"                    {{");
-                            sb.AppendLine($"                        if (!string.IsNullOrEmpty(rawEnt_{segmentIndex}.Reference.Alias)) alias_{segmentIndex} = rawEnt_{segmentIndex}.Reference.Alias;");
-                            sb.AppendLine($"                        else if (string.IsNullOrEmpty(alias_{segmentIndex})) alias_{segmentIndex} = rawEnt_{segmentIndex}.Reference.FallbackAlias ?? \"{Escape(tableDecl.MappedTableName)}\";");
-                            sb.AppendLine($"                    }}");
-                            sb.AppendLine($"                    else");
-                            sb.AppendLine($"                    {{");
-                            sb.AppendLine($"                        var segVal_{segmentIndex} = handler.GetSegment({segmentIndex}).Value;");
-                            sb.AppendLine($"                        if (segVal_{segmentIndex} is SqlInterpol.Schema.ISqlAliasable directAliasable_{segmentIndex})");
-                            sb.AppendLine($"                        {{");
+                            FlushLiteral();
+                            sb.AppendLine($"                    string alias_{segmentIndex} = (autoAliasing && {wasAuto}) ? \"{Escape(tableDecl.VariableName)}\" : \"\";");
+                            sb.AppendLine($"                    var rawEnt_{segmentIndex} = genDb.TryGetScopedEntity(\"{Escape(tableDecl.VariableName)}\");");
+                            sb.AppendLine($"                    if (rawEnt_{segmentIndex} == null)");
+                            sb.AppendLine("                    {");
+                            sb.AppendLine($"                        var rawObj_{segmentIndex} = handler.GetRawObject({segmentIndex});");
+                            sb.AppendLine($"                        rawEnt_{segmentIndex} = rawObj_{segmentIndex} is SqlInterpol.Schema.ISqlDeclaration decl_{segmentIndex} ? decl_{segmentIndex}.Entity : rawObj_{segmentIndex} as SqlInterpol.Schema.ISqlEntityBase;");
+                            sb.AppendLine($"                        if (rawEnt_{segmentIndex} == null && rawObj_{segmentIndex} is SqlInterpol.Schema.ISqlAliasable directAliasable_{segmentIndex})");
+                            sb.AppendLine("                        {");
                             sb.AppendLine($"                            if (!string.IsNullOrEmpty(directAliasable_{segmentIndex}.Alias)) alias_{segmentIndex} = directAliasable_{segmentIndex}.Alias;");
                             sb.AppendLine($"                            else if (string.IsNullOrEmpty(alias_{segmentIndex}))");
-                            sb.AppendLine($"                            {{");
-                            sb.AppendLine($"                                if (segVal_{segmentIndex} is SqlInterpol.Schema.ISqlReference segRef_{segmentIndex} && !string.IsNullOrEmpty(segRef_{segmentIndex}.FallbackAlias))");
-                            sb.AppendLine($"                                    alias_{segmentIndex} = segRef_{segmentIndex}.FallbackAlias;");
-                            sb.AppendLine($"                                else");
-                            sb.AppendLine($"                                    alias_{segmentIndex} = \"{Escape(tableDecl.MappedTableName)}\";");
-                            sb.AppendLine($"                            }}");
-                            sb.AppendLine($"                            // Set the alias so JIT-fallback SELECT expansions and ResolveAlias see it correctly.");
+                            sb.AppendLine($"                                alias_{segmentIndex} = (rawObj_{segmentIndex} is SqlInterpol.Schema.ISqlReference segRef_{segmentIndex} && !string.IsNullOrEmpty(segRef_{segmentIndex}.FallbackAlias)) ? segRef_{segmentIndex}.FallbackAlias : \"{Escape(tableDecl.MappedTableName)}\";");
                             sb.AppendLine($"                            if (!string.IsNullOrEmpty(alias_{segmentIndex}) && string.IsNullOrEmpty(directAliasable_{segmentIndex}.Alias))");
-                            sb.AppendLine($"                            {{");
+                            sb.AppendLine("                            {");
                             sb.AppendLine($"                                directAliasable_{segmentIndex}.Alias = alias_{segmentIndex};");
                             sb.AppendLine($"                                directAliasable_{segmentIndex}.IsAliasQuoted = true;");
-                            sb.AppendLine($"                            }}");
-                            sb.AppendLine($"                        }}");
-                            sb.AppendLine($"                    }}");
-
-                            if (isRuntime) sb.AppendLine($"                    genDb.AppendRaw({QuoteVar($"alias_{segmentIndex}")});");
-                            else sb.AppendLine($"                    genDb.AppendRaw(\"{Escape(quotes.OpenQuote)}\" + alias_{segmentIndex} + \"{Escape(quotes.CloseQuote)}\");");
-                            
-                            // Persist the resolved alias on the entity reference so JIT-fallback SELECT
-                            // column expansions and subsequent ResolveAlias calls see it correctly.
-                            sb.AppendLine($"                    if (rawEnt_{segmentIndex} != null && rawEnt_{segmentIndex}.Reference is SqlInterpol.Schema.ISqlAliasable aliasSetter_{segmentIndex} && string.IsNullOrEmpty(rawEnt_{segmentIndex}.Reference.Alias))");
-                            sb.AppendLine($"                    {{");
-                            sb.AppendLine($"                        aliasSetter_{segmentIndex}.Alias = alias_{segmentIndex};");
-                            sb.AppendLine($"                        aliasSetter_{segmentIndex}.IsAliasQuoted = true;");
-                            sb.AppendLine($"                    }}");
+                            sb.AppendLine("                            }");
+                            sb.AppendLine("                        }");
+                            sb.AppendLine("                    }");
+                            sb.AppendLine($"                    if (rawEnt_{segmentIndex} != null)");
+                            sb.AppendLine("                    {");
+                            sb.AppendLine($"                        if (!string.IsNullOrEmpty(rawEnt_{segmentIndex}.Reference.Alias)) alias_{segmentIndex} = rawEnt_{segmentIndex}.Reference.Alias;");
+                            sb.AppendLine($"                        else if (string.IsNullOrEmpty(alias_{segmentIndex})) alias_{segmentIndex} = rawEnt_{segmentIndex}.Reference.FallbackAlias ?? \"{Escape(tableDecl.MappedTableName)}\";");
+                            sb.AppendLine($"                        if (rawEnt_{segmentIndex}.Reference is SqlInterpol.Schema.ISqlAliasable aliasSetter_{segmentIndex} && string.IsNullOrEmpty(rawEnt_{segmentIndex}.Reference.Alias))");
+                            sb.AppendLine("                        {");
+                            sb.AppendLine($"                            aliasSetter_{segmentIndex}.Alias = alias_{segmentIndex};");
+                            sb.AppendLine($"                            aliasSetter_{segmentIndex}.IsAliasQuoted = true;");
+                            sb.AppendLine("                        }");
+                            sb.AppendLine("                    }");
+                            sb.AppendLine($"                    if (string.IsNullOrEmpty(alias_{segmentIndex})) alias_{segmentIndex} = \"{Escape(tableDecl.MappedTableName)}\";");
+                            sb.AppendLine($"                    genDb.AppendRaw({QuoteVar($"alias_{segmentIndex}")});");
                         }
                     }
-                    else if (string.Equals(format, "base", StringComparison.OrdinalIgnoreCase))
+                    else if (string.Equals(format, "base", StringComparison.OrdinalIgnoreCase) || isFollowedByExplicitAliasHole)
                     {
-                        sb.AppendLine($"                    // AOT Mapped Base-Only: {tableDecl.VariableName}");
-
-                        if (!CanInlineEntity(tableDecl.MappedSchemaName)) appendDynamic(QuoteEnt(tableDecl.MappedTableName, tableDecl.MappedSchemaName));
-                        else appendLiteral(QuoteEntRaw(tableDecl.MappedTableName, tableDecl.MappedSchemaName));
-                    }
-                    else if (isFollowedByExplicitAliasHole)
-                    {
-                        // The alias is supplied by the subsequent "AS {{entity:alias}}" pattern.
-                        // Emit only the base table name here to avoid a double-alias.
-                        sb.AppendLine($"                    // AOT Mapped Table (base-only, alias supplied by following AS hole): {tableDecl.VariableName}");
-
-                        if (!CanInlineEntity(tableDecl.MappedSchemaName)) appendDynamic(QuoteEnt(tableDecl.MappedTableName, tableDecl.MappedSchemaName));
-                        else appendLiteral(QuoteEntRaw(tableDecl.MappedTableName, tableDecl.MappedSchemaName));
+                        if (!CanInlineEntity(tableDecl.MappedSchemaName)) AppendDynamic(QuoteEnt(tableDecl.MappedTableName, tableDecl.MappedSchemaName));
+                        else AppendLiteral(QuoteEntRaw(tableDecl.MappedTableName, tableDecl.MappedSchemaName));
                     }
                     else
                     {
-                        flushLiteral();
-                        sb.AppendLine($"                    // AOT Mapped Table: {tableDecl.VariableName} -> {tableDecl.MappedTableName}");
-                        
-                        sb.AppendLine($"                    bool suppressAutoAlias_{segmentIndex} = {analysis.IsDmlQuery.ToString().ToLower()} && {wasAuto};");
-                        sb.AppendLine($"                    string alias_{segmentIndex} = \"\";");
-                        sb.AppendLine($"                    if (!suppressAutoAlias_{segmentIndex}) alias_{segmentIndex} = genDb.ResolveAlias(\"{Escape(tableDecl.VariableName)}\", \"\", {wasAuto});");
-                        
-                        sb.AppendLine($"                    var segVal_{segmentIndex} = handler.GetSegment({segmentIndex}).Value;");
-                        sb.AppendLine($"                    if (segVal_{segmentIndex} is SqlInterpol.Schema.ISqlEntityBase entBase_{segmentIndex} && entBase_{segmentIndex}.Reference is SqlInterpol.Schema.ISqlAliasable aliasable_{segmentIndex})");
-                        sb.AppendLine($"                    {{");
-                        sb.AppendLine($"                        aliasable_{segmentIndex}.Alias = alias_{segmentIndex};");
-                        sb.AppendLine($"                        aliasable_{segmentIndex}.IsAliasQuoted = false;");
-                        sb.AppendLine($"                    }}");
-                        
-                        sb.AppendLine($"                    string quotedAlias_{segmentIndex} = string.IsNullOrEmpty(alias_{segmentIndex}) ? \"\" : {QuoteVar($"alias_{segmentIndex}")};");
+                        FlushLiteral();
+                        string aliasVar;
+                        string entVar;
+                        if (canHoist)
+                        {
+                            aliasVar = $"__alias_{safeId}";
+                            entVar = $"__ent_{safeId}";
+                        }
+                        else
+                        {
+                            string isDmlLit = analysis.IsDmlQuery ? "true" : "false";
+                            sb.AppendLine($"                    var entDyn_{segmentIndex} = genDb.ResolveEntity(\"{Escape(tableDecl.VariableName)}\", {wasAuto}, {isDmlLit}, out string aliasDyn_{segmentIndex});");
+                            aliasVar = $"aliasDyn_{segmentIndex}";
+                            entVar = $"entDyn_{segmentIndex}";
+                        }
 
-                        sb.AppendLine($"                    genDb.AppendRaw(dialect.ApplyAlias({QuoteEnt(tableDecl.MappedTableName, tableDecl.MappedSchemaName)}, quotedAlias_{segmentIndex}));");
+                        sb.AppendLine($"                    var entBase_{segmentIndex} = {entVar} ?? (handler.GetRawObject({segmentIndex}) as SqlInterpol.Schema.ISqlEntityBase);");
+                        sb.AppendLine($"                    if (entBase_{segmentIndex}?.Reference is SqlInterpol.Schema.ISqlAliasable aliasable_{segmentIndex})");
+                        sb.AppendLine("                    {");
+                        sb.AppendLine($"                        aliasable_{segmentIndex}.Alias = {aliasVar};");
+                        sb.AppendLine($"                        aliasable_{segmentIndex}.IsAliasQuoted = false;");
+                        sb.AppendLine("                    }");
+
+                        string quotedEnt = QuoteEnt(tableDecl.MappedTableName, tableDecl.MappedSchemaName);
+                        sb.AppendLine($"                    genDb.AppendRaw(string.IsNullOrEmpty({aliasVar}) ? {quotedEnt} : dialect.ApplyAlias({quotedEnt}, {QuoteVar(aliasVar)}));");
                     }
 
                     segmentIndex++;
                 }
                 else
                 {
-                    flushLiteral();
+                    FlushLiteral();
 
                     var holeType = semanticModel.GetTypeInfo(baseExpr).Type;
                     ITypeSymbol? directParamType = null;
+                    ITypeSymbol? directCollectionElementType = null;
 
                     if (string.IsNullOrEmpty(format))
                     {
@@ -830,14 +811,30 @@ public partial class SqlAotInterceptorGenerator
                         {
                             directParamType = holeType;
                         }
+                        else if (currentSqlClause != SqlKeyword.Insert.Value &&
+                                 TryGetDirectScalarCollectionElementType(holeType, out var collElemType) &&
+                                 IsAccessibleFromInterceptor(holeType) &&
+                                 IsAccessibleFromInterceptor(collElemType))
+                        {
+                            directCollectionElementType = collElemType;
+                        }
                     }
 
                     if (directParamType is not null && !hasDeferredHoleInThisCall)
                     {
                         string fqType = directParamType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-                        sb.AppendLine($"                    if (!genDb.HasDeferredParameters)");
+                        sb.AppendLine("                    if (!genDb.HasDeferredParameters)");
                         sb.AppendLine($"                        genDb.AppendParameterPlaceholder(handler.RegisterParameter<{fqType}>({segmentIndex}, ctx));");
-                        sb.AppendLine($"                    else");
+                        sb.AppendLine("                    else");
+                        sb.AppendLine($"                        genDb.AppendSegment(handler.GetSegment({segmentIndex}));");
+                    }
+                    else if (directCollectionElementType is not null && !hasDeferredHoleInThisCall)
+                    {
+                        string fqCollType = holeType!.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                        string fqElemType = directCollectionElementType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                        sb.AppendLine("                    if (!genDb.HasDeferredParameters)");
+                        sb.AppendLine($"                        handler.AppendScalarCollection<{fqCollType}, {fqElemType}>({segmentIndex}, genDb);");
+                        sb.AppendLine("                    else");
                         sb.AppendLine($"                        genDb.AppendSegment(handler.GetSegment({segmentIndex}));");
                     }
                     else
@@ -850,9 +847,9 @@ public partial class SqlAotInterceptorGenerator
                 }
             }
         }
-        
-        flushLiteral();
-        
+
+        FlushLiteral();
+
         sb.AppendLine("                break;");
         sb.AppendLine("                }");
     }
