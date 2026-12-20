@@ -76,8 +76,12 @@ public partial class SqlSegmentPreprocessor
                 else if (MatchKeyword(span, SqlKeyword.OrderBy.Value))    { matchedWord = SqlKeyword.OrderBy.Value;   targetTag = SqlSegmentTag.WhereKeyword; } 
                 else if (MatchKeyword(span, SqlKeyword.GroupBy.Value))    { matchedWord = SqlKeyword.GroupBy.Value;   targetTag = SqlSegmentTag.WhereKeyword; }
                 else if (MatchKeyword(span, SqlKeyword.Having.Value))     { matchedWord = SqlKeyword.Having.Value;   targetTag = SqlSegmentTag.WhereKeyword; }
-                else if (MatchKeyword(span, SqlKeyword.Delete.Value))     { matchedWord = SqlKeyword.Delete.Value;   targetTag = SqlSegmentTag.DeleteKeyword; }
-                else if (MatchKeyword(span, SqlKeyword.Call.Value))        { matchedWord = SqlKeyword.Call.Value;     targetTag = SqlSegmentTag.CallKeyword; }
+                else if (MatchKeyword(span, SqlKeyword.Delete.Value))     { matchedWord = SqlKeyword.Delete.Value;    targetTag = SqlSegmentTag.DeleteKeyword; }
+                else if (MatchKeyword(span, SqlKeyword.Call.Value))        { matchedWord = SqlKeyword.Call.Value;      targetTag = SqlSegmentTag.CallKeyword; }
+                else if (MatchKeyword(span, SqlKeyword.UnionAll.Value))    { matchedWord = SqlKeyword.UnionAll.Value;  targetTag = SqlSegmentTag.UnionAllKeyword; }
+                else if (MatchKeyword(span, SqlKeyword.Union.Value))       { matchedWord = SqlKeyword.Union.Value;     targetTag = SqlSegmentTag.UnionKeyword; }
+                else if (MatchKeyword(span, SqlKeyword.Intersect.Value))   { matchedWord = SqlKeyword.Intersect.Value; targetTag = SqlSegmentTag.IntersectKeyword; }
+                else if (MatchKeyword(span, SqlKeyword.Except.Value))      { matchedWord = SqlKeyword.Except.Value;    targetTag = SqlSegmentTag.ExceptKeyword; }
                 
                 // ====================================================================
                 // NATIVE BOOLEAN TRANSPILATION
@@ -140,7 +144,9 @@ public partial class SqlSegmentPreprocessor
                              targetTag == SqlSegmentTag.UpdateKeyword || targetTag == SqlSegmentTag.DeleteKeyword || 
                              targetTag == SqlSegmentTag.InsertValuesKeyword || targetTag == SqlSegmentTag.IntoKeyword || targetTag == SqlSegmentTag.ReturningIntoKeyword || 
                              targetTag == SqlSegmentTag.SetKeyword || targetTag == SqlSegmentTag.WhereKeyword ||
-                             targetTag == SqlSegmentTag.CallKeyword) state.ForceBaseNamePhase = false;
+                             targetTag == SqlSegmentTag.CallKeyword || targetTag == SqlSegmentTag.UnionAllKeyword ||
+                             targetTag == SqlSegmentTag.UnionKeyword || targetTag == SqlSegmentTag.IntersectKeyword ||
+                             targetTag == SqlSegmentTag.ExceptKeyword) state.ForceBaseNamePhase = false;
 
                     if (j > lastSplitIdx) state.Refined.Add(new SqlSegment(SqlSegmentType.Literal, text[lastSplitIdx..j], segment.RenderMode, segment.Tags));
                     

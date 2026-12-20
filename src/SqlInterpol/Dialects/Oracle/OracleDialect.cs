@@ -15,10 +15,11 @@ namespace SqlInterpol.Dialects;
     OpenQuote = _openQuote,
     CloseQuote = _closeQuote,
     SupportedFeatures = [
-        SqlFeature.ForUpdate, SqlFeature.Returning, SqlFeature.ReturningInto,
+        SqlFeature.ForUpdate, SqlFeature.Returning, SqlFeature.ReturningInto, SqlFeature.OnConflict,
         SqlFeature.CreateTableAsSelect, SqlFeature.UpdatableInlineViews,
         SqlFeature.MultiTableUpdate, SqlFeature.MultiTableDelete, SqlFeature.Schemas,
-        SqlFeature.UntypedSelectParameters, SqlFeature.MultiRowInsertValues
+        SqlFeature.UntypedSelectParameters, SqlFeature.MultiRowInsertValues,
+        SqlFeature.Intersect, SqlFeature.Except
     ])]
 public class OracleDialect : SqlDialectBase
 {
@@ -42,13 +43,16 @@ public class OracleDialect : SqlDialectBase
             SqlFeature.ForUpdate,
             SqlFeature.Returning,
             SqlFeature.ReturningInto,
+            SqlFeature.OnConflict,
             SqlFeature.CreateTableAsSelect,
             SqlFeature.UpdatableInlineViews,
             SqlFeature.MultiTableUpdate,
             SqlFeature.MultiTableDelete,
             SqlFeature.Schemas,
             SqlFeature.UntypedSelectParameters,
-            SqlFeature.MultiRowInsertValues
+            SqlFeature.MultiRowInsertValues,
+            SqlFeature.Intersect,
+            SqlFeature.Except
         ]);
 
     /// <inheritdoc />

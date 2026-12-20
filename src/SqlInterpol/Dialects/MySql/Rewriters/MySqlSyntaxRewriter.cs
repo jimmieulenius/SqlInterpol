@@ -114,6 +114,37 @@ public class MySqlSyntaxRewriter : SqlSyntaxRewriterBase
                 return true;
             }
 
+            if (!isDoNothing)
+            {
+                int setKeywordIdx = -1;
+                for (int k = doIdx; k < segments.Count; k++)
+                {
+                    if (segments[k].HasTag(SqlSegmentTag.SetKeyword) ||
+                        (segments[k].Type == SqlSegmentType.Literal && segments[k].Value is string sLit && SqlRewriterHelpers.ContainsKeyword(sLit, SqlKeyword.Set.Value)))
+                    {
+                        setKeywordIdx = k;
+                        break;
+                    }
+                }
+
+                if (setKeywordIdx >= 0)
+                {
+                    rewritten.Add(new SqlSegment(SqlSegmentType.Literal, "\nON DUPLICATE KEY UPDATE"));
+                    if (segments[setKeywordIdx].Type == SqlSegmentType.Literal && segments[setKeywordIdx].Value is string setLit)
+                    {
+                        int pos = setLit.LastIndexOf(SqlKeyword.Set.Value, StringComparison.OrdinalIgnoreCase);
+                        string afterSet = pos >= 0 ? setLit[(pos + SqlKeyword.Set.Value.Length)..] : string.Empty;
+                        if (!string.IsNullOrWhiteSpace(afterSet))
+                        {
+                            rewritten.Add(new SqlSegment(SqlSegmentType.Literal, " " + afterSet.TrimStart()));
+                        }
+                    }
+
+                    i = setKeywordIdx;
+                    return true;
+                }
+            }
+
             if (isDoNothing)
             {
                 string trailing = "";

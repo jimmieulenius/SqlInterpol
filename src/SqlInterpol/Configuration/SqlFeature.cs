@@ -76,5 +76,17 @@ public enum SqlFeature
     /// Multi-row <c>INSERT ... VALUES (...), (...)</c> row-value constructor lists.
     /// Omitted by dialects such as Firebird 3.0 (which transpiles via <c>SELECT ... FROM RDB$DATABASE UNION ALL</c>).
     /// </summary>
-    MultiRowInsertValues
+    MultiRowInsertValues,
+
+    /// <summary>
+    /// Indicates the dialect supports updating a Common Table Expression target directly
+    /// (e.g., <c>WITH cte AS (...) UPDATE cte SET ...</c>). Supported natively by SQL Server.
+    /// </summary>
+    UpdatableCtes,
+
+    /// <summary><c>INTERSECT</c> set operator. Omitted by dialects such as Firebird 3.0.</summary>
+    Intersect,
+
+    /// <summary><c>EXCEPT</c> (or <c>MINUS</c>) set operator. Omitted by dialects such as Firebird 3.0.</summary>
+    Except
 }

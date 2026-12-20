@@ -40,8 +40,10 @@ public partial class SqlBuilder : ISqlEntityRegistry
             [SqlSegmentTag.ReturningKeyword]     = (SqlFeature.Returning,     "RETURNING"),
             [SqlSegmentTag.ReturningIntoKeyword] = (SqlFeature.ReturningInto, "RETURNING INTO"),
             [SqlSegmentTag.OnConflictKeyword] = (SqlFeature.OnConflict, "ON CONFLICT"),
-            [SqlSegmentTag.DeleteAsKeyword]   = (SqlFeature.DeleteAs,   "DELETE with target alias"),
-            [SqlSegmentTag.UpdateAsKeyword]   = (SqlFeature.UpdateAs,   "UPDATE with target alias"),
+            [SqlSegmentTag.DeleteAsKeyword]      = (SqlFeature.DeleteAs,      "DELETE with target alias"),
+            [SqlSegmentTag.UpdateAsKeyword]      = (SqlFeature.UpdateAs,      "UPDATE with target alias"),
+            [SqlSegmentTag.IntersectKeyword]     = (SqlFeature.Intersect,     "INTERSECT"),
+            [SqlSegmentTag.ExceptKeyword]        = (SqlFeature.Except,        "EXCEPT"),
         };
 
     internal Dictionary<string, ISqlEntityBase> ScopedVariables =>

@@ -25,7 +25,21 @@ public abstract partial class SqlServerUpsertTestSuiteBase : IUpsertTestSuite
         expectedParameters: [42, "Apple", 1, 10m, "Apple", 10m]
     )];
 
-    public static TheoryData<SqlTestCase> OnDuplicateKeyData => [new SqlTestCase(expectedExceptionType: typeof(SqlDialectException))];
+    public static TheoryData<SqlTestCase> ExplicitUpsertData => [new SqlTestCase(
+        expectedSql: [
+            """
+            MERGE INTO [dbo].[Products] AS target
+            USING (VALUES (@p0, @p1, @p2)) AS source([Id], [PROD_NAME], [Price])
+            ON target.[Id] = source.[Id]
+            WHEN MATCHED THEN
+              UPDATE SET target.[Price] = @p3
+            WHEN NOT MATCHED THEN
+              INSERT ([Id], [PROD_NAME], [Price])
+              VALUES (source.[Id], source.[PROD_NAME], source.[Price]);
+            """
+        ],
+        expectedParameters: [1, "Apple", 99.99m, 99.99m]
+    )];
 
     public static TheoryData<SqlTestCase> OnConflictData => [new SqlTestCase(expectedExceptionType: typeof(SqlDialectException))];
 

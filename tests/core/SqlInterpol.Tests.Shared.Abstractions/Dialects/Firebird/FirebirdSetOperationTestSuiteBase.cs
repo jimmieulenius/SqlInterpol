@@ -9,15 +9,11 @@ public abstract partial class FirebirdSetOperationTestSuiteBase : ISetOperationT
 {
     public virtual SqlBuilder CreateBuilder(SqlInterpolOptions? options = null) => SqlBuilder.Firebird(options);
 
-    public static TheoryData<SqlTestCase> QueryIntersectData => [new SqlTestCase(
-        expectedSql: ["SELECT \"Products\".\"Id\" FROM \"Products\"\nINTERSECT\nSELECT \"Products\".\"Id\" FROM \"Products\" WHERE \"Products\".\"CategoryId\" = @p0"],
-        expectedParameters: [1]
-    )];
+    public static TheoryData<SqlTestCase> QueryIntersectData =>
+        [new SqlTestCase(expectedExceptionType: typeof(SqlDialectException))];
 
-    public static TheoryData<SqlTestCase> QueryExceptData => [new SqlTestCase(
-        expectedSql: ["SELECT \"Products\".\"Id\" FROM \"Products\"\nEXCEPT\nSELECT \"Products\".\"Id\" FROM \"Products\" WHERE \"Products\".\"CategoryId\" = @p0"],
-        expectedParameters: [2]
-    )];
+    public static TheoryData<SqlTestCase> QueryExceptData =>
+        [new SqlTestCase(expectedExceptionType: typeof(SqlDialectException))];
 
     public static TheoryData<SqlTestCase> Select_UnionAllData => [new SqlTestCase(
         expectedSql: [

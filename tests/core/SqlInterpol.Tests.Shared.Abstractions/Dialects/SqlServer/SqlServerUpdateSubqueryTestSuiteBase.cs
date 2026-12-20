@@ -13,10 +13,10 @@ public abstract partial class SqlServerUpdateSubqueryTestSuiteBase : IUpdateSubq
         expectedSql: [
             """
             WITH [stats] AS (
-                SELECT CategoryId, MAX(Price) AS max_price FROM Products GROUP BY CategoryId
+                SELECT [CategoryId], [Price] FROM [dbo].[Products] WHERE [Price] > 0
             )
             UPDATE [stats]
-            SET [max_price] = @p0
+            SET [Price] = @p0
             WHERE [stats].[CategoryId] = 5
             """
         ],
@@ -29,12 +29,12 @@ public abstract partial class SqlServerUpdateSubqueryTestSuiteBase : IUpdateSubq
             WITH [stats] AS (
                 SELECT
                     [p].[CategoryId] AS [CategoryId],
-                    MAX([p].[Price]) AS [MaxPrice]
+                    [p].[Price] AS [Price]
                 FROM [dbo].[Products] AS [p]
-                GROUP BY [p].[CategoryId]
+                WHERE [p].[Price] > 0
             )
             UPDATE [stats]
-            SET [max_price] = @p0
+            SET [Price] = @p0
             WHERE [stats].[CategoryId] = 5
             """
         ],

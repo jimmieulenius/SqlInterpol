@@ -12,7 +12,7 @@ public abstract partial class SqlServerSelectIntoTestSuiteBase : ISelectIntoTest
     public static TheoryData<SqlTestCase> SelectIntoData => [new SqlTestCase([
         """
         SELECT [dbo].[Products].[Id], [dbo].[Products].[PROD_NAME]
-        INTO #TempProducts
+        INTO TempProducts
         FROM [dbo].[Products]
         """
     ])];
@@ -20,7 +20,7 @@ public abstract partial class SqlServerSelectIntoTestSuiteBase : ISelectIntoTest
     public static TheoryData<SqlTestCase> SelectIntoParameterizedData => [new SqlTestCase([
         """
         SELECT [dbo].[Products].[Id], [dbo].[Products].[PROD_NAME]
-        INTO #TempProducts
+        INTO TempProducts
         FROM [dbo].[Products]
         """
     ])];

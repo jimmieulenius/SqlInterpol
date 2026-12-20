@@ -129,11 +129,17 @@ public class SqlMultiTableDmlRewriter : ISqlSegmentRewriter
 
                 subquery.ExcludeParentheses = true;
 
-                if (!context.Dialect.SupportedFeatures.Contains(SqlFeature.UpdatableInlineViews)) 
+                if (context.Dialect.SupportedFeatures.Contains(SqlFeature.UpdatableInlineViews))
+                {
+                    return [new SqlSegment(SqlSegmentType.Raw, new SqlUpdateSubqueryFragment(subquery, alias, setClause, whereClause))];
+                }
+
+                if (context.Dialect.SupportedFeatures.Contains(SqlFeature.UpdatableCtes))
                 {
                     return [new SqlSegment(SqlSegmentType.Raw, new SqlUpdateCteFragment(alias, subquery, setClause, whereClause))];
                 }
-                return [new SqlSegment(SqlSegmentType.Raw, new SqlUpdateSubqueryFragment(subquery, alias, setClause, whereClause))];
+
+                throw new SqlDialectException(context.Dialect.Kind.ToString(), "UPDATE against an inline subquery");
             }
         }
 

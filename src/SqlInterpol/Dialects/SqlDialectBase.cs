@@ -41,7 +41,9 @@ public abstract class SqlDialectBase : ISqlDialect
         [
             SqlFeature.TrailingStatementSemicolon,
             SqlFeature.UntypedSelectParameters,
-            SqlFeature.MultiRowInsertValues
+            SqlFeature.MultiRowInsertValues,
+            SqlFeature.Intersect,
+            SqlFeature.Except
         ]);
 
     /// <inheritdoc />
@@ -170,6 +172,12 @@ public abstract class SqlDialectBase : ISqlDialect
     /// </summary>
     protected virtual string RenderSetOperation(SqlSetOperationFragment fragment, ISqlContext context)
     {
+        if (fragment.Operator == SqlSetOperator.Intersect && !SupportedFeatures.Contains(SqlFeature.Intersect))
+            throw new SqlDialectException(Kind.ToString(), "INTERSECT");
+
+        if (fragment.Operator == SqlSetOperator.Except && !SupportedFeatures.Contains(SqlFeature.Except))
+            throw new SqlDialectException(Kind.ToString(), "EXCEPT");
+
         string opKeyword = fragment.Operator switch
         {
             SqlSetOperator.Except => SqlKeyword.Except,

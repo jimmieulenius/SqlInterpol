@@ -58,7 +58,7 @@ public partial class SqlSegmentPreprocessor : SqlSegmentPreprocessorBase
                     segment.Value is SqlColumnReferenceBase || 
                     segment.Value is ISqlProjection)
                 {
-                    if (ProcessDmlContext(ref segment, segments, state)) continue;
+                    if (ProcessDmlContext(ref segment, segments, i, state)) continue;
                 }
 
                 state.Refined.Add(segment);
@@ -67,7 +67,7 @@ public partial class SqlSegmentPreprocessor : SqlSegmentPreprocessorBase
             }
             
             // Handles DML keywords, tracking, and structural rendering contexts (e.g. INSERT lists)
-            if (ProcessDmlContext(ref segment, segments, state)) continue; 
+            if (ProcessDmlContext(ref segment, segments, i, state)) continue; 
             
             if (segment.Type == SqlSegmentType.Literal && segment.Value is string)
             {

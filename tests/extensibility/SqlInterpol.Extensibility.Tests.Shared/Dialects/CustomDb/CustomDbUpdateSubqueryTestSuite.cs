@@ -17,8 +17,8 @@ public partial class CustomDbUpdateSubqueryTestSuite : IUpdateSubqueryTestSuite
     public static TheoryData<SqlTestCase> UpdateSubqueryData => [new SqlTestCase(
         expectedSql: [
             """
-            UPDATE (SELECT CategoryId, MAX(Price) AS max_price FROM Products GROUP BY CategoryId) AS <<stats>>
-            SET <<max_price>> = !!100
+            UPDATE (SELECT <<CategoryId>>, <<Price>> FROM <<dbo>>.<<Products>> WHERE <<Price>> > 0) AS <<stats>>
+            SET <<Price>> = !!100
             WHERE <<stats>>.<<CategoryId>> = 5
             """
         ],
@@ -28,8 +28,8 @@ public partial class CustomDbUpdateSubqueryTestSuite : IUpdateSubqueryTestSuite
     public static TheoryData<SqlTestCase> UpdateTypeSafeSubqueryData => [new SqlTestCase(
         expectedSql: [
             """
-            UPDATE (SELECT <<p>>.<<CategoryId>> AS <<CategoryId>>, MAX(<<p>>.<<Price>>) AS <<MaxPrice>> FROM <<dbo>>.<<Products>> AS <<p>> GROUP BY <<p>>.<<CategoryId>>) AS <<stats>>
-            SET <<max_price>> = !!100
+            UPDATE (SELECT <<p>>.<<CategoryId>> AS <<CategoryId>>, <<p>>.<<Price>> AS <<Price>> FROM <<dbo>>.<<Products>> AS <<p>> WHERE <<p>>.<<Price>> > 0) AS <<stats>>
+            SET <<Price>> = !!100
             WHERE <<stats>>.<<CategoryId>> = 5
             """
         ],

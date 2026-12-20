@@ -9,9 +9,15 @@ namespace SqlInterpol.Segments;
 /// <param name="subquery">The nested subquery forming the CTE.</param>
 /// <param name="setClause">The SET clause.</param>
 /// <param name="whereClause">The optional WHERE clause.</param>
-public class SqlUpdateCteFragment(string alias, ISqlQueryFragment subquery, ISqlFragment setClause, ISqlFragment? whereClause) 
-    : ISqlFragment
+public class SqlUpdateCteFragment(string alias, ISqlQueryFragment subquery, ISqlFragment setClause, ISqlFragment? whereClause)
+    : ISqlFragment, ISqlFeatureRequirement
 {
+    /// <inheritdoc />
+    public SqlFeature RequiredFeature => SqlFeature.UpdatableCtes;
+
+    /// <inheritdoc />
+    public string FeatureName => "UPDATE against a CTE";
+
     /// <summary>Gets the alias for the CTE.</summary>
     public string Alias { get; } = alias;
 

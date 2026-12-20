@@ -101,7 +101,7 @@ public partial class CustomDbCrossDialectSqlTranspilationTestSuite : ICrossDiale
             new SqlTestCase(
                 expectedSql: [
                     """
-                    SELECT Id INTO #Temp FROM Products
+                    SELECT Id INTO TempProducts FROM Products
                     """
                 ]
             ) 

@@ -12,25 +12,24 @@ public abstract partial class GroupBySubqueryTestSuite
     [SqlTest(nameof(IGroupBySubqueryTestSuite.GroupBySubqueryData))]
     public void GroupBy_AgainstSubquery(SqlTestCase testCase)
     {
-        // Arrange
         var db = CreateBuilder();
-        
-        // Act
+
         testCase.Act(() =>
         {
-            db.Entity<StatsModel>(out var stats, "stats");
+            db.Entity<StatsModel>(out var stats, "stats")
+              .Entity<Product>(out var p, "p");
+
             db.Query(stats, out var statsQuery, () => db.Append($$"""
-                SELECT CategoryId, MAX(Price) AS MaxPrice FROM Products GROUP BY CategoryId
+                SELECT {{p.CategoryId}} AS {{stats.CategoryId:alias}}, MAX({{p.Price}}) AS {{stats.MaxPrice:alias}} FROM {{p}} GROUP BY {{p.CategoryId}}
                 """));
 
             return db.Append($$"""
-                SELECT CategoryId, COUNT(*)
+                SELECT {{stats.CategoryId}}, COUNT(*)
                 FROM {{stats:decl}}
                 GROUP BY {{stats.CategoryId}}
                 """).Build();
         });
 
-        // Assert
         testCase.Assert();
         db.AssertAotIntercepted();
     }

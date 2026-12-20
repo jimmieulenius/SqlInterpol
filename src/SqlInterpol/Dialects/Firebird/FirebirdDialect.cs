@@ -18,7 +18,7 @@ namespace SqlInterpol.Dialects;
     OpenQuote = _openQuote,
     CloseQuote = _closeQuote,
     SupportedFeatures = [
-        SqlFeature.ForUpdate, SqlFeature.Returning, SqlFeature.Call,
+        SqlFeature.ForUpdate, SqlFeature.Returning, SqlFeature.OnConflict, SqlFeature.Call,
         SqlFeature.TrailingStatementSemicolon
     ])]
 public partial class FirebirdDialect : SqlDialectBase
@@ -45,6 +45,7 @@ public partial class FirebirdDialect : SqlDialectBase
         [
             SqlFeature.ForUpdate,
             SqlFeature.Returning,
+            SqlFeature.OnConflict,
             SqlFeature.Call,
             SqlFeature.TrailingStatementSemicolon
         ]);

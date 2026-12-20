@@ -17,7 +17,8 @@ namespace SqlInterpol.Dialects;
         SqlFeature.ForUpdate, SqlFeature.ForShare, SqlFeature.Returning, SqlFeature.OnConflict,
         SqlFeature.SelectInto, SqlFeature.MultiTableDelete, SqlFeature.MultiTableUpdate,
         SqlFeature.DeleteAs, SqlFeature.UpdateAs, SqlFeature.Schemas,
-        SqlFeature.TrailingStatementSemicolon, SqlFeature.UntypedSelectParameters, SqlFeature.MultiRowInsertValues
+        SqlFeature.TrailingStatementSemicolon, SqlFeature.UntypedSelectParameters, SqlFeature.MultiRowInsertValues,
+        SqlFeature.UpdatableCtes, SqlFeature.Intersect, SqlFeature.Except
     ])]
 public class SqlServerDialect : SqlDialectBase
 {
@@ -50,7 +51,10 @@ public class SqlServerDialect : SqlDialectBase
             SqlFeature.Schemas,
             SqlFeature.TrailingStatementSemicolon,
             SqlFeature.UntypedSelectParameters,
-            SqlFeature.MultiRowInsertValues
+            SqlFeature.MultiRowInsertValues,
+            SqlFeature.UpdatableCtes,
+            SqlFeature.Intersect,
+            SqlFeature.Except
         ]);
 
     /// <inheritdoc />

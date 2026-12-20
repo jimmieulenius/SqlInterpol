@@ -16,9 +16,9 @@ public partial class CustomDbGroupBySubqueryTestSuite : IGroupBySubqueryTestSuit
 
     public static TheoryData<SqlTestCase> GroupBySubqueryData => [new SqlTestCase([
         """
-        SELECT CategoryId, COUNT(*)
+        SELECT <<stats>>.<<CategoryId>>, COUNT(*)
         FROM (
-            SELECT CategoryId, MAX(Price) AS MaxPrice FROM Products GROUP BY CategoryId
+            SELECT <<p>>.<<CategoryId>> AS <<CategoryId>>, MAX(<<p>>.<<Price>>) AS <<MaxPrice>> FROM <<dbo>>.<<Products>> AS <<p>> GROUP BY <<p>>.<<CategoryId>>
         ) AS <<stats>>
         GROUP BY <<stats>>.<<CategoryId>>
         """

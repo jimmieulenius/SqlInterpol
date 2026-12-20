@@ -32,6 +32,10 @@ public class FirebirdSyntaxRewriter : SqlSyntaxRewriterBase
     }
 
     /// <inheritdoc />
+    protected override bool TryRewriteUpsert(SqlSegment segment, IReadOnlyList<SqlSegment> segments, List<SqlSegment> rewritten, ref int i, ISqlContext context) =>
+        TryRewriteMergeUpsert(segment, segments, rewritten, ref i, context, static model => new FirebirdMergeFragment(model));
+
+    /// <inheritdoc />
     protected override bool TryRewriteLock(SqlLockFragment lockFrag, IReadOnlyList<SqlSegment> segments, List<SqlSegment> rewritten, ref int i, ref SqlLockMode? deferredLock)
     {
         if (lockFrag.Mode == SqlLockMode.Update)

@@ -112,13 +112,15 @@ public partial class SqlAotInterceptorGenerator
                         UnwrapRenderExtension(ref nextUncExpr, ref nextUncExtMode);
                         string? nextUncFmt = nextUncExtMode ?? nextUnconsumableHole.FormatClause?.FormatStringToken.ValueText;
 
-                        // Safe: the hole is an entity with :alias format — the emitter handles this.
-                        bool nextIsEntityAliasHole =
+                        // Safe: the hole is an entity or entity-property with :alias format — the emitter handles this.
+                        bool nextIsSafeAliasHole =
                             string.Equals(nextUncFmt, "alias", StringComparison.OrdinalIgnoreCase) &&
-                            nextUncExpr is IdentifierNameSyntax nextUncId &&
-                            queryContext.Entities.ContainsKey(nextUncId.Identifier.Text);
+                            ((nextUncExpr is IdentifierNameSyntax nextUncId &&
+                              queryContext.Entities.ContainsKey(nextUncId.Identifier.Text)) ||
+                             (nextUncExpr is MemberAccessExpressionSyntax { Expression: IdentifierNameSyntax nextUncPropId } &&
+                              queryContext.Entities.ContainsKey(nextUncPropId.Identifier.Text)));
 
-                        if (!nextIsEntityAliasHole)
+                        if (!nextIsSafeAliasHole)
                         {
                             result.HasUnconsumableAlias = true;
                         }

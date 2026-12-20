@@ -17,7 +17,8 @@ namespace SqlInterpol.Dialects;
     SupportedFeatures = [
         SqlFeature.Returning, SqlFeature.OnConflict, SqlFeature.CreateTableAsSelect,
         SqlFeature.MultiTableUpdate, SqlFeature.MultiTableDelete, SqlFeature.Call,
-        SqlFeature.TrailingStatementSemicolon, SqlFeature.UntypedSelectParameters, SqlFeature.MultiRowInsertValues
+        SqlFeature.TrailingStatementSemicolon, SqlFeature.UntypedSelectParameters, SqlFeature.MultiRowInsertValues,
+        SqlFeature.Intersect, SqlFeature.Except
     ])]
 public class SqLiteDialect : SqlDialectBase
 {
@@ -54,7 +55,9 @@ public class SqLiteDialect : SqlDialectBase
             SqlFeature.Call,
             SqlFeature.TrailingStatementSemicolon,
             SqlFeature.UntypedSelectParameters,
-            SqlFeature.MultiRowInsertValues
+            SqlFeature.MultiRowInsertValues,
+            SqlFeature.Intersect,
+            SqlFeature.Except
         ]);
 
     /// <inheritdoc />

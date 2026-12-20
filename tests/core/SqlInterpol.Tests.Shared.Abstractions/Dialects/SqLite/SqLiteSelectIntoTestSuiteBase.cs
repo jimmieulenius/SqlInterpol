@@ -11,7 +11,7 @@ public abstract partial class SqLiteSelectIntoTestSuiteBase : ISelectIntoTestSui
 
     public static TheoryData<SqlTestCase> SelectIntoData => [new SqlTestCase([
         """
-        CREATE TABLE "#TempProducts" AS
+        CREATE TABLE "TempProducts" AS
         SELECT "Products"."Id", "Products"."PROD_NAME"
         FROM "Products"
         """
@@ -19,7 +19,7 @@ public abstract partial class SqLiteSelectIntoTestSuiteBase : ISelectIntoTestSui
 
     public static TheoryData<SqlTestCase> SelectIntoParameterizedData => [new SqlTestCase([
         """
-        CREATE TABLE #TempProducts AS
+        CREATE TABLE TempProducts AS
         SELECT "Products"."Id", "Products"."PROD_NAME"
         FROM "Products"
         """

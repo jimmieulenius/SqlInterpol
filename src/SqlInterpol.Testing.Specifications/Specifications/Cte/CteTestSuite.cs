@@ -95,16 +95,18 @@ public abstract partial class CteTestSuite
 
         // Act
         testCase.Act(() =>
-            db.Append($"""
-                WITH RECURSIVE Numbers AS (
-                    SELECT 1 AS n
+        {
+            db.Entity<Category>(out var c);
+
+            return db.Append($$"""
+                WITH RECURSIVE Numbers (n) AS (
+                    SELECT 1 AS n FROM {{c}} WHERE {{c.Id}} = 1
                     UNION ALL
                     SELECT n + 1 FROM Numbers WHERE n < 10
                 )
                 SELECT n FROM Numbers
-                """)
-            .Build()
-        );
+                """).Build();
+        });
 
         // Assert
         testCase.Assert();

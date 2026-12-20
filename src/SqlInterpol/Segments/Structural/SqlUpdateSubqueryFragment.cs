@@ -9,9 +9,15 @@ namespace SqlInterpol.Segments;
 /// <param name="alias">The assigned alias.</param>
 /// <param name="setClause">The SET clause.</param>
 /// <param name="whereClause">The optional WHERE clause.</param>
-public class SqlUpdateSubqueryFragment(ISqlQueryFragment subquery, string alias, ISqlFragment setClause, ISqlFragment? whereClause) 
-    : ISqlFragment
+public class SqlUpdateSubqueryFragment(ISqlQueryFragment subquery, string alias, ISqlFragment setClause, ISqlFragment? whereClause)
+    : ISqlFragment, ISqlFeatureRequirement
 {
+    /// <inheritdoc />
+    public SqlFeature RequiredFeature => SqlFeature.UpdatableInlineViews;
+
+    /// <inheritdoc />
+    public string FeatureName => "UPDATE against an inline subquery";
+
     /// <summary>Gets the inline subquery.</summary>
     public ISqlQueryFragment Subquery { get; } = subquery;
 

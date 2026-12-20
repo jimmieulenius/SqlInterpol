@@ -8,7 +8,8 @@ namespace SqlInterpol.Extensibility.Dialects;
     CloseQuote = _closeQuote,
     SupportedFeatures = [
         SqlFeature.MultiTableDelete, SqlFeature.UpdatableInlineViews, SqlFeature.Schemas,
-        SqlFeature.TrailingStatementSemicolon, SqlFeature.UntypedSelectParameters, SqlFeature.MultiRowInsertValues
+        SqlFeature.TrailingStatementSemicolon, SqlFeature.UntypedSelectParameters, SqlFeature.MultiRowInsertValues,
+        SqlFeature.Intersect, SqlFeature.Except
     ])]
 public class CustomDbSqlDialect : SqlDialectBase
 {
@@ -33,7 +34,9 @@ public class CustomDbSqlDialect : SqlDialectBase
         SqlFeature.Schemas,
         SqlFeature.TrailingStatementSemicolon,
         SqlFeature.UntypedSelectParameters,
-        SqlFeature.MultiRowInsertValues
+        SqlFeature.MultiRowInsertValues,
+        SqlFeature.Intersect,
+        SqlFeature.Except
     };
 
     public override SqlInterpolOptions GetDefaultOptions() => new() { ParameterIndexStart = 100 };

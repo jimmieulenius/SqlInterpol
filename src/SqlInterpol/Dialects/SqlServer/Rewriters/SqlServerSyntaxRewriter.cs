@@ -63,63 +63,8 @@ public class SqlServerSyntaxRewriter : SqlSyntaxRewriterBase
     }
 
     /// <inheritdoc />
-    protected override bool TryRewriteUpsert(SqlSegment segment, IReadOnlyList<SqlSegment> segments, List<SqlSegment> rewritten, ref int i)
-    {
-        bool isOnConflict = segment.HasTag(SqlSegmentTag.OnConflictKeyword) || 
-            (segment.Type == SqlSegmentType.Literal && segment.Value is string s1 && SqlRewriterHelpers.ContainsKeyword(s1, SqlKeyword.OnConflict.Value));
-
-        if (!isOnConflict) return false;
-
-        ISqlEntityBase? targetTable = null;
-        SqlInsertValuesFragment? insertFrag = null;
-        int tableIndex = -1;
-
-        for (int j = rewritten.Count - 1; j >= 0; j--)
-        {
-            if (rewritten[j].Value is SqlInsertValuesFragment ins && insertFrag == null) insertFrag = ins;
-            else if (rewritten[j].Value is ISqlEntityBase t && targetTable == null) { targetTable = t; tableIndex = j; }
-        }
-
-        var conflictCols = new List<ISqlProjection>();
-        SqlSetFragment? setFrag = null;
-        int lookahead = 1;
-
-        while (i + lookahead < segments.Count)
-        {
-            var next = segments[i + lookahead];
-            if (next.Value is SqlColumnReferenceBase colRefBase) conflictCols.Add(new SqlUnqualifiedColumn(colRefBase.ColumnName));
-            else if (next.Value is ISqlProjection p) conflictCols.Add(p);
-            else if (next.Value is SqlSetFragment sf) { setFrag = sf; lookahead++; break; }
-            lookahead++;
-        }
-
-        if (tableIndex > -1 && targetTable != null && insertFrag != null && conflictCols.Count > 0 && setFrag != null)
-        {
-            int insertKeywordIndex = tableIndex > 0 ? tableIndex - 1 : 0;
-            for (int k = tableIndex; k >= 0; k--)
-            {
-                if (rewritten[k].Type == SqlSegmentType.Literal && (rewritten[k].Value as string)?.IndexOf(SqlKeyword.Insert.Value, StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    insertKeywordIndex = k;
-                    break;
-                }
-            }
-
-            rewritten.RemoveRange(insertKeywordIndex, rewritten.Count - insertKeywordIndex);
-            rewritten.Add(new SqlSegment(SqlSegmentType.Raw, new SqlServerMergeFragment(targetTable, insertFrag, conflictCols, setFrag)));
-            i += (lookahead - 1); 
-            return true;
-        }
-
-        // ON CONFLICT without a DO UPDATE SET clause (e.g. DO NOTHING) cannot be emulated by MERGE.
-        // SQL Server MERGE always requires a matched action; any other ON CONFLICT pattern is unsupported.
-        if (setFrag == null)
-        {
-            throw new SqlDialectException(SqlDialectKind.SqlServer.ToString(), "ON CONFLICT DO NOTHING");
-        }
-
-        return false;
-    }
+    protected override bool TryRewriteUpsert(SqlSegment segment, IReadOnlyList<SqlSegment> segments, List<SqlSegment> rewritten, ref int i, ISqlContext context) =>
+        TryRewriteMergeUpsert(segment, segments, rewritten, ref i, context, static model => new SqlServerMergeFragment(model));
 
     /// <inheritdoc />
     protected override bool TryRewriteReturning(SqlSegment segment, IReadOnlyList<SqlSegment> segments, List<SqlSegment> rewritten, ref int i)

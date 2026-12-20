@@ -42,7 +42,7 @@ public partial class CustomDbOrderByTestSuite : IOrderByTestSuite
         """
         SELECT *
         FROM <<dbo>>.<<Orders>>
-        ORDER BY Total DESC
+        ORDER BY <<Total>> DESC
         """
     ])];
 
@@ -50,7 +50,7 @@ public partial class CustomDbOrderByTestSuite : IOrderByTestSuite
         """
         SELECT *
         FROM <<dbo>>.<<Orders>>
-        ORDER BY <<dbo>>.<<Orders>>.<<created_at>> ASC, (Total * 0.9) DESC
+        ORDER BY <<dbo>>.<<Orders>>.<<created_at>> ASC, (<<Total>> * 0.9) DESC
         """
     ])];
 

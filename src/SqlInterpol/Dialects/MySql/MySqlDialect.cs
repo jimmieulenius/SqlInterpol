@@ -16,9 +16,10 @@ namespace SqlInterpol.Dialects;
     CloseQuote = _closeQuote,
     SupportedFeatures = [
         SqlFeature.ForUpdate, SqlFeature.MultiTableUpdate, SqlFeature.MultiTableDelete,
-        SqlFeature.UpdateAs, SqlFeature.UpdatableInlineViews, SqlFeature.CreateTableAsSelect,
+        SqlFeature.UpdateAs, SqlFeature.CreateTableAsSelect,
         SqlFeature.DeleteAs, SqlFeature.OnConflict, SqlFeature.Schemas, SqlFeature.Call,
-        SqlFeature.TrailingStatementSemicolon, SqlFeature.UntypedSelectParameters, SqlFeature.MultiRowInsertValues
+        SqlFeature.TrailingStatementSemicolon, SqlFeature.UntypedSelectParameters, SqlFeature.MultiRowInsertValues,
+        SqlFeature.Intersect, SqlFeature.Except
     ])]
 public class MySqlDialect : SqlDialectBase
 {
@@ -43,7 +44,6 @@ public class MySqlDialect : SqlDialectBase
             SqlFeature.MultiTableUpdate,
             SqlFeature.MultiTableDelete,
             SqlFeature.UpdateAs,
-            SqlFeature.UpdatableInlineViews,
             SqlFeature.CreateTableAsSelect,
             SqlFeature.DeleteAs,
             SqlFeature.OnConflict,
@@ -51,7 +51,9 @@ public class MySqlDialect : SqlDialectBase
             SqlFeature.Call,
             SqlFeature.TrailingStatementSemicolon,
             SqlFeature.UntypedSelectParameters,
-            SqlFeature.MultiRowInsertValues
+            SqlFeature.MultiRowInsertValues,
+            SqlFeature.Intersect,
+            SqlFeature.Except
         ]);
 
     /// <inheritdoc />

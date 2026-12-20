@@ -93,7 +93,7 @@ public abstract partial class MySqlCrossDialectSqlTranspilationTestSuiteBase : I
             new SqlTestCase(
                 expectedSql: [
                     """
-                    CREATE TABLE `#Temp` AS
+                    CREATE TABLE `TempProducts` AS
                     SELECT Id 
                     FROM Products
                     """
@@ -105,7 +105,7 @@ public abstract partial class MySqlCrossDialectSqlTranspilationTestSuiteBase : I
             new SqlTestCase(
                 expectedSql: [
                     """
-                    SELECT Id INTO #Temp FROM Products
+                    SELECT Id INTO TempProducts FROM Products
                     """
                 ]
             ) 

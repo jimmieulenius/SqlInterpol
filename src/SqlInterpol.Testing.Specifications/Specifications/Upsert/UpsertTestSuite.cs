@@ -35,11 +35,12 @@ public abstract partial class UpsertTestSuite
         testCase.Assert();
     }
 
-    [SqlTest(nameof(IUpsertTestSuite.OnDuplicateKeyData))]
-    public void Upsert_OnDuplicateKey(SqlTestCase testCase)
+    [SqlTest(nameof(IUpsertTestSuite.ExplicitUpsertData))]
+    public void Upsert_ExplicitColumns(SqlTestCase testCase)
     {
         var db = CreateBuilder();
         var id = 1;
+        var name = "Apple";
         var newPrice = 99.99m;
 
         testCase.Act(() => 
@@ -47,9 +48,10 @@ public abstract partial class UpsertTestSuite
             #pragma warning disable SQLIG10
             db.Entity<Product>(out var p);
             return db.Append($$"""
-                INSERT INTO {{p}} (Id, Price)
-                VALUES ({{id}}, {{newPrice}})
-                ON DUPLICATE KEY UPDATE Price = {{newPrice}}
+                INSERT INTO {{p}} ({{p.Id}}, {{p.Name}}, {{p.Price}})
+                VALUES ({{id}}, {{name}}, {{newPrice}})
+                ON CONFLICT ({{p.Id}})
+                DO UPDATE SET {{p.Price}} = {{newPrice}}
                 """).Build();
             #pragma warning restore SQLIG10
         });
@@ -62,14 +64,15 @@ public abstract partial class UpsertTestSuite
     {
         var db = CreateBuilder();
         var id = 1;
+        var name = "Apple";
 
         testCase.Act(() => 
         {
             #pragma warning disable SQLIG10
             db.Entity<Product>(out var p);
             return db.Append($$"""
-                INSERT INTO {{p}} (Id)
-                VALUES ({{id}})
+                INSERT INTO {{p}} ({{p.Id}}, {{p.Name}})
+                VALUES ({{id}}, {{name}})
                 ON CONFLICT DO NOTHING
                 """).Build();
             #pragma warning restore SQLIG10
@@ -86,7 +89,6 @@ public abstract partial class UpsertTestSuite
         testCase.Act(() => 
         {
             db.Entity<TestUser>(out var u);
-            // AppendUpsert natively handles dialing translation!
             return db.AppendUpsert(u, u.Id, TemplateUser).Build();
         });
 

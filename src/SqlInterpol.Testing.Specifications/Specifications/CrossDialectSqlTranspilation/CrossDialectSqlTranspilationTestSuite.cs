@@ -74,7 +74,7 @@ public abstract partial class CrossDialectSqlTranspilationTestSuite
         // Act
         testCase.Act(() => 
         {
-            return [db.Append($"SELECT Id INTO #Temp FROM Products").Build()];
+            return [db.Append($"SELECT Id INTO TempProducts FROM Products").Build()];
         });
 
         // Assert

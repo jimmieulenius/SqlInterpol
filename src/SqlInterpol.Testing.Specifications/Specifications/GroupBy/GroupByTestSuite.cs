@@ -14,21 +14,18 @@ public abstract partial class GroupByTestSuite
     [SqlTest(nameof(IGroupByTestSuite.GroupByCombinerData))]
     public void GroupBy_EntityExpression(SqlTestCase testCase)
     {
-        // Arrange
         var db = CreateBuilder();
-        
-        // Act - Uses zero-allocation POCO property routing
+
         testCase.Act(() =>
         {
             db.Entity<OrderModel>(out var o);
             return db.Append($$"""
-            SELECT CategoryId, order_status, COUNT(*)
+            SELECT {{o.CategoryId}}, {{o.Status}}, COUNT(*)
             FROM {{o}}
             GROUP BY {{o.CategoryId}}, {{o.Status}}
             """).Build();
         });
 
-        // Assert
         testCase.Assert();
         db.AssertAotIntercepted();
     }
@@ -36,74 +33,66 @@ public abstract partial class GroupByTestSuite
     [SqlTest(nameof(IGroupByTestSuite.GroupByCombinerData))]
     public void GroupBy_WithEnumerableCombiner(SqlTestCase testCase)
     {
-        // Arrange
         var db = CreateBuilder();
-        // Simulate generating fragments dynamically from an API request using C# property names
         string[] apiRequestFields = ["CategoryId", "Status"];
 
-        // Act - Testing dynamic API scenario using LINQ Select and the Column extension
         testCase.Act(() =>
         {
             db.Entity<OrderModel>(out var o);
-            
+
 #pragma warning disable SQLIG10
             return db.Append($$"""
-            SELECT CategoryId, order_status, COUNT(*)
+            SELECT {{o.CategoryId}}, {{o.Status}}, COUNT(*)
             FROM {{o}}
             GROUP BY {{apiRequestFields.Select(f => o.Column(f))}}
             """).Build();
 #pragma warning restore SQLIG10
         });
 
-        // Assert
         testCase.Assert();
     }
 
     [SqlTest(nameof(IGroupByTestSuite.GroupByWithSqlRawData))]
     public void GroupBy_WithSqlRaw(SqlTestCase testCase)
     {
-        // Arrange
         var db = CreateBuilder();
+        var rawStatus = $"UPPER({db.Context.Dialect.QuoteIdentifier("order_status")})";
 
-        // Act
         testCase.Act(() =>
         {
             db.Entity<OrderModel>(out var o);
 
 #pragma warning disable SQLIG10
             return db.Append($$"""
-            SELECT YEAR(created_at), COUNT(*)
+            SELECT {{Sql.Raw(rawStatus)}}, COUNT(*)
             FROM {{o}}
-            GROUP BY {{Sql.Raw("YEAR(created_at)")}}
+            GROUP BY {{Sql.Raw(rawStatus)}}
             """).Build();
 #pragma warning restore SQLIG10
         });
 
-        // Assert
         testCase.Assert();
     }
 
     [SqlTest(nameof(IGroupByTestSuite.GroupByMixingTypedAndRawData))]
     public void GroupBy_MixingTypedAndRaw(SqlTestCase testCase)
     {
-        // Arrange
         var db = CreateBuilder();
+        var rawStatus = $"UPPER({db.Context.Dialect.QuoteIdentifier("order_status")})";
 
-        // Act
         testCase.Act(() =>
         {
             db.Entity<OrderModel>(out var o);
 
 #pragma warning disable SQLIG10
             return db.Append($$"""
-            SELECT order_status, YEAR(created_at), COUNT(*)
+            SELECT {{o.CategoryId}}, {{Sql.Raw(rawStatus)}}, COUNT(*)
             FROM {{o}}
-            GROUP BY {{o.Status}}, {{Sql.Raw("YEAR(created_at)")}}
+            GROUP BY {{o.CategoryId}}, {{Sql.Raw(rawStatus)}}
             """).Build();
 #pragma warning restore SQLIG10
         });
 
-        // Assert
         testCase.Assert();
     }
 }

@@ -7,7 +7,7 @@ namespace SqlInterpol.Testing.Specifications;
 [SqlTestSuite(typeof(IUpdateSubqueryTestSuite))]
 public abstract partial class UpdateSubqueryTestSuite
 {
-    protected const decimal TargetMaxPrice = 99.99m;
+    protected const decimal TargetPrice = 99.99m;
 
     [SqlGeneratorIgnore]
     public abstract SqlBuilder CreateBuilder(SqlInterpolOptions? options = null);
@@ -16,8 +16,10 @@ public abstract partial class UpdateSubqueryTestSuite
     public void Update_AgainstRawSubquery(SqlTestCase testCase)
     {
         var db = CreateBuilder();
-        var updateDto = new { MaxPrice = TargetMaxPrice };
-        
+        var dialect = db.Context.Dialect;
+        var rawSql = $"SELECT {dialect.QuoteIdentifier("CategoryId")}, {dialect.QuoteIdentifier("Price")} FROM {dialect.QuoteEntityName("Products", "dbo")} WHERE {dialect.QuoteIdentifier("Price")} > 0";
+        var updateDto = new { Price = TargetPrice };
+
         testCase.Act(() => 
         {
             db.Entity<OrderStatsModel>(out var stats);
@@ -26,7 +28,7 @@ public abstract partial class UpdateSubqueryTestSuite
             return db.Append($$"""
                 UPDATE (
                     {{db.Query(stats, () => db.Append($$"""
-                        SELECT CategoryId, MAX(Price) AS max_price FROM Products GROUP BY CategoryId
+                        {{Sql.Raw(rawSql)}}
                         """))}}
                 ) AS {{"stats"}}
                 SET {{updateDto}}
@@ -42,7 +44,7 @@ public abstract partial class UpdateSubqueryTestSuite
     public void Update_AgainstTypeSafeSubquery(SqlTestCase testCase)
     {
         var db = CreateBuilder();
-        var updateDto = new { MaxPrice = TargetMaxPrice };
+        var updateDto = new { Price = TargetPrice };
 
         testCase.Act(() => 
         {
@@ -55,9 +57,9 @@ public abstract partial class UpdateSubqueryTestSuite
                     {{db.Query(stats, () => db.Append($$"""
                         SELECT
                             {{p.CategoryId}} AS {{stats.CategoryId}},
-                            MAX({{p.Price}}) AS {{stats.MaxPrice}}
+                            {{p.Price}} AS {{stats.Price}}
                         FROM {{p}} AS {{"p"}}
-                        GROUP BY {{p.CategoryId}}
+                        WHERE {{p.Price}} > 0
                         """))}}
                 ) AS {{"stats"}}
                 SET {{updateDto}}

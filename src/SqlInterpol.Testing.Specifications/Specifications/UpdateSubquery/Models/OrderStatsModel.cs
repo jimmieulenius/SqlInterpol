@@ -8,8 +8,6 @@ public abstract partial class UpdateSubqueryTestSuite
     public class OrderStatsModel
     {
         public int CategoryId { get; set; }
-        
-        [SqlColumn("max_price")]
-        public decimal MaxPrice { get; set; }
+        public decimal Price { get; set; }
     }
 }

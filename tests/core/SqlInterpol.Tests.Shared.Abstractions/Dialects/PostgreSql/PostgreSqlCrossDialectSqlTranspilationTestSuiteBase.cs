@@ -93,7 +93,7 @@ public abstract partial class PostgreSqlCrossDialectSqlTranspilationTestSuiteBas
             new SqlTestCase(
                 expectedSql: [
                     """
-                    SELECT Id INTO #Temp FROM Products
+                    SELECT Id INTO TempProducts FROM Products
                     """
                 ]
             ) 
@@ -103,7 +103,7 @@ public abstract partial class PostgreSqlCrossDialectSqlTranspilationTestSuiteBas
             new SqlTestCase(
                 expectedSql: [
                     """
-                    SELECT Id INTO #Temp FROM Products
+                    SELECT Id INTO TempProducts FROM Products
                     """
                 ]
             ) 

@@ -15,10 +15,10 @@ public abstract partial class PostgreSqlOrderBySubqueryTestSuiteBase : IOrderByS
         FROM
         (
             SELECT
-                CategoryId,
-                MAX(Price) AS MaxPrice
-            FROM Products
-            GROUP BY CategoryId
+                "p"."CategoryId" AS "CategoryId",
+                MAX("p"."Price") AS "MaxPrice"
+            FROM "dbo"."Products" AS "p"
+            GROUP BY "p"."CategoryId"
         ) AS "stats"
         ORDER BY "stats"."MaxPrice" DESC
         """

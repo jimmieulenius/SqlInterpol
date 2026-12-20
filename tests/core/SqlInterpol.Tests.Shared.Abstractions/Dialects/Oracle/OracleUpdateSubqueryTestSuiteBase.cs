@@ -12,8 +12,8 @@ public abstract partial class OracleUpdateSubqueryTestSuiteBase : IUpdateSubquer
     public static TheoryData<SqlTestCase> UpdateSubqueryData => [new SqlTestCase(
         expectedSql: [
             """
-            UPDATE (SELECT CategoryId, MAX(Price) AS max_price FROM Products GROUP BY CategoryId) "stats"
-            SET "max_price" = :0
+            UPDATE (SELECT "CategoryId", "Price" FROM "dbo"."Products" WHERE "Price" > 0) "stats"
+            SET "Price" = :0
             WHERE "stats"."CategoryId" = 5
             """
         ],
@@ -23,8 +23,8 @@ public abstract partial class OracleUpdateSubqueryTestSuiteBase : IUpdateSubquer
     public static TheoryData<SqlTestCase> UpdateTypeSafeSubqueryData => [new SqlTestCase(
         expectedSql: [
             """
-            UPDATE (SELECT "p"."CategoryId" AS "CategoryId", MAX("p"."Price") AS "MaxPrice" FROM "dbo"."Products" "p" GROUP BY "p"."CategoryId") "stats"
-            SET "max_price" = :0
+            UPDATE (SELECT "p"."CategoryId" AS "CategoryId", "p"."Price" AS "Price" FROM "dbo"."Products" "p" WHERE "p"."Price" > 0) "stats"
+            SET "Price" = :0
             WHERE "stats"."CategoryId" = 5
             """
         ],

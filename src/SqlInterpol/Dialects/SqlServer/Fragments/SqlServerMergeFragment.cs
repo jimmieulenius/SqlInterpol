@@ -6,43 +6,38 @@ namespace SqlInterpol.Dialects.SqlServer;
 
 /// <summary>
 /// A helper fragment that renders an ANSI MERGE statement for SQL Server's upsert
-/// (ON CONFLICT DO UPDATE SET) emulation.
+/// (<c>ON CONFLICT DO UPDATE SET</c>) transpilation.
 /// </summary>
-public class SqlServerMergeFragment(
-    ISqlEntityBase targetTable,
-    SqlInsertValuesFragment insertFragment,
-    IReadOnlyList<ISqlProjection> conflictColumns,
-    SqlSetFragment updateFragment) : ISqlFragment
+public class SqlServerMergeFragment : ISqlFragment
 {
+    private readonly SqlMergeUpsertModel _model;
+
+    public SqlServerMergeFragment(
+        ISqlEntityBase targetTable,
+        SqlInsertValuesFragment insertFragment,
+        IReadOnlyList<ISqlProjection> conflictColumns,
+        SqlSetFragment updateFragment)
+        : this(new SqlMergeUpsertModel(targetTable, conflictColumns, insertFragment, null, null, updateFragment, null))
+    {
+    }
+
+    public SqlServerMergeFragment(SqlMergeUpsertModel model)
+    {
+        _model = model;
+    }
+
     /// <inheritdoc />
     public string ToSql(ISqlContext context, SqlRenderMode mode = SqlRenderMode.Default)
     {
-        var target = targetTable.ToSql(context);
-        var insertCols = insertFragment.Assignments[0].Select(a => a.Reference.ToSql(context, SqlRenderMode.BaseName)).ToList();
-        
-        var sourceRows = new List<string>();
+        var target = _model.TargetTable.ToSql(context);
+        var insertCols = _model.RenderInsertColumns(context);
+        var sourceRows = _model.RenderSourceRows(context)
+            .Select(row => $"({string.Join(", ", row.Select(cell => cell.ValueSql))})");
 
-        foreach (var row in insertFragment.Assignments)
-        {
-            var vals = row.Select(a => a.ToSql(context).Split('=').Last().Trim());
-            sourceRows.Add($"({string.Join(", ", vals)})");
-        }
-        
         var usingClause = $"USING (VALUES {string.Join(", ", sourceRows)}) AS source({string.Join(", ", insertCols)})";
-        var onClause = string.Join(" AND ", conflictColumns.Select(c => $"target.{c.ToSql(context, SqlRenderMode.BaseName)} = source.{c.ToSql(context, SqlRenderMode.BaseName)}"));
-
-        // When the update fragment uses SqlExcludedAssignmentFragment (AppendUpsert CRUD case),
-        // reference source.col rather than treating it as a new parameter hole.
-        var updateSets = updateFragment.Assignments.Select(a =>
-        {
-            var colBaseName = a.Reference.ToSql(context, SqlRenderMode.BaseName);
-            string valueExpr = a is SqlExcludedAssignmentFragment
-                ? $"source.{colBaseName}"
-                : a.ToSql(context).Split('=').Last().Trim();
-            return $"target.{colBaseName} = {valueExpr}";
-        });
-
-        var insertVals = insertFragment.Assignments[0].Select(a => $"source.{a.Reference.ToSql(context, SqlRenderMode.BaseName)}");
+        var onClause = _model.RenderOnCondition(context);
+        var updateSets = _model.RenderUpdateAssignments(context, targetAliasPrefix: "target");
+        var insertVals = insertCols.Select(c => $"source.{c}");
 
         var nl = Environment.NewLine;
         return $"MERGE INTO {target} AS target{nl}{usingClause}{nl}ON {onClause}{nl}WHEN MATCHED THEN{nl}  UPDATE SET {string.Join(", ", updateSets)}{nl}WHEN NOT MATCHED THEN{nl}  INSERT ({string.Join(", ", insertCols)}){nl}  VALUES ({string.Join(", ", insertVals)});";

@@ -8,12 +8,14 @@ public partial class SqlSegmentPreprocessor
     /// <summary>
     /// Evaluates DML structural contexts (like INSERT column lists) and delegates to standard target tracking.
     /// </summary>
-    private bool ProcessDmlContext(ref SqlSegment segment, IReadOnlyList<SqlSegment> originalSegments, SqlPreprocessorState state)
+    private bool ProcessDmlContext(ref SqlSegment segment, IReadOnlyList<SqlSegment> originalSegments, int currentIndex, SqlPreprocessorState state)
     {
-        // 1. Structural Analysis: Auto-Detect if we are inside an INSERT INTO (...) column list
+        // 1. Structural Analysis: Auto-Detect INSERT INTO (...) column lists, ON CONFLICT target columns,
+        //    and DO UPDATE SET left-hand-side assignment target columns.
         if (segment.Value is SqlColumnReferenceBase && segment.RenderMode == null)
         {
-            if (IsInInsertColumnList(state.Refined))
+            if (IsInInsertColumnList(state.Refined) ||
+                IsInUpsertUnqualifiedColumnContext(state.Refined, originalSegments, currentIndex))
             {
                 // Permanently bake the RenderMode into the segment
                 segment = new SqlSegment(segment.Type, segment.Value, SqlRenderMode.BaseName, segment.Tags);
@@ -22,6 +24,97 @@ public partial class SqlSegmentPreprocessor
 
         // 2. Delegate to standard target tracking
         return ProcessTargetTracking(segment, originalSegments, state);
+    }
+
+    private static bool IsInUpsertUnqualifiedColumnContext(
+        List<SqlSegment> refined,
+        IReadOnlyList<SqlSegment> originalSegments,
+        int currentIndex)
+    {
+        // Case A: ON CONFLICT {{col}} or ON CONFLICT ({{col1}}, {{col2}})
+        for (int idx = refined.Count - 1; idx >= 0; idx--)
+        {
+            var prev = refined[idx];
+            if (prev.Type == SqlSegmentType.Projection) continue;
+
+            if (prev.Type == SqlSegmentType.Literal && prev.Value is string lit)
+            {
+                var span = lit.AsSpan().TrimEnd();
+                while (span.Length > 0 && (span[^1] == '(' || span[^1] == ',' || char.IsWhiteSpace(span[^1])))
+                    span = span[..^1];
+
+                if (span.Length == 0) continue;
+
+                if (span.Length >= 11 &&
+                    span[^11..].Equals("ON CONFLICT".AsSpan(), StringComparison.OrdinalIgnoreCase) &&
+                    (span.Length == 11 || (!char.IsLetterOrDigit(span[^12]) && span[^12] != '_')))
+                {
+                    return true;
+                }
+            }
+            break;
+        }
+
+        // Case B: DO UPDATE SET {{col}} = ... (must immediately precede '=' and belong to a DO UPDATE SET clause)
+        bool precedesEquals = false;
+        for (int fwd = currentIndex + 1; fwd < originalSegments.Count; fwd++)
+        {
+            var next = originalSegments[fwd];
+            if (next.Type == SqlSegmentType.Literal && next.Value is string nextLit)
+            {
+                if (string.IsNullOrWhiteSpace(nextLit)) continue;
+                var trimmed = nextLit.AsSpan().TrimStart();
+                precedesEquals = trimmed.StartsWith("=") && (trimmed.Length == 1 || trimmed[1] != '=');
+            }
+            break;
+        }
+
+        if (!precedesEquals) return false;
+
+        for (int idx = refined.Count - 1; idx >= 0; idx--)
+        {
+            var prev = refined[idx];
+            if (prev.HasTag(SqlSegmentTag.WhereKeyword) ||
+                prev.HasTag(SqlSegmentTag.FromKeyword) ||
+                prev.HasTag(SqlSegmentTag.ReturningKeyword) ||
+                prev.HasTag(SqlSegmentTag.InsertKeyword))
+            {
+                return false;
+            }
+
+            if (prev.HasTag(SqlSegmentTag.DoUpdateSetKeyword))
+                return true;
+
+            if (prev.HasTag(SqlSegmentTag.SetKeyword))
+            {
+                // Verify SET is preceded by DO UPDATE (not a standalone UPDATE tbl SET ...)
+                bool sawUpdate = false;
+                for (int b = idx - 1; b >= 0; b--)
+                {
+                    if (refined[b].Type == SqlSegmentType.Literal && refined[b].Value is string bLit)
+                    {
+                        if (string.IsNullOrWhiteSpace(bLit)) continue;
+                        var bTrim = bLit.AsSpan().TrimEnd();
+                        if (!sawUpdate && refined[b].HasTag(SqlSegmentTag.UpdateKeyword))
+                        {
+                            sawUpdate = true;
+                            continue;
+                        }
+                        if (sawUpdate &&
+                            bTrim.Length >= 2 &&
+                            bTrim[^2..].Equals("DO".AsSpan(), StringComparison.OrdinalIgnoreCase) &&
+                            (bTrim.Length == 2 || (!char.IsLetterOrDigit(bTrim[^3]) && bTrim[^3] != '_')))
+                        {
+                            return true;
+                        }
+                    }
+                    break;
+                }
+                return false;
+            }
+        }
+
+        return false;
     }
 
     private bool ProcessTargetTracking(SqlSegment segment, IReadOnlyList<SqlSegment> segments, SqlPreprocessorState state)

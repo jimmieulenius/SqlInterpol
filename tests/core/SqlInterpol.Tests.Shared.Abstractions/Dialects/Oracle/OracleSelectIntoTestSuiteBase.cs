@@ -11,7 +11,7 @@ public abstract partial class OracleSelectIntoTestSuiteBase : ISelectIntoTestSui
 
     public static TheoryData<SqlTestCase> SelectIntoData => [new SqlTestCase([
         """
-        CREATE TABLE "#TempProducts" AS
+        CREATE TABLE "TempProducts" AS
         SELECT "dbo"."Products"."Id", "dbo"."Products"."PROD_NAME"
         FROM "dbo"."Products"
         """
@@ -19,7 +19,7 @@ public abstract partial class OracleSelectIntoTestSuiteBase : ISelectIntoTestSui
 
     public static TheoryData<SqlTestCase> SelectIntoParameterizedData => [new SqlTestCase([
         """
-        CREATE TABLE #TempProducts AS
+        CREATE TABLE TempProducts AS
         SELECT "dbo"."Products"."Id", "dbo"."Products"."PROD_NAME"
         FROM "dbo"."Products"
         """

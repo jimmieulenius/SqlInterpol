@@ -20,7 +20,7 @@ public abstract partial class SelectIntoTestSuite
             db.Entity<Product>(out var p);
             return db.Append($$"""
                 SELECT {{p.Id}}, {{p.Name}}
-                INTO #TempProducts
+                INTO TempProducts
                 FROM {{p}}
                 """).Build();
         });
@@ -32,7 +32,7 @@ public abstract partial class SelectIntoTestSuite
     public void Select_IntoNewTable_WithParameterizedTarget(SqlTestCase testCase)
     {
         var db = CreateBuilder();
-        var target = Sql.Raw("#TempProducts");
+        var target = Sql.Raw("TempProducts");
 
         testCase.Act(() => 
         {

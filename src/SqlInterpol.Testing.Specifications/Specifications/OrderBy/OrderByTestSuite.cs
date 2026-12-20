@@ -101,6 +101,7 @@ public abstract partial class OrderByTestSuite
     {
         // Arrange
         var db = CreateBuilder();
+        var rawOrder = $"{db.Context.Dialect.QuoteIdentifier("Total")} DESC";
 
         // Act
         testCase.Act(() => 
@@ -111,7 +112,7 @@ public abstract partial class OrderByTestSuite
             return db.Append($$"""
                 SELECT *
                 FROM {{o}}
-                ORDER BY {{Sql.Raw("Total DESC")}}
+                ORDER BY {{Sql.Raw(rawOrder)}}
                 """).Build();
 #pragma warning restore SQLIG10
         });
@@ -126,6 +127,7 @@ public abstract partial class OrderByTestSuite
     {
         // Arrange
         var db = CreateBuilder();
+        var rawDiscountOrder = $"({db.Context.Dialect.QuoteIdentifier("Total")} * 0.9) DESC";
 
         // Act
         testCase.Act(() => 
@@ -136,7 +138,7 @@ public abstract partial class OrderByTestSuite
             return db.Append($$"""
                 SELECT *
                 FROM {{o}}
-                ORDER BY {{o.OrderBy(x => x.CreatedAt, SqlOrderDirection.Asc)}}, {{Sql.Raw("(Total * 0.9) DESC")}}
+                ORDER BY {{o.OrderBy(x => x.CreatedAt, SqlOrderDirection.Asc)}}, {{Sql.Raw(rawDiscountOrder)}}
                 """).Build();
 #pragma warning restore SQLIG10
         });

@@ -21,26 +21,27 @@ public abstract partial class SqLiteUpsertTestSuiteBase : IUpsertTestSuite
         expectedParameters: [42, "Apple", 1, 10m, "Apple", 10m]
     )];
 
-    public static TheoryData<SqlTestCase> OnDuplicateKeyData => [new SqlTestCase(
+    public static TheoryData<SqlTestCase> ExplicitUpsertData => [new SqlTestCase(
         expectedSql: [
             """
-            INSERT INTO "Products" (Id, Price)
-            VALUES (@p1, @p2)
-            ON DUPLICATE KEY UPDATE Price = @p3
+            INSERT INTO "Products" ("Id", "PROD_NAME", "Price")
+            VALUES (@p1, @p2, @p3)
+            ON CONFLICT ("Id")
+            DO UPDATE SET "Price" = @p4
             """
         ],
-        expectedParameters: [1, 99.99m, 99.99m]
+        expectedParameters: [1, "Apple", 99.99m, 99.99m]
     )];
 
     public static TheoryData<SqlTestCase> OnConflictData => [new SqlTestCase(
         expectedSql: [
             """
-            INSERT INTO "Products" (Id)
-            VALUES (@p1)
+            INSERT INTO "Products" ("Id", "PROD_NAME")
+            VALUES (@p1, @p2)
             ON CONFLICT DO NOTHING
             """
         ],
-        expectedParameters: [1]
+        expectedParameters: [1, "Apple"]
     )];
 
     public static TheoryData<SqlTestCase> UpsertTemplateData => [new SqlTestCase(
