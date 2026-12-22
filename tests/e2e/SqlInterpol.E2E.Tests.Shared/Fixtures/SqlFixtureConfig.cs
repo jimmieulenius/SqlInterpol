@@ -41,7 +41,7 @@ public static class SqlFixtureConfig
             ?? $"Server=localhost;Port=3306;Database={DbName};Uid=root;Pwd={DbPassword};AllowUserVariables=True;",
 
         _ when dialect == SqlDialectKind.Oracle => GetEnv("ConnectionStrings__Oracle")
-            ?? $"Data Source=localhost:1521/FREEPDB1;User Id=sqlinterpol_user;Password={DbPassword};",
+            ?? $"Data Source=localhost:1521/FREEPDB1;User Id=sqlinterpol_user;Password={DbPassword};Statement Cache Size=0;",
 
         _ when dialect == SqlDialectKind.PostgreSql => GetEnv("ConnectionStrings__PostgreSql")
             ?? $"Host=localhost;Port=5432;Database={DbName};Username={DbUser ?? "postgres"};Password={DbPassword};",

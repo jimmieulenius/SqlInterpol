@@ -143,6 +143,10 @@ public sealed class SqlTestCase : IXunitSerializable
                 }
 
                 var verifySql = CurrentVerifySql.Value ?? ExpectedData?.VerifySql;
+                int readerFieldCount = 0;
+                int readerRecordsAffected = 0;
+                var actualRows = new List<Dictionary<string, object?>>();
+
                 if (!string.IsNullOrWhiteSpace(verifySql))
                 {
                     ActualRowCount = command.ExecuteNonQuery();
@@ -151,18 +155,30 @@ public sealed class SqlTestCase : IXunitSerializable
                         SqlParameterBinder.ReadOutputParameters(verifyDbCmd, result.Parameters, bindStartIndex);
                     }
 
-                    command.CommandText = verifySql;
-                    command.Parameters.Clear();
+                    using var verifyCommand = connection.CreateCommand();
+                    verifyCommand.CommandText = verifySql;
+                    using var reader = verifyCommand.ExecuteReader();
+                    readerFieldCount = reader.FieldCount;
+                    readerRecordsAffected = reader.RecordsAffected;
+
+                    ActualColumns = Enumerable.Range(0, readerFieldCount)
+                                              .Select(reader.GetName)
+                                              .ToArray();
+
+                    while (reader.Read())
+                    {
+                        var row = new Dictionary<string, object?>();
+                        for (int i = 0; i < readerFieldCount; i++)
+                        {
+                            var val = reader.GetValue(i);
+                            row[ActualColumns[i]] = val == DBNull.Value ? null : val;
+                        }
+                        actualRows.Add(row);
+                    }
                 }
-
-                int readerFieldCount;
-                int readerRecordsAffected;
-                var actualRows = new List<Dictionary<string, object?>>();
-
                 // Synthesized RETURNING ... INTO statements (e.g. Oracle) are DML with Output parameters rather than a result set.
-                if (string.IsNullOrWhiteSpace(verifySql) && hasOutputs && HasSourceColumnOutputs(result.Parameters))
+                else if (hasOutputs && HasSourceColumnOutputs(result.Parameters))
                 {
-                    readerFieldCount = 0;
                     readerRecordsAffected = command.ExecuteNonQuery();
 
                     if (command is DbCommand nonQueryDbCmd)
@@ -216,7 +232,7 @@ public sealed class SqlTestCase : IXunitSerializable
                         }
                     }
 
-                    if (string.IsNullOrWhiteSpace(verifySql) && hasOutputs && command is DbCommand postReaderDbCmd)
+                    if (hasOutputs && command is DbCommand postReaderDbCmd)
                     {
                         SqlParameterBinder.ReadOutputParameters(postReaderDbCmd, result.Parameters, bindStartIndex);
                     }

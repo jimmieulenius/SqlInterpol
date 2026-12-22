@@ -77,10 +77,47 @@ public class OracleFixture : SqlFixtureBase
     /// Drops any test-created Oracle users (schemas) and purges all tables, views,
     /// and sequences owned by the primary test user.
     /// </summary>
+    private const int MaxOpenCursorsErrorNumber = 1000;
+    private const int SessionRecycleInterval = 25;
+    private int _resetCount;
+
     public override void ResetDatabase()
     {
         if (Connection is not OracleConnection oracleConnection)
             return;
+
+        oracleConnection.PurgeStatementCache();
+
+        if (++_resetCount % SessionRecycleInterval == 0)
+        {
+            ReconnectCleanly(oracleConnection);
+        }
+
+        try
+        {
+            ResetDatabaseCore(oracleConnection);
+        }
+        catch (OracleException ex) when (ex.Number == MaxOpenCursorsErrorNumber)
+        {
+            ReconnectCleanly(oracleConnection);
+            ResetDatabaseCore(oracleConnection);
+        }
+    }
+
+    private static void ReconnectCleanly(OracleConnection oracleConnection)
+    {
+        oracleConnection.PurgeStatementCache();
+        if (oracleConnection.State != ConnectionState.Closed)
+        {
+            oracleConnection.Close();
+        }
+
+        OracleConnection.ClearPool(oracleConnection);
+        oracleConnection.Open();
+    }
+
+    private static void ResetDatabaseCore(OracleConnection oracleConnection)
+    {
 
         // 1. Drop any test-created schemas (Oracle users)
         var extraSchemas = new List<string>();
