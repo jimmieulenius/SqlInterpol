@@ -11,7 +11,9 @@ public abstract partial class SqLiteRenderExtensionTestSuiteBase : IRenderExtens
 
     public static TheoryData<SqlTestCase> AsDeclarationData => [new SqlTestCase(["SELECT * FROM \"Products\" AS \"prod\""])];
     public static TheoryData<SqlTestCase> AsAliasData => [new SqlTestCase(["SELECT \"prod\".* FROM Products AS \"prod\""])];
-    public static TheoryData<SqlTestCase> AsBaseData => [new SqlTestCase(["TRUNCATE TABLE \"Products\""])];
+        public static TheoryData<SqlTestCase> AsBaseData => [new SqlTestCase(["SELECT * FROM \"Products\""])];
+    public static TheoryData<SqlTestCase> AsBaseAliasOverrideData => [new SqlTestCase(["SELECT \"active_prod\".\"Id\", \"active_prod\".\"PROD_NAME\" FROM \"Products\" AS \"active_prod\""])];
+    public static TheoryData<SqlTestCase> DdlDropTableAutoBaseNameData => [new SqlTestCase(["DROP TABLE \"Products\""])];
     public static TheoryData<SqlTestCase> AsColumnData => [new SqlTestCase(["SELECT \"PROD_NAME\" FROM \"Products\" AS \"prod\""])];
 
     public static TheoryData<SqlTestCase> CombinedData => [new SqlTestCase([

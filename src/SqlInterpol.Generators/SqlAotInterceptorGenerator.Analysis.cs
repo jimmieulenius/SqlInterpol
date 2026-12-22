@@ -131,11 +131,12 @@ public partial class SqlAotInterceptorGenerator
 
                 int maxIdx = -1;
                 SqlKeyword? matchedKeyword = null; // FIX CS8600: Explicit nullable annotation
+                var strippedUpper = strippedVal.ToUpperInvariant();
 
                 foreach (var kw in SqlKeyword.AllOrdered)
                 {
                     if (!kw.IsClause) continue;
-                    int idx = upperText.LastIndexOf(kw.Value);
+                    int idx = FindLastWholeWord(strippedUpper, kw.Value);
                     if (idx > maxIdx)
                     {
                         maxIdx = idx;
@@ -214,7 +215,8 @@ public partial class SqlAotInterceptorGenerator
                     }
                 }
 
-                if (!string.IsNullOrEmpty(format)) continue;
+                bool allowBaseAliasOverride = isEntity && string.Equals(format, GeneratorConstants.FormatBaseName, StringComparison.OrdinalIgnoreCase);
+                if (!string.IsNullOrEmpty(format) && !allowBaseAliasOverride) continue;
 
                 if (isEntity || isProperty)
                 {

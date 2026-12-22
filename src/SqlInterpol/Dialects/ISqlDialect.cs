@@ -95,6 +95,16 @@ public interface ISqlDialect
         ISqlContext context) =>
         throw new SqlDialectException(Kind.ToString(), "multi-row INSERT VALUES");
 
+    /// <summary>
+    /// Joins multiple SQL statements emitted by <see cref="Execution.SqlBatchTemplate"/> into a single
+    /// executable command for this dialect.
+    /// </summary>
+    string RenderBatch(
+        IReadOnlyList<string> statements,
+        IReadOnlyList<(string ParameterName, Type ClrType)> parameters,
+        ISqlContext context) =>
+        string.Join(";\n", statements);
+
     /// <summary>Returns the default <see cref="SqlInterpolOptions"/> for this dialect.</summary>
     /// <returns>A new <see cref="SqlInterpolOptions"/> with dialect-appropriate defaults.</returns>
     SqlInterpolOptions GetDefaultOptions() =>

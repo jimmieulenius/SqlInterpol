@@ -1,12 +1,11 @@
 using System.Collections;
-using System.Text;
 using SqlInterpol.Configuration;
 
 namespace SqlInterpol.Execution;
 
 /// <summary>
 /// A high-performance batch SQL template (e.g., Batched Updates or Deletes) that loops over a collection,
-/// appending a complete SQL statement per row separated by semicolons.
+/// emitting one SQL statement per row and delegating multi-statement batch framing to the active dialect.
 /// </summary>
 /// <param name="statementFormat">The baseline statement format string to loop over.</param>
 /// <param name="rowExtractor">A delegate used to extract parameter values from a given row payload.</param>
@@ -21,28 +20,30 @@ public class SqlBatchTemplate(string statementFormat, Func<object, object?[]> ro
     public string Render(ISqlContext context, object? arguments = null)
     {
         if (arguments is not IEnumerable items || arguments is string) return string.Empty;
-        
-        var sb = new StringBuilder();
-        bool first = true;
-        
+
+        var statements = new List<string>();
+        var boundParams = new List<(string ParameterName, Type ClrType)>();
+
         foreach (object item in items)
         {
-            if (!first) sb.Append(";\n");
-            
             var vals = _rowExtractor(item);
             var paramNames = new string[vals.Length];
-            for (int i = 0; i < vals.Length; i++) 
+            for (int i = 0; i < vals.Length; i++)
             {
                 var clrType = _columnTypes is not null && i < _columnTypes.Length
                     ? _columnTypes[i]
                     : vals[i]?.GetType() ?? typeof(object);
-                paramNames[i] = context.AddParameter(vals[i], clrType);
+                var paramName = context.AddParameter(vals[i], clrType);
+                paramNames[i] = paramName;
+                boundParams.Add((paramName, clrType));
             }
-            
-            sb.AppendFormat(_statementFormat, (object[])paramNames);
-            first = false;
+
+            statements.Add(string.Format(_statementFormat, (object[])paramNames));
         }
-        
-        return sb.ToString();
+
+        if (statements.Count == 0) return string.Empty;
+        if (statements.Count == 1) return statements[0];
+
+        return context.Dialect.RenderBatch(statements, boundParams, context);
     }
 }

@@ -157,6 +157,26 @@ public class OracleDialect : SqlDialectBase
     }
 
     /// <inheritdoc />
+    public override string RenderBatch(
+        IReadOnlyList<string> statements,
+        IReadOnlyList<(string ParameterName, Type ClrType)> parameters,
+        ISqlContext context)
+    {
+        if (statements.Count <= 1)
+            return base.RenderBatch(statements, parameters, context);
+
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("BEGIN");
+        for (int i = 0; i < statements.Count; i++)
+        {
+            var stmt = statements[i].TrimEnd().TrimEnd(';');
+            sb.Append("    ").Append(stmt).AppendLine(";");
+        }
+        sb.Append("END;");
+        return sb.ToString();
+    }
+
+    /// <inheritdoc />
     protected override string RenderProcedureCall(SqlProcedureCallFragment fragment, ISqlContext context)
     {
         var proc = fragment.Procedure.ToSql(context).Trim();

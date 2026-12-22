@@ -28,8 +28,8 @@ public partial class OracleTemplateTestSuite : OracleTemplateTestSuiteBase
         {
             nameof(Template_Select) => new(SqlScriptExecute.Seed("SeedForSelect"), TemplateExpectedData.OrdersForCustomer5),
             nameof(Template_BulkInsert) => new(SqlScriptExecute.None, TemplateExpectedData.BulkInsertedOrders, SqlScriptExecute.Verify("VerifyOrders")),
-            nameof(Template_Update) => SqlTestE2EConfig.Skip("Semicolon-delimited multi-statement DML batches require block wrapping on this driver."),
-            nameof(Template_Delete) => SqlTestE2EConfig.Skip("Semicolon-delimited multi-statement DML batches require block wrapping on this driver."),
+            nameof(Template_Update) => new(SqlScriptExecute.Seed("SeedOrders101_103"), TemplateExpectedData.BatchUpdatedOrders, SqlScriptExecute.Verify("VerifyOrders")),
+            nameof(Template_Delete) => new(SqlScriptExecute.Seed("SeedOrders101_103"), TemplateExpectedData.RemainingOrdersAfterDelete, SqlScriptExecute.Verify("VerifyOrders")),
             nameof(Template_ManualInsert) => new(SqlScriptExecute.None, TemplateExpectedData.ManualInsertedOrder, SqlScriptExecute.Verify("VerifyOrders")),
             nameof(Template_ManualUpdate) => new(SqlScriptExecute.Seed("SeedOrders101_103"), TemplateExpectedData.ManualUpdatedOrders, SqlScriptExecute.Verify("VerifyOrders")),
             _ => _fixture.Unmapped(testName)

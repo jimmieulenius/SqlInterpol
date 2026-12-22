@@ -53,10 +53,7 @@ public abstract partial class SqLiteParametersTestSuiteBase : IParametersTestSui
         expectedParameters: [42]
     )];
 
-    public static TheoryData<SqlTestCase> InputAndOutputWrappersData => [new SqlTestCase(
-        expectedSql: ["CALL CreateOrder(@p1, @p2, @p3)"],
-        expectedParameters: ["SKU-01", null, 12.34m]
-    )];
+    public static TheoryData<SqlTestCase> InputAndOutputWrappersData => [new SqlTestCase(typeof(SqlDialectException))];
 
     public static TheoryData<SqlTestCase> ParameterNameCacheData => [new SqlTestCase(
         expectedSql: ["@p128"]

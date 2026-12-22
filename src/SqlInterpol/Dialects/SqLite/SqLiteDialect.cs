@@ -16,7 +16,7 @@ namespace SqlInterpol.Dialects;
     CloseQuote = _closeQuote,
     SupportedFeatures = [
         SqlFeature.Returning, SqlFeature.OnConflict, SqlFeature.CreateTableAsSelect,
-        SqlFeature.MultiTableUpdate, SqlFeature.MultiTableDelete, SqlFeature.Call,
+        SqlFeature.MultiTableUpdate, SqlFeature.MultiTableDelete,
         SqlFeature.TrailingStatementSemicolon, SqlFeature.UntypedSelectParameters, SqlFeature.MultiRowInsertValues,
         SqlFeature.Intersect, SqlFeature.Except
     ])]
@@ -52,7 +52,6 @@ public class SqLiteDialect : SqlDialectBase
             SqlFeature.CreateTableAsSelect,
             SqlFeature.MultiTableUpdate,
             SqlFeature.MultiTableDelete,
-            SqlFeature.Call,
             SqlFeature.TrailingStatementSemicolon,
             SqlFeature.UntypedSelectParameters,
             SqlFeature.MultiRowInsertValues,
@@ -72,6 +71,10 @@ public class SqLiteDialect : SqlDialectBase
         options.Rewriters.Add(new SqLiteSyntaxRewriter());
         return options;
     }
+
+    /// <inheritdoc />
+    protected override string RenderProcedureCall(SqlProcedureCallFragment fragment, ISqlContext context) =>
+        throw new SqlDialectException(Kind.ToString(), "CALL");
 
     /// <inheritdoc />
     public override string RenderFragment(ISqlFragment fragment, ISqlContext context)

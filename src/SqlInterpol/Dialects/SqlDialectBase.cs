@@ -53,6 +53,13 @@ public abstract class SqlDialectBase : ISqlDialect
     public virtual int QueryParametersMaxCount => 999;
 
     /// <inheritdoc />
+    public virtual string RenderBatch(
+        IReadOnlyList<string> statements,
+        IReadOnlyList<(string ParameterName, Type ClrType)> parameters,
+        ISqlContext context) =>
+        string.Join(";\n", statements);
+
+    /// <inheritdoc />
     public virtual SqlInterpolOptions GetDefaultOptions() => (SqlInterpolOptions.DefaultFactory?.Invoke() ?? new SqlInterpolOptions()) with { Dialect = Kind };
 
     /// <inheritdoc />

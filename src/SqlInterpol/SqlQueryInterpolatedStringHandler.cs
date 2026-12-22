@@ -564,7 +564,7 @@ public ref struct SqlQueryInterpolatedStringHandler
                             }
                         }
 
-                        if (mode == SqlRenderMode.AliasOnly || mode == SqlRenderMode.BaseName)
+                        if (mode == SqlRenderMode.AliasOnly)
                         {
                             var refSegment = _builder.ProcessValue(standardEntityBase.Reference);
                             return new SqlSegment(refSegment.Type, refSegment.Value, mode.Value, refSegment.Tags);

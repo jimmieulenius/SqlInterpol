@@ -56,6 +56,56 @@ public partial class FirebirdDialect : SqlDialectBase
     public override int QueryParametersMaxCount => 1499;
 
     /// <inheritdoc />
+    public override string RenderBatch(
+        IReadOnlyList<string> statements,
+        IReadOnlyList<(string ParameterName, Type ClrType)> parameters,
+        ISqlContext context)
+    {
+        if (statements.Count <= 1)
+            return base.RenderBatch(statements, parameters, context);
+
+        var internalCtx = context as ISqlContextInternal;
+        var seen = new Dictionary<string, string>(StringComparer.Ordinal);
+        var headerParams = new List<string>();
+
+        foreach (var (paramName, clrType) in parameters)
+        {
+            if (seen.ContainsKey(paramName)) continue;
+
+            string trimmed = paramName.TrimStart('@', ':', '$'); string varName = trimmed.StartsWith("p", StringComparison.OrdinalIgnoreCase) ? trimmed : "p" + trimmed;
+            seen[paramName] = varName;
+
+            bool mapped = internalCtx is not null && internalCtx.TryGetParameter(paramName, out var qp)
+                ? TryGetSqlTypeName(in qp, out var fbType)
+                : TryGetSqlTypeName(clrType, null, null, null, out fbType);
+
+            if (!mapped) fbType = "VARCHAR(4000)";
+            headerParams.Add($"{varName} {fbType} = {paramName}");
+        }
+
+        var sb = new StringBuilder();
+        sb.Append("EXECUTE BLOCK (").Append(string.Join(", ", headerParams)).AppendLine(")");
+        sb.AppendLine("AS");
+        sb.AppendLine("BEGIN");
+
+        foreach (var rawStmt in statements)
+        {
+            var stmt = rawStmt.Trim().TrimEnd(';');
+            foreach (var kv in seen)
+            {
+                stmt = System.Text.RegularExpressions.Regex.Replace(
+                    stmt,
+                    System.Text.RegularExpressions.Regex.Escape(kv.Key) + @"(?![A-Za-z0-9_])",
+                    ":" + kv.Value);
+            }
+            sb.Append("    ").Append(stmt).AppendLine(";");
+        }
+
+        sb.Append("END");
+        return sb.ToString();
+    }
+
+    /// <inheritdoc />
     protected override string RenderProcedureCall(SqlProcedureCallFragment fragment, ISqlContext context)
     {
         var proc = fragment.Procedure.ToSql(context).Trim();

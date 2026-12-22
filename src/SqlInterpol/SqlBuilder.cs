@@ -43,7 +43,7 @@ public partial class SqlBuilder : ISqlEntityRegistry
             [SqlSegmentTag.DeleteAsKeyword]      = (SqlFeature.DeleteAs,      "DELETE with target alias"),
             [SqlSegmentTag.UpdateAsKeyword]      = (SqlFeature.UpdateAs,      "UPDATE with target alias"),
             [SqlSegmentTag.IntersectKeyword]     = (SqlFeature.Intersect,     "INTERSECT"),
-            [SqlSegmentTag.ExceptKeyword]        = (SqlFeature.Except,        "EXCEPT"),
+                        [SqlSegmentTag.ExceptKeyword]        = (SqlFeature.Except,        "EXCEPT"),
         };
 
     internal Dictionary<string, ISqlEntityBase> ScopedVariables =>

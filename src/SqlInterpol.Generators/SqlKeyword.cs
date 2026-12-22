@@ -14,6 +14,10 @@ internal sealed class SqlKeyword
     }
 
     // Structural Clauses
+    public static readonly SqlKeyword Create = new("CREATE");
+    public static readonly SqlKeyword Drop = new("DROP");
+    public static readonly SqlKeyword Alter = new("ALTER");
+    public static readonly SqlKeyword Truncate = new("TRUNCATE");
     public static readonly SqlKeyword Select = new("SELECT");
     public static readonly SqlKeyword SelectDistinct = new("SELECT DISTINCT", clauseGroup: "SELECT"); // Maps to SELECT family!
     public static readonly SqlKeyword From = new("FROM");
@@ -48,8 +52,8 @@ internal sealed class SqlKeyword
     /// </summary>
     public static readonly SqlKeyword[] AllOrdered = new[]
     {
-        SelectDistinct, OrderBy, GroupBy, OnConflict, OnDuplicate,
-        Select, From, Join, Insert, Update, Delete, Set, Values, Into, 
-        Where, Having, Limit, Offset, Returning, On, As, Intersect, Union, Except, Over, Merge
+        SelectDistinct, OnConflict, OnDuplicate, Returning, Intersect,
+        Truncate, OrderBy, GroupBy, Select, Create, Insert, Update, Delete, Values, Having, Offset, Except,
+        Where, Limit, Alter, Union, Merge, From, Join, Drop, Into, Over, Set, On, As
     };
 }

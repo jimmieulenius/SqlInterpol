@@ -536,13 +536,13 @@ public partial class SqlAotInterceptorGenerator
                     (trimmed.Length == SqlKeyword.As.Value.Length ||
                      !char.IsLetterOrDigit(trimmed[trimmed.Length - (SqlKeyword.As.Value.Length + 1)]));
 
-                var upperText = rawText.ToUpperInvariant();
+                var upperText = StripSqlStringsAndComments(rawText).ToUpperInvariant();
                 int maxIdx = -1;
                 SqlKeyword? matchedKeyword = null;
                 foreach (var kw in SqlKeyword.AllOrdered)
                 {
                     if (!kw.IsClause) continue;
-                    int idx = upperText.LastIndexOf(kw.Value);
+                    int idx = FindLastWholeWord(upperText, kw.Value);
                     if (idx > maxIdx)
                     {
                         maxIdx = idx;
@@ -624,13 +624,21 @@ public partial class SqlAotInterceptorGenerator
                     if (currentSqlClause == SqlKeyword.Insert.Value || currentSqlClause == SqlKeyword.Update.Value || isDeleteFrom)
                         continue;
 
+                    bool isBaseFormat = string.Equals(format, GeneratorConstants.FormatBaseName, StringComparison.OrdinalIgnoreCase);
+                    bool hasInlineAliasForHole = analysis.ReplacementForNextText.ContainsKey(i);
                     string? inlineAlias = null;
-                    if ((analysis.InlineAliases.TryGetValue(varName, out inlineAlias) ||
-                         analysis.InlineAliasesFromHoles.TryGetValue(varName, out inlineAlias)) &&
-                        string.IsNullOrEmpty(format))
+                    if (string.IsNullOrEmpty(format))
                     {
-                        if (analysis.ReplacementForNextText.TryGetValue(i, out var rep))
-                            activeTextReplacement = rep;
+                        if (analysis.InlineAliases.TryGetValue(varName, out inlineAlias) ||
+                            analysis.InlineAliasesFromHoles.TryGetValue(varName, out inlineAlias))
+                        {
+                            if (analysis.ReplacementForNextText.TryGetValue(i, out var rep))
+                                activeTextReplacement = rep;
+                        }
+                    }
+                    else if (isBaseFormat && hasInlineAliasForHole && analysis.InlineAliases.TryGetValue(varName, out inlineAlias))
+                    {
+                        activeTextReplacement = analysis.ReplacementForNextText[i];
                     }
 
                     bool isFollowedByExplicitAliasHole = false;
@@ -678,9 +686,19 @@ public partial class SqlAotInterceptorGenerator
                         if (inlineAlias == null)
                             usage.HasDynamicAliasHole.Add(varName);
                     }
-                    else if (string.Equals(format, "base", StringComparison.OrdinalIgnoreCase) || isFollowedByExplicitAliasHole)
+                    else if (isBaseFormat || isFollowedByExplicitAliasHole ||
+                             (string.IsNullOrEmpty(format) &&
+                              (currentSqlClause == SqlKeyword.Create.Value ||
+                               currentSqlClause == SqlKeyword.Drop.Value ||
+                               currentSqlClause == SqlKeyword.Alter.Value ||
+                               currentSqlClause == SqlKeyword.Truncate.Value)))
                     {
-                        // Base-only table emission requires neither runtime alias nor entity instance.
+                        if (isBaseFormat && inlineAlias != null && hasInlineAliasForHole)
+                        {
+                            TrackOrdered(varName);
+                            usage.NeedsEntityInstance.Add(varName);
+                        }
+                        // Plain base-only or DDL table emission requires neither runtime alias nor entity instance.
                     }
                     else
                     {

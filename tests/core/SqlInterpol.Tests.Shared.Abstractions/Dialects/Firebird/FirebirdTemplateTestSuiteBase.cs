@@ -34,8 +34,12 @@ public abstract partial class FirebirdTemplateTestSuiteBase : ITemplateTestSuite
     public static TheoryData<SqlTestCase> TemplateUpdateData => [new SqlTestCase(
         expectedSql: [
             """
-            UPDATE "Orders" SET "CustomerId" = @p0 WHERE "Id" = @p1;
-            UPDATE "Orders" SET "CustomerId" = @p2 WHERE "Id" = @p3
+            EXECUTE BLOCK (p0 INTEGER = @p0, p1 INTEGER = @p1, p2 INTEGER = @p2, p3 INTEGER = @p3)
+            AS
+            BEGIN
+                UPDATE "Orders" SET "CustomerId" = :p0 WHERE "Id" = :p1;
+                UPDATE "Orders" SET "CustomerId" = :p2 WHERE "Id" = :p3;
+            END
             """
         ]
     )];
@@ -43,8 +47,12 @@ public abstract partial class FirebirdTemplateTestSuiteBase : ITemplateTestSuite
     public static TheoryData<SqlTestCase> TemplateDeleteData => [new SqlTestCase(
         expectedSql: [
             """
-            DELETE FROM "Orders" WHERE "Id" = @p0;
-            DELETE FROM "Orders" WHERE "Id" = @p1
+            EXECUTE BLOCK (p0 INTEGER = @p0, p1 INTEGER = @p1)
+            AS
+            BEGIN
+                DELETE FROM "Orders" WHERE "Id" = :p0;
+                DELETE FROM "Orders" WHERE "Id" = :p1;
+            END
             """
         ]
     )];

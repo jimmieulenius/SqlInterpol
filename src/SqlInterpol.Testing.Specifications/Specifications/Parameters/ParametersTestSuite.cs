@@ -103,6 +103,8 @@ public abstract partial class ParametersTestSuite
         testCase.Assert();
         db.AssertAotIntercepted();
 
+        if (testCase.ExpectedExceptionType is not null) return;
+
         Assert.NotNull(result);
         Assert.Equal(3, result.Parameters.Count);
         Assert.Null(result.Parameters[0].Value);
@@ -187,6 +189,8 @@ public abstract partial class ParametersTestSuite
 
         testCase.Assert();
         db.AssertAotIntercepted();
+
+        if (testCase.ExpectedExceptionType is not null) return;
 
         Assert.NotNull(result);
         Assert.Equal(3, result.Parameters.Count);

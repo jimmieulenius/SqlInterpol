@@ -43,10 +43,38 @@ public abstract partial class RenderExtensionTestSuite
         testCase.Act(() =>
         {
             db.Entity<Product>(out var p, "prod");
-            return db.Append($"TRUNCATE TABLE {p.AsBase()}").Build();
+            return db.Append($"SELECT * FROM {p.AsBase()}").Build();
         });
 
         testCase.Assert();
+    }
+
+    [SqlTest(nameof(IRenderExtensionTestSuite.AsBaseAliasOverrideData))]
+    public void RenderExtension_AsBase_AliasOverride(SqlTestCase testCase)
+    {
+        var db = CreateBuilder();
+        testCase.Act(() =>
+        {
+            db.Entity<Product>(out var p, "prod");
+            return db.Append($"SELECT {p.Id}, {p.Name} FROM {p.AsBase()} AS active_prod").Build();
+        });
+
+        testCase.Assert();
+        db.AssertAotIntercepted();
+    }
+
+    [SqlTest(nameof(IRenderExtensionTestSuite.DdlDropTableAutoBaseNameData))]
+    public void RenderExtension_DdlDropTable_AutoBaseName(SqlTestCase testCase)
+    {
+        var db = CreateBuilder();
+        testCase.Act(() =>
+        {
+            db.Entity<Product>(out var p, "prod");
+            return db.Append($"DROP TABLE {p}").Build();
+        });
+
+        testCase.Assert();
+        db.AssertAotIntercepted();
     }
 
     [SqlTest(nameof(IRenderExtensionTestSuite.AsColumnData))]

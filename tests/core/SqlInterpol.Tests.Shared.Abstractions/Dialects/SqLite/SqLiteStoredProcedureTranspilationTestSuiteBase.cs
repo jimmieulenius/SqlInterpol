@@ -11,14 +11,6 @@ public abstract partial class SqLiteStoredProcedureTranspilationTestSuiteBase : 
 
     public static TheoryData<SqlTestCase> CallData => new()
     {
-        new SqlTestCase(
-            expectedSql:
-            [
-                """
-                CALL process_order(@p1, @p2)
-                """
-            ],
-            expectedParameters: [1, "Active"]
-        )
+        new SqlTestCase(typeof(SqlDialectException))
     };
 }

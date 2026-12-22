@@ -26,7 +26,7 @@ public partial class SqLiteStoredProcedureTranspilationTestSuite : SqLiteStoredP
     {
         SqlTestE2EConfig config = testName switch
         {
-            nameof(StoredProcedure_Call) => SqlTestE2EConfig.Skip("SQLite does not support stored procedures."),
+            nameof(StoredProcedure_Call) => SqlTestE2EConfig.ExpectException,
             _ => _fixture.Unmapped(testName)
         };
 

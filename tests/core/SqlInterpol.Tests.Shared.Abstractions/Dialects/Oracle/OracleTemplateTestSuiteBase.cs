@@ -32,8 +32,10 @@ public abstract partial class OracleTemplateTestSuiteBase : ITemplateTestSuite
     public static TheoryData<SqlTestCase> TemplateUpdateData => [new SqlTestCase(
         expectedSql: [
             """
-            UPDATE "dbo"."Orders" SET "CustomerId" = :0 WHERE "Id" = :1;
-            UPDATE "dbo"."Orders" SET "CustomerId" = :2 WHERE "Id" = :3
+            BEGIN
+                UPDATE "dbo"."Orders" SET "CustomerId" = :0 WHERE "Id" = :1;
+                UPDATE "dbo"."Orders" SET "CustomerId" = :2 WHERE "Id" = :3;
+            END;
             """
         ]
     )];
@@ -41,8 +43,10 @@ public abstract partial class OracleTemplateTestSuiteBase : ITemplateTestSuite
     public static TheoryData<SqlTestCase> TemplateDeleteData => [new SqlTestCase(
         expectedSql: [
             """
-            DELETE FROM "dbo"."Orders" WHERE "Id" = :0;
-            DELETE FROM "dbo"."Orders" WHERE "Id" = :1
+            BEGIN
+                DELETE FROM "dbo"."Orders" WHERE "Id" = :0;
+                DELETE FROM "dbo"."Orders" WHERE "Id" = :1;
+            END;
             """
         ]
     )];

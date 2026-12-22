@@ -445,14 +445,14 @@ public partial class SqlAotInterceptorGenerator
                 }
                 else expectsAlias = false;
 
-                var upperText = rawText.ToUpperInvariant();
+                var upperText = StripSqlStringsAndComments(rawText).ToUpperInvariant();
                 int maxIdx = -1;
                 SqlKeyword? matchedKeyword = null;
 
                 foreach (var kw in SqlKeyword.AllOrdered)
                 {
                     if (!kw.IsClause) continue;
-                    int idx = upperText.LastIndexOf(kw.Value);
+                    int idx = FindLastWholeWord(upperText, kw.Value);
                     if (idx > maxIdx)
                     {
                         maxIdx = idx;
@@ -624,13 +624,21 @@ public partial class SqlAotInterceptorGenerator
                         continue;
                     }
 
+                    bool isBaseFormat = string.Equals(format, GeneratorConstants.FormatBaseName, StringComparison.OrdinalIgnoreCase);
+                    bool hasInlineAliasForHole = analysis.ReplacementForNextText.ContainsKey(i);
                     string? inlineAlias = null;
-                    if ((analysis.InlineAliases.TryGetValue(tableDecl.VariableName, out inlineAlias) ||
-                         analysis.InlineAliasesFromHoles.TryGetValue(tableDecl.VariableName, out inlineAlias)) &&
-                        string.IsNullOrEmpty(format))
+                    if (string.IsNullOrEmpty(format))
                     {
-                        if (analysis.ReplacementForNextText.TryGetValue(i, out var rep))
-                            activeTextReplacement = rep;
+                        if (analysis.InlineAliases.TryGetValue(tableDecl.VariableName, out inlineAlias) ||
+                            analysis.InlineAliasesFromHoles.TryGetValue(tableDecl.VariableName, out inlineAlias))
+                        {
+                            if (analysis.ReplacementForNextText.TryGetValue(i, out var rep))
+                                activeTextReplacement = rep;
+                        }
+                    }
+                    else if (isBaseFormat && hasInlineAliasForHole && analysis.InlineAliases.TryGetValue(tableDecl.VariableName, out inlineAlias))
+                    {
+                        activeTextReplacement = analysis.ReplacementForNextText[i];
                     }
 
                     string wasAuto = tableDecl.WasAutoAliased ? "true" : "false";
@@ -832,10 +840,36 @@ public partial class SqlAotInterceptorGenerator
                             sb.AppendLine($"                    genDb.AppendRaw({QuoteVar($"alias_{segmentIndex}")});");
                         }
                     }
-                    else if (string.Equals(format, "base", StringComparison.OrdinalIgnoreCase) || isFollowedByExplicitAliasHole)
+                    else if (isBaseFormat || isFollowedByExplicitAliasHole ||
+                             (string.IsNullOrEmpty(format) &&
+                              (currentSqlClause == SqlKeyword.Create.Value ||
+                               currentSqlClause == SqlKeyword.Drop.Value ||
+                               currentSqlClause == SqlKeyword.Alter.Value ||
+                               currentSqlClause == SqlKeyword.Truncate.Value)))
                     {
-                        if (!CanInlineEntity(tableDecl.MappedSchemaName)) AppendDynamic(QuoteEnt(tableDecl.MappedTableName, tableDecl.MappedSchemaName));
-                        else AppendLiteral(QuoteEntRaw(tableDecl.MappedTableName, tableDecl.MappedSchemaName));
+                        string quotedEnt = QuoteEnt(tableDecl.MappedTableName, tableDecl.MappedSchemaName);
+                        if (isBaseFormat && inlineAlias != null && hasInlineAliasForHole)
+                        {
+                            FlushLiteral();
+                            string entVar = !entityUsage.HasDynamicAliasHole.Contains(tableDecl.VariableName)
+                                ? $"__ent_{safeId}"
+                                : $"genDb.TryGetScopedEntity(\"{Escape(tableDecl.VariableName)}\")";
+                            sb.AppendLine($"                    var entBase_{segmentIndex} = {entVar} ?? (handler.GetRawObject({segmentIndex}) as SqlInterpol.Schema.ISqlEntityBase);");
+                            sb.AppendLine($"                    if (entBase_{segmentIndex}?.Reference is SqlInterpol.Schema.ISqlAliasable aliasable_{segmentIndex})");
+                            sb.AppendLine("                    {");
+                            sb.AppendLine($"                        aliasable_{segmentIndex}.Alias = \"{Escape(inlineAlias)}\";");
+                            sb.AppendLine($"                        aliasable_{segmentIndex}.IsAliasQuoted = false;");
+                            sb.AppendLine("                    }");
+                            sb.AppendLine($"                    genDb.AppendRaw(dialect.ApplyAlias({quotedEnt}, {QuoteId(inlineAlias)}));");
+                        }
+                        else if (!CanInlineEntity(tableDecl.MappedSchemaName))
+                        {
+                            AppendDynamic(quotedEnt);
+                        }
+                        else
+                        {
+                            AppendLiteral(QuoteEntRaw(tableDecl.MappedTableName, tableDecl.MappedSchemaName));
+                        }
                     }
                     else
                     {

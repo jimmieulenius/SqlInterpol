@@ -49,7 +49,13 @@ public partial class SqlSegmentPreprocessor
                 return true;
             }
             var mode = segment.RenderMode;
-            if (mode == null && state.ForceBaseNamePhase) mode = SqlRenderMode.BaseName;
+            if (state.ForceBaseNamePhase &&
+                (mode == null ||
+                 (mode == SqlRenderMode.Declaration &&
+                  state.CurrentClauseTag is SqlSegmentTag.CreateKeyword or SqlSegmentTag.DropKeyword or SqlSegmentTag.AlterKeyword or SqlSegmentTag.TruncateKeyword)))
+            {
+                mode = SqlRenderMode.BaseName;
+            }
             state.Refined.Add(new SqlSegment(SqlSegmentType.Reference, entity, mode, segment.Tags));
             return true;
         }
