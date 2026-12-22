@@ -127,9 +127,62 @@ public class SqlServerDialect : SqlDialectBase
     protected override string RenderProcedureCall(SqlProcedureCallFragment fragment, ISqlContext context)
     {
         var proc = fragment.Procedure.ToSql(context).Trim();
-        var args = fragment.Arguments.ToSql(context).Trim();
+        var args = RenderProcedureArguments(fragment.Arguments, context);
         return string.IsNullOrEmpty(args) ? $"EXEC {proc}" : $"EXEC {proc} {args}";
     }
+
+    private static string RenderProcedureArguments(SqlSegmentCollectionFragment arguments, ISqlContext context)
+    {
+        var segs = arguments.Segments;
+        if (segs.Count == 0) return string.Empty;
+
+        var renderer = context.Options?.Renderer ?? SqlInterpol.Pipeline.SqlSegmentRenderer.Instance;
+        var internalCtx = context as ISqlContextInternal;
+        var sb = new System.Text.StringBuilder();
+
+        for (int i = 0; i < segs.Count; i++)
+        {
+            var seg = segs[i];
+            var rendered = renderer.Render(context, seg, i, segs);
+            sb.Append(rendered);
+
+            if (seg.Type == SqlSegmentType.Parameter &&
+                !string.IsNullOrEmpty(rendered) &&
+                internalCtx is not null &&
+                internalCtx.TryGetParameter(rendered, out var qp) &&
+                qp.IsOutput &&
+                !HasExplicitOutputModifier(segs, i + 1))
+            {
+                sb.Append(" OUTPUT");
+            }
+        }
+
+        return sb.ToString().Trim();
+    }
+
+    private static bool HasExplicitOutputModifier(IReadOnlyList<SqlSegment> segments, int startIndex)
+    {
+        for (int i = startIndex; i < segments.Count; i++)
+        {
+            var seg = segments[i];
+            if (seg.Type != SqlSegmentType.Literal && seg.Type != SqlSegmentType.Raw)
+                return false;
+
+            if (seg.Value is not string text)
+                return false;
+
+            var trimmed = text.AsSpan().TrimStart();
+            if (trimmed.IsEmpty)
+                continue;
+
+            return StartsWithWord(trimmed, "OUTPUT") || StartsWithWord(trimmed, "OUT");
+        }
+        return false;
+    }
+
+    private static bool StartsWithWord(ReadOnlySpan<char> span, string word) =>
+        span.StartsWith(word, StringComparison.OrdinalIgnoreCase) &&
+        (span.Length == word.Length || (!char.IsLetterOrDigit(span[word.Length]) && span[word.Length] != '_'));
 
     /// <inheritdoc />
     public override void ValidateOutputParameter(in SqlQueryParameter parameter)

@@ -54,7 +54,7 @@ public abstract partial class SqlServerParametersTestSuiteBase : IParametersTest
     )];
 
     public static TheoryData<SqlTestCase> InputAndOutputWrappersData => [new SqlTestCase(
-        expectedSql: ["EXEC CreateOrder @p0, @p1, @p2"],
+        expectedSql: ["EXEC CreateOrder @p0, @p1 OUTPUT, @p2 OUTPUT"],
         expectedParameters: ["SKU-01", null, 12.34m]
     )];
 
