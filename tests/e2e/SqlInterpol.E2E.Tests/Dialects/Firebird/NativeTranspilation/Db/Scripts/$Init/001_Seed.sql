@@ -1,0 +1,19 @@
+CREATE TABLE Users (
+    Id INT PRIMARY KEY,
+    FirstName VARCHAR(100) NOT NULL,
+    LastName VARCHAR(100) NOT NULL,
+    IsActive BOOLEAN NOT NULL,
+    IsDeleted BOOLEAN NOT NULL
+);
+
+INSERT INTO Users (Id, FirstName, LastName, IsActive, IsDeleted) VALUES (1, 'Jane', 'Doe', TRUE, FALSE);
+INSERT INTO Users (Id, FirstName, LastName, IsActive, IsDeleted) VALUES (2, 'John', 'Smith', FALSE, TRUE);
+
+CREATE TABLE TRUE_TABLE (
+    CONSTRUE VARCHAR(100) NOT NULL,
+    FALSEHOOD VARCHAR(100) NOT NULL,
+    IsActive BOOLEAN NOT NULL
+);
+
+INSERT INTO TRUE_TABLE (CONSTRUE, FALSEHOOD, IsActive) VALUES ('Yes', 'No', TRUE);
+INSERT INTO TRUE_TABLE (CONSTRUE, FALSEHOOD, IsActive) VALUES ('Skip', 'Skip', FALSE);

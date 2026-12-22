@@ -20,7 +20,7 @@ public abstract partial class OracleOptionsTestSuiteBase : IOptionsTestSuite
     )];
 
     public static TheoryData<SqlTestCase> CrossDialectTranspilationWithCustomOptionsData => [new SqlTestCase(
-        expectedSql: ["SELECT * FROM Products OFFSET :1 ROWS FETCH NEXT :0 ROWS ONLY"],
+        expectedSql: ["SELECT * FROM Products ORDER BY Id OFFSET :1 ROWS FETCH NEXT :0 ROWS ONLY"],
         expectedParameters: [10, 20]
     )];
 }

@@ -38,7 +38,7 @@ public partial class CustomDbDeleteTestSuite : IDeleteTestSuite
                 """
                 DELETE FROM <<dbo>>.<<Products>>
                 FROM <<Category>> AS <<c1>>
-                WHERE <<dbo>>.<<Products>>.<<CategoryId>> = c1.Id
+                WHERE <<dbo>>.<<Products>>.<<CategoryId>> = <<c1>>.<<Id>>
                 """
             ],
             expectedParameters: _multiTableParams

@@ -123,6 +123,8 @@ public sealed class SqlKeyword
     public static readonly SqlKeyword As = new("AS");
     /// <summary>Represents the <c>ON</c> join-condition keyword.</summary>
     public static readonly SqlKeyword On = new("ON");
+    /// <summary>Represents the <c>USING</c> join/multi-table keyword.</summary>
+    public static readonly SqlKeyword Using = new("USING");
     /// <summary>Represents the <c>FOR</c> keyword.</summary>
     public static readonly SqlKeyword For = new("FOR");
     /// <summary>Represents the <c>AND</c> logical operator.</summary>
@@ -201,6 +203,7 @@ public sealed class SqlKeyword
         Distinct,
         As,
         On,
+        Using,
         For,
         And,
         Or,

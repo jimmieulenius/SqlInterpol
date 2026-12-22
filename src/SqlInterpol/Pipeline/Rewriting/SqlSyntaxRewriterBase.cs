@@ -105,6 +105,29 @@ public abstract class SqlSyntaxRewriterBase : ISqlSegmentRewriter
     protected virtual SqlSegment ProcessRecursiveSegments(SqlSegment segment, ISqlContext context) => segment;
     protected virtual string ProcessLiteral(string literal) => literal;
 
+    protected static void TrimTrailingLockWhitespace(List<SqlSegment> rewritten)
+    {
+        while (rewritten.Count > 0)
+        {
+            var last = rewritten[^1];
+            if (last.Type == SqlSegmentType.Literal && last.Value is string s)
+            {
+                if (string.IsNullOrWhiteSpace(s))
+                {
+                    rewritten.RemoveAt(rewritten.Count - 1);
+                    continue;
+                }
+
+                var trimmed = s.TrimEnd();
+                if (trimmed.Length != s.Length)
+                {
+                    rewritten[^1] = new SqlSegment(SqlSegmentType.Literal, trimmed, last.RenderMode, last.Tags);
+                }
+            }
+            break;
+        }
+    }
+
     protected virtual bool TryRewriteLock(SqlLockFragment lockFrag, IReadOnlyList<SqlSegment> segments, List<SqlSegment> rewritten, ref int i) => false;
     protected virtual bool TryRewriteLock(SqlLockFragment lockFrag, IReadOnlyList<SqlSegment> segments, List<SqlSegment> rewritten, ref int i, ref SqlLockMode? deferredLock)
         => TryRewriteLock(lockFrag, segments, rewritten, ref i);

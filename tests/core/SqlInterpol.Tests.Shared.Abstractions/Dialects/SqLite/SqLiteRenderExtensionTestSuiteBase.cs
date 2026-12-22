@@ -17,10 +17,10 @@ public abstract partial class SqLiteRenderExtensionTestSuiteBase : IRenderExtens
     public static TheoryData<SqlTestCase> CombinedData => [new SqlTestCase([
         """
         SELECT 
-            "Id", 
+            "prod"."Id", 
             "prod"."PROD_NAME"
         FROM "Products" AS "prod"
-        INNER JOIN "Products" AS "backup_prod" ON "backup_prod".Id = "prod".Id
+        INNER JOIN "Products" AS "backup_prod" ON "backup_prod"."Id" = "prod"."Id"
         """
     ])];
 }

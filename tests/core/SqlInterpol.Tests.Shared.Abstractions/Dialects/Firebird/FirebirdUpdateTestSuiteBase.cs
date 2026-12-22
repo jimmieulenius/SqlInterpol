@@ -16,7 +16,7 @@ public abstract partial class FirebirdUpdateTestSuiteBase : IUpdateTestSuite
     )];
 
     public static TheoryData<SqlTestCase> UpdateExplicitData => [new SqlTestCase(
-        expectedSql: ["UPDATE \"Orders\"\nSET \"Orders\".\"order_status\" = @p0, \"Orders\".\"Total\" = @p1\nWHERE \"Orders\".\"Id\" = @p2"],
+        expectedSql: ["UPDATE \"Orders\"\nSET \"order_status\" = @p0, \"Total\" = @p1\nWHERE \"Orders\".\"Id\" = @p2"],
         expectedParameters: ["Shipped", 99.99m, 42]
     )];
 

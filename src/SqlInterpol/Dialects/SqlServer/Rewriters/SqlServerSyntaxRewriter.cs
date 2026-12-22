@@ -37,28 +37,74 @@ public class SqlServerSyntaxRewriter : SqlSyntaxRewriterBase
     /// <inheritdoc />
     protected override bool TryRewriteLock(SqlLockFragment lockFrag, IReadOnlyList<SqlSegment> segments, List<SqlSegment> rewritten, ref int i)
     {
-        int lastTableReferenceIndex = rewritten.FindLastIndex(s => s.Type == SqlSegmentType.Reference && s.Value is ISqlEntityBase);
+        string hint = lockFrag.Mode switch
+        {
+            SqlLockMode.Update => " WITH (UPDLOCK)",
+            SqlLockMode.Share => " WITH (ROWLOCK, HOLDLOCK)",
+            SqlLockMode.NoLock => " WITH (NOLOCK)",
+            _ => ""
+        };
 
+        if (string.IsNullOrEmpty(hint))
+            return false;
+
+        int lastTableReferenceIndex = rewritten.FindLastIndex(s => s.Type == SqlSegmentType.Reference && s.Value is ISqlEntityBase);
         if (lastTableReferenceIndex > -1)
         {
-            string hint = lockFrag.Mode switch
-            {
-                SqlLockMode.Update => " WITH (UPDLOCK)",
-                SqlLockMode.Share => " WITH (ROWLOCK, HOLDLOCK)",
-                SqlLockMode.NoLock => " WITH (NOLOCK)",
-                _ => ""
-            };
-
-            if (!string.IsNullOrEmpty(hint))
-            {
-                for (int k = rewritten.Count - 1; k > lastTableReferenceIndex; k--)
-                {
-                    if (rewritten[k].Type == SqlSegmentType.Literal && string.IsNullOrWhiteSpace(rewritten[k].Value as string)) rewritten.RemoveAt(k);
-                }
-                rewritten.Insert(lastTableReferenceIndex + 1, new SqlSegment(SqlSegmentType.Literal, hint));
-            }
+            TrimTrailingLockWhitespace(rewritten);
+            rewritten.Insert(lastTableReferenceIndex + 1, new SqlSegment(SqlSegmentType.Literal, hint));
             return true;
         }
+
+        int lastFromIndex = rewritten.FindLastIndex(s => s.HasTag(SqlSegmentTag.FromKeyword));
+        if (lastFromIndex > -1)
+        {
+            TrimTrailingLockWhitespace(rewritten);
+
+            int postFromIndex = -1;
+            for (int k = lastFromIndex + 1; k < rewritten.Count; k++)
+            {
+                if (rewritten[k].HasTag(SqlSegmentTag.WhereKeyword) || rewritten[k].HasTag(SqlSegmentTag.Paging))
+                {
+                    postFromIndex = k;
+                    break;
+                }
+            }
+
+            if (postFromIndex < 0)
+            {
+                rewritten.Add(new SqlSegment(SqlSegmentType.Literal, hint));
+                return true;
+            }
+
+            int insertIdx = postFromIndex;
+            while (insertIdx > lastFromIndex + 1 &&
+                   rewritten[insertIdx - 1].Type == SqlSegmentType.Literal &&
+                   rewritten[insertIdx - 1].Value is string ws &&
+                   string.IsNullOrWhiteSpace(ws))
+            {
+                insertIdx--;
+            }
+
+            if (insertIdx > lastFromIndex + 1 &&
+                rewritten[insertIdx - 1].Type == SqlSegmentType.Literal &&
+                rewritten[insertIdx - 1].Value is string prevLit)
+            {
+                var trimmedPrev = prevLit.TrimEnd();
+                if (trimmedPrev.Length > 0 && trimmedPrev.Length < prevLit.Length)
+                {
+                    string trailingWs = prevLit[trimmedPrev.Length..];
+                    rewritten[insertIdx - 1] = new SqlSegment(SqlSegmentType.Literal, trimmedPrev, rewritten[insertIdx - 1].RenderMode, rewritten[insertIdx - 1].Tags);
+                    rewritten.Insert(insertIdx, new SqlSegment(SqlSegmentType.Literal, hint));
+                    rewritten.Insert(insertIdx + 1, new SqlSegment(SqlSegmentType.Literal, trailingWs));
+                    return true;
+                }
+            }
+
+            rewritten.Insert(insertIdx, new SqlSegment(SqlSegmentType.Literal, hint));
+            return true;
+        }
+
         return false;
     }
 

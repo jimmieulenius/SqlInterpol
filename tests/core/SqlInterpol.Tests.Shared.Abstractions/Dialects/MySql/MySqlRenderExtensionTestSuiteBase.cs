@@ -17,10 +17,10 @@ public abstract partial class MySqlRenderExtensionTestSuiteBase : IRenderExtensi
     public static TheoryData<SqlTestCase> CombinedData => [new SqlTestCase([
         """
         SELECT 
-            `Id`, 
+            `prod`.`Id`, 
             `prod`.`PROD_NAME`
         FROM `dbo`.`Products` AS `prod`
-        INNER JOIN `dbo`.`Products` AS `backup_prod` ON `backup_prod`.Id = `prod`.Id
+        INNER JOIN `dbo`.`Products` AS `backup_prod` ON `backup_prod`.`Id` = `prod`.`Id`
         """
     ])];
 }

@@ -1,0 +1,30 @@
+CREATE TABLE "Orders" (
+    "Id" INT PRIMARY KEY,
+    "CustomerId" INT NOT NULL,
+    "order_status" VARCHAR(50) NOT NULL,
+    "Total" DECIMAL(10, 2) NOT NULL,
+    "CategoryId" INT NOT NULL,
+    "created_at" TIMESTAMP NOT NULL
+);
+
+INSERT INTO "Orders" ("Id", "CustomerId", "order_status", "Total", "CategoryId", "created_at") VALUES (42, 10, 'Pending', 50.00, 1, '2025-01-01 00:00:00');
+INSERT INTO "Orders" ("Id", "CustomerId", "order_status", "Total", "CategoryId", "created_at") VALUES (99, 20, 'Shipped', 80.00, 2, '2025-01-02 00:00:00');
+
+CREATE TABLE "Category" (
+    "Id" INT PRIMARY KEY,
+    "Name" VARCHAR(100) NOT NULL,
+    "IsActive" BOOLEAN NOT NULL
+);
+
+INSERT INTO "Category" ("Id", "Name", "IsActive") VALUES (10, 'Discontinued', TRUE);
+
+CREATE TABLE "Products" (
+    "Id" INT PRIMARY KEY,
+    "PROD_NAME" VARCHAR(100) NOT NULL,
+    "IsActive" BOOLEAN NOT NULL,
+    "CategoryId" INT NOT NULL,
+    "Price" DECIMAL(10, 2) NOT NULL
+);
+
+INSERT INTO "Products" ("Id", "PROD_NAME", "IsActive", "CategoryId", "Price") VALUES (1, 'OldKeyboard', TRUE, 10, 49.99);
+INSERT INTO "Products" ("Id", "PROD_NAME", "IsActive", "CategoryId", "Price") VALUES (2, 'ActiveMouse', TRUE, 20, 19.99);

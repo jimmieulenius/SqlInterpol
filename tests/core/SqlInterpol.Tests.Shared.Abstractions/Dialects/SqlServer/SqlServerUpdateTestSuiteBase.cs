@@ -15,7 +15,7 @@ public abstract partial class SqlServerUpdateTestSuiteBase : IUpdateTestSuite
     )];
 
     public static TheoryData<SqlTestCase> UpdateExplicitData => [new SqlTestCase(
-        expectedSql: ["UPDATE [dbo].[Orders]\nSET [dbo].[Orders].[order_status] = @p0, [dbo].[Orders].[Total] = @p1\nWHERE [dbo].[Orders].[Id] = @p2"],
+        expectedSql: ["UPDATE [dbo].[Orders]\nSET [order_status] = @p0, [Total] = @p1\nWHERE [dbo].[Orders].[Id] = @p2"],
         expectedParameters: ["Shipped", 99.99m, 42]
     )];
 
@@ -35,7 +35,7 @@ public abstract partial class SqlServerUpdateTestSuiteBase : IUpdateTestSuite
     )];
 
     public static TheoryData<SqlTestCase> MultiTableUpdateData => [new SqlTestCase(
-        expectedSql: ["UPDATE [dbo].[Products]\nSET [Price] = @p0\nFROM [Category] AS [c1]\nWHERE [dbo].[Products].[CategoryId] = c1.Id"],
+        expectedSql: ["UPDATE [dbo].[Products]\nSET [Price] = @p0\nFROM [Category] AS [c1]\nWHERE [dbo].[Products].[CategoryId] = [c1].[Id]"],
         expectedParameters: [10]
     )];
 

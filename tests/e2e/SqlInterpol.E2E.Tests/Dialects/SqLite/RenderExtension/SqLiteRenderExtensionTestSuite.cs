@@ -1,0 +1,39 @@
+using SqlInterpol.E2E.Tests.Shared.Fixtures;
+using SqlInterpol.E2E.Tests.Shared;
+using SqlInterpol.Configuration;
+using SqlInterpol.Testing.Xunit;
+using SqlInterpol.Tests.Dialects.SqLite;
+using Xunit;
+
+namespace SqlInterpol.E2E.Tests.Dialects.SqLite;
+
+[Trait("Category", "SqLite")]
+[Trait("Category", "E2E")]
+[Collection("SQLite E2E")]
+public partial class SqLiteRenderExtensionTestSuite : SqLiteRenderExtensionTestSuiteBase
+{
+    private readonly SqLiteFixture _fixture;
+
+    public SqLiteRenderExtensionTestSuite(SqLiteFixture fixture)
+    {
+        _fixture = fixture;
+    }
+
+    public override SqlBuilder CreateBuilder(SqlInterpolOptions? options = null)
+        => _fixture.CreateBuilder(options);
+
+    protected override void ConfigureE2E(SqlTestCase testCase, string testName)
+    {
+        SqlTestE2EConfig config = testName switch
+        {
+            nameof(RenderExtension_AsDeclaration) => new(SqlScriptExecute.None, RenderExtensionExpectedData.ProductRows),
+            nameof(RenderExtension_AsAlias) => new(SqlScriptExecute.None, RenderExtensionExpectedData.ProductRows),
+            nameof(RenderExtension_AsBase) => SqlTestE2EConfig.Skip("Dialect does not support TRUNCATE TABLE."),
+            nameof(RenderExtension_AsColumn) => new(SqlScriptExecute.None, RenderExtensionExpectedData.ProductNames),
+            nameof(RenderExtension_Combined) => new(SqlScriptExecute.None, RenderExtensionExpectedData.ProductRows),
+            _ => _fixture.Unmapped(testName)
+        };
+
+        _fixture.PrepareTest(suiteFolder: "RenderExtension", config, testCase);
+    }
+}

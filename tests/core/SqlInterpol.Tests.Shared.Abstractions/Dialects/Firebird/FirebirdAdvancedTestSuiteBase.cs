@@ -74,7 +74,7 @@ public abstract partial class FirebirdAdvancedTestSuiteBase : IAdvancedTestSuite
                 SELECT "Products"."Id", "Products"."PROD_NAME"
                 FROM "Products"
                 WHERE "Products"."Price" > @p0
-                  AND Products.Status = 'ACTIVE' /* Raw SQL condition */
+                  AND Status = 'ACTIVE' /* Raw SQL condition */
                 GROUP BY "Products"."Id", "Products"."PROD_NAME"
                 HAVING COUNT(*) > 1
                 ORDER BY "Products"."PROD_NAME" DESC

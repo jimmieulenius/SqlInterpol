@@ -13,6 +13,7 @@ public class MySqlSyntaxRewriter : SqlSyntaxRewriterBase
     /// <inheritdoc />
     protected override bool TryRewriteLock(SqlLockFragment lockFrag, IReadOnlyList<SqlSegment> segments, List<SqlSegment> rewritten, ref int i, ref SqlLockMode? deferredLock)
     {
+        TrimTrailingLockWhitespace(rewritten);
         deferredLock = lockFrag.Mode;
         return true;
     }
@@ -175,21 +176,4 @@ public class MySqlSyntaxRewriter : SqlSyntaxRewriterBase
         base.ApplyDeferredTransforms(rewritten, context, deferredLock);
     }
 
-    /// <inheritdoc />
-    protected override SqlMultiTableUpdateFragment? CreateMultiTableUpdate(SqlUpdateAsFragment upAsFrag, SqlSetFragment setFrag, List<SqlSegment> rewritten, int whereKeywordIdx, ISqlContext context)
-    {
-        var targetEntity = upAsFrag.Target;
-        var targetFrag = new SqlSegmentCollectionFragment([new SqlSegment(SqlSegmentType.Reference, targetEntity, SqlRenderMode.AliasOnly)]);
-       
-        var fromFrag = new SqlSegmentCollectionFragment([
-            new SqlSegment(SqlSegmentType.Reference, targetEntity, SqlRenderMode.BaseName),
-            new SqlSegment(SqlSegmentType.Literal, " AS "),
-            new SqlSegment(SqlSegmentType.Reference, targetEntity, SqlRenderMode.AliasOnly)
-        ]);
-
-        SqlSegmentCollectionFragment? whereClause = null;
-        if (whereKeywordIdx > -1) whereClause = new SqlSegmentCollectionFragment(rewritten.Skip(whereKeywordIdx + 1).ToList());
-
-        return new SqlMultiTableUpdateFragment(targetFrag, setFrag, fromFrag, whereClause);
-    }
 }

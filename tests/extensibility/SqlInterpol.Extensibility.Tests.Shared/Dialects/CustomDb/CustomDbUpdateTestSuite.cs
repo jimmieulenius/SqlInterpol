@@ -21,7 +21,7 @@ public partial class CustomDbUpdateTestSuite : IUpdateTestSuite
     )];
 
     public static TheoryData<SqlTestCase> UpdateExplicitData => [new SqlTestCase(
-        expectedSql: ["UPDATE <<dbo>>.<<Orders>>\nSET <<dbo>>.<<Orders>>.<<order_status>> = !!100, <<dbo>>.<<Orders>>.<<Total>> = !!101\nWHERE <<dbo>>.<<Orders>>.<<Id>> = !!102"],
+        expectedSql: ["UPDATE <<dbo>>.<<Orders>>\nSET <<order_status>> = !!100, <<Total>> = !!101\nWHERE <<dbo>>.<<Orders>>.<<Id>> = !!102"],
         expectedParameters: ["Shipped", 99.99m, 42]
     )];
 

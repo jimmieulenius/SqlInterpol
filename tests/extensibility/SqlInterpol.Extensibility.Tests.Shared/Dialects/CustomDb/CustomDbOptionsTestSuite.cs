@@ -25,7 +25,7 @@ public partial class CustomDbOptionsTestSuite : IOptionsTestSuite
     )];
 
     public static TheoryData<SqlTestCase> CrossDialectTranspilationWithCustomOptionsData => [new SqlTestCase(
-        expectedSql: ["SELECT * FROM Products LIMIT !!100 OFFSET !!101"],
+        expectedSql: ["SELECT * FROM Products ORDER BY Id LIMIT !!100 OFFSET !!101"],
         expectedParameters: [10, 20]
     )];
 }

@@ -54,7 +54,7 @@ public abstract partial class OracleParametersTestSuiteBase : IParametersTestSui
     )];
 
     public static TheoryData<SqlTestCase> InputAndOutputWrappersData => [new SqlTestCase(
-        expectedSql: ["BEGIN CALL CreateOrder(:0, :1, :2); END;"],
+        expectedSql: ["BEGIN CreateOrder(:0, :1, :2); END;"],
         expectedParameters: ["SKU-01", null, 12.34m]
     )];
 

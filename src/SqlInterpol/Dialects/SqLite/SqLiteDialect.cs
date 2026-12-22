@@ -77,7 +77,17 @@ public class SqLiteDialect : SqlDialectBase
     public override string RenderFragment(ISqlFragment fragment, ISqlContext context)
     {
         if (fragment is SqlLockFragment) return string.Empty;
-        
+
+        if (fragment is SqlMultiTableDeleteFragment delete)
+        {
+            var targetDecl = delete.Target.ToSql(context).Trim();
+            var fromClause = delete.FromClause.ToSql(context).Trim();
+            var whereClause = delete.WhereClause?.ToSql(context).Trim() ?? "1=1";
+            var indent = new string(' ', context.Options.Value.IndentSize);
+
+            return $"DELETE FROM {targetDecl}{Environment.NewLine}WHERE EXISTS ({Environment.NewLine}{indent}SELECT 1{Environment.NewLine}{indent}FROM {fromClause}{Environment.NewLine}{indent}WHERE {whereClause}{Environment.NewLine})";
+        }
+
         return base.RenderFragment(fragment, context);
     }
 

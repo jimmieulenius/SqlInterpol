@@ -35,7 +35,7 @@ public static class SqlFixtureConfig
     public static string GetConnectionString(SqlDialectKind dialect) => dialect switch
     {
         _ when dialect == SqlDialectKind.Firebird => GetEnv("ConnectionStrings__Firebird")
-            ?? $"User=sysdba;Password={GetEnv("E2E_FIREBIRD_PASSWORD") ?? "masterkey"};Database=/firebird/data/test.fdb;DataSource=localhost;Port=3050;Dialect=3;",
+            ?? $"User=sysdba;Password={GetEnv("E2E_FIREBIRD_PASSWORD") ?? "masterkey"};Database=/firebird/data/test.fdb;DataSource=localhost;Port=3050;Dialect=3;Pooling=false;",
 
         _ when dialect == SqlDialectKind.MySql => GetEnv("ConnectionStrings__MySql")
             ?? $"Server=localhost;Port=3306;Database={DbName};Uid=root;Pwd={DbPassword};AllowUserVariables=True;",

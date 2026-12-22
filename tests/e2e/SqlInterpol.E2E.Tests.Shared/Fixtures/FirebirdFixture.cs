@@ -12,6 +12,20 @@ namespace SqlInterpol.E2E.Tests.Shared.Fixtures;
 /// </summary>
 public class FirebirdFixture : SqlFixtureBase
 {
+    private const int LockConflictErrorCode = 335544345;
+    private const int UnsuccessfulMetadataUpdateErrorCode = 335544351;
+    private const int MaxDropRetries = 5;
+
+    private static readonly FbTransactionOptions ResetTransactionOptions = new()
+    {
+        TransactionBehavior =
+            FbTransactionBehavior.Write |
+            FbTransactionBehavior.ReadCommitted |
+            FbTransactionBehavior.RecVersion |
+            FbTransactionBehavior.Wait,
+        WaitTimeout = TimeSpan.FromSeconds(5)
+    };
+
     protected override SqlDialectKind Dialect => SqlDialectKind.Firebird;
 
     protected override IDbConnection CreateConnection()
@@ -21,6 +35,8 @@ public class FirebirdFixture : SqlFixtureBase
         {
             using var probe = new FbConnection(cs);
             probe.Open();
+            probe.Close();
+            FbConnection.ClearPool(probe);
         }
         catch (FbException ex) when (ex.ErrorCode == 335544344)
         {
@@ -34,49 +50,24 @@ public class FirebirdFixture : SqlFixtureBase
         SqlBuilder.Firebird(options);
 
     /// <summary>
-    /// Drops all user-defined foreign keys, views, tables, and generators in the Firebird test database.
+    /// Detaches and reattaches the Firebird session to clear any attachment-level statement/metadata
+    /// references, then drops all user procedures, foreign keys, views, tables, and generators using
+    /// explicit <c>WAIT</c> transactions.
     /// </summary>
     public override void ResetDatabase()
     {
         if (Connection is not FbConnection fbConnection)
             return;
 
-        using var cmd = fbConnection.CreateCommand();
-        cmd.CommandText = """
-            EXECUTE BLOCK AS
-            DECLARE VARIABLE stmt VARCHAR(1024);
-            BEGIN
-                -- 1. Drop foreign key constraints first
-                FOR SELECT 'ALTER TABLE "' || TRIM(rc.RDB$RELATION_NAME) || '" DROP CONSTRAINT "' || TRIM(rc.RDB$CONSTRAINT_NAME) || '"'
-                    FROM RDB$RELATION_CONSTRAINTS rc
-                    WHERE rc.RDB$CONSTRAINT_TYPE = 'FOREIGN KEY'
-                    INTO :stmt
-                DO EXECUTE STATEMENT :stmt;
+        // Reconnect the same FbConnection instance (preserving SqlTestCase.CurrentConnection.Value)
+        // so Firebird releases all server-side statement handles and attachment metadata caches.
+        ReconnectCleanly(fbConnection);
 
-                -- 2. Drop user views
-                FOR SELECT 'DROP VIEW "' || TRIM(r.RDB$RELATION_NAME) || '"'
-                    FROM RDB$RELATIONS r
-                    WHERE COALESCE(r.RDB$SYSTEM_FLAG, 0) = 0 AND r.RDB$VIEW_BLR IS NOT NULL
-                    INTO :stmt
-                DO EXECUTE STATEMENT :stmt;
-
-                -- 3. Drop user tables
-                FOR SELECT 'DROP TABLE "' || TRIM(r.RDB$RELATION_NAME) || '"'
-                    FROM RDB$RELATIONS r
-                    WHERE COALESCE(r.RDB$SYSTEM_FLAG, 0) = 0 AND r.RDB$VIEW_BLR IS NULL
-                    INTO :stmt
-                DO EXECUTE STATEMENT :stmt;
-
-                -- 4. Drop user generators/sequences
-                FOR SELECT 'DROP GENERATOR "' || TRIM(g.RDB$GENERATOR_NAME) || '"'
-                    FROM RDB$GENERATORS g
-                    WHERE COALESCE(g.RDB$SYSTEM_FLAG, 0) = 0
-                    INTO :stmt
-                DO EXECUTE STATEMENT :stmt;
-            END
-            """;
-
-        cmd.ExecuteNonQuery();
+        var dropStatements = CollectDropStatements(fbConnection);
+        foreach (var stmt in dropStatements)
+        {
+            ExecuteDdlWithRetry(fbConnection, stmt);
+        }
     }
 
     protected override void ExecuteSql(string sql)
@@ -91,4 +82,96 @@ public class FirebirdFixture : SqlFixtureBase
         batch.AppendSqlStatements(script);
         batch.Execute();
     }
+
+    private static void ReconnectCleanly(FbConnection fbConnection)
+    {
+        if (fbConnection.State != ConnectionState.Closed)
+        {
+            fbConnection.Close();
+        }
+
+        FbConnection.ClearPool(fbConnection);
+        fbConnection.Open();
+    }
+
+    private static List<string> CollectDropStatements(FbConnection fbConnection)
+    {
+        const string metadataQuery = """
+            SELECT 0 AS sort_order, 'DROP PROCEDURE "' || TRIM(p.RDB$PROCEDURE_NAME) || '"' AS ddl
+            FROM RDB$PROCEDURES p
+            WHERE COALESCE(p.RDB$SYSTEM_FLAG, 0) = 0
+
+            UNION ALL
+
+            SELECT 1 AS sort_order, 'ALTER TABLE "' || TRIM(rc.RDB$RELATION_NAME) || '" DROP CONSTRAINT "' || TRIM(rc.RDB$CONSTRAINT_NAME) || '"' AS ddl
+            FROM RDB$RELATION_CONSTRAINTS rc
+            WHERE rc.RDB$CONSTRAINT_TYPE = 'FOREIGN KEY'
+
+            UNION ALL
+
+            SELECT 2 AS sort_order, 'DROP VIEW "' || TRIM(r.RDB$RELATION_NAME) || '"' AS ddl
+            FROM RDB$RELATIONS r
+            WHERE COALESCE(r.RDB$SYSTEM_FLAG, 0) = 0 AND r.RDB$VIEW_BLR IS NOT NULL
+
+            UNION ALL
+
+            SELECT 3 AS sort_order, 'DROP TABLE "' || TRIM(r.RDB$RELATION_NAME) || '"' AS ddl
+            FROM RDB$RELATIONS r
+            WHERE COALESCE(r.RDB$SYSTEM_FLAG, 0) = 0 AND r.RDB$VIEW_BLR IS NULL
+
+            UNION ALL
+
+            SELECT 4 AS sort_order, 'DROP GENERATOR "' || TRIM(g.RDB$GENERATOR_NAME) || '"' AS ddl
+            FROM RDB$GENERATORS g
+            WHERE COALESCE(g.RDB$SYSTEM_FLAG, 0) = 0
+
+            ORDER BY 1
+            """;
+
+        var statements = new List<string>();
+        using var tx = fbConnection.BeginTransaction(ResetTransactionOptions);
+        using (var cmd = new FbCommand(metadataQuery, fbConnection, tx))
+        using (var reader = cmd.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                var ddl = reader.GetString(1);
+                if (!string.IsNullOrWhiteSpace(ddl))
+                {
+                    statements.Add(ddl);
+                }
+            }
+        }
+
+        tx.Commit();
+        return statements;
+    }
+
+    private static void ExecuteDdlWithRetry(FbConnection fbConnection, string ddl)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                using var tx = fbConnection.BeginTransaction(ResetTransactionOptions);
+                using (var cmd = new FbCommand(ddl, fbConnection, tx))
+                {
+                    cmd.ExecuteNonQuery();
+                }
+
+                tx.Commit();
+                return;
+            }
+            catch (FbException ex) when (attempt < MaxDropRetries && IsTransientObjectInUse(ex))
+            {
+                Thread.Sleep(100 * attempt);
+                ReconnectCleanly(fbConnection);
+            }
+        }
+    }
+
+    private static bool IsTransientObjectInUse(FbException ex) =>
+        ex.ErrorCode is LockConflictErrorCode or UnsuccessfulMetadataUpdateErrorCode ||
+        ex.Message.Contains("is in use", StringComparison.OrdinalIgnoreCase) ||
+        ex.Message.Contains("lock conflict", StringComparison.OrdinalIgnoreCase);
 }

@@ -20,7 +20,7 @@ public abstract partial class SqLiteOptionsTestSuiteBase : IOptionsTestSuite
     )];
 
     public static TheoryData<SqlTestCase> CrossDialectTranspilationWithCustomOptionsData => [new SqlTestCase(
-        expectedSql: ["SELECT * FROM Products LIMIT @p1 OFFSET @p2"],
+        expectedSql: ["SELECT * FROM Products ORDER BY Id LIMIT @p1 OFFSET @p2"],
         expectedParameters: [10, 20]
     )];
 }

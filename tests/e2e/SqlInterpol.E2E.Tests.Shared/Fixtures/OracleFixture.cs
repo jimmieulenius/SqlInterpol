@@ -109,6 +109,9 @@ public class OracleFixture : SqlFixtureBase
         using var cleanupCmd = oracleConnection.CreateCommand();
         cleanupCmd.CommandText = """
             BEGIN
+                FOR p IN (SELECT object_name FROM user_procedures WHERE object_type = 'PROCEDURE') LOOP
+                    EXECUTE IMMEDIATE 'DROP PROCEDURE "' || p.object_name || '"';
+                END LOOP;
                 FOR t IN (SELECT table_name FROM user_tables) LOOP
                     EXECUTE IMMEDIATE 'DROP TABLE "' || t.table_name || '" CASCADE CONSTRAINTS PURGE';
                 END LOOP;
@@ -129,10 +132,14 @@ public class OracleFixture : SqlFixtureBase
         if (string.IsNullOrWhiteSpace(sql))
             return;
 
-        // Execute PL/SQL anonymous blocks verbatim without splitting on internal semicolons
+        // Execute PL/SQL anonymous blocks and stored program DDL verbatim without splitting on internal semicolons
         var firstToken = GetFirstSqlToken(sql);
         if (firstToken.Equals("BEGIN", StringComparison.OrdinalIgnoreCase) ||
-            firstToken.Equals("DECLARE", StringComparison.OrdinalIgnoreCase))
+            firstToken.Equals("DECLARE", StringComparison.OrdinalIgnoreCase) ||
+            System.Text.RegularExpressions.Regex.IsMatch(
+                sql,
+                @"^\s*(?:--[^\r\n]*\r?\n|/\*[\s\S]*?\*/|\s)*CREATE\s+(?:OR\s+REPLACE\s+)?(?:PROCEDURE|FUNCTION|TRIGGER|PACKAGE)\b",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase))
         {
             var block = sql.Trim();
             if (block.EndsWith('/'))

@@ -1,0 +1,4 @@
+CREATE TABLE "Orders" (
+    "Id" INTEGER PRIMARY KEY,
+    "CustomerId" INTEGER DEFAULT 0 NOT NULL
+);

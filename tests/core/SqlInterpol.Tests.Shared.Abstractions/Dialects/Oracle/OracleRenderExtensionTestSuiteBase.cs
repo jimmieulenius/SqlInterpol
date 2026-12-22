@@ -17,10 +17,10 @@ public abstract partial class OracleRenderExtensionTestSuiteBase : IRenderExtens
     public static TheoryData<SqlTestCase> CombinedData => [new SqlTestCase([
         """
         SELECT 
-            "Id", 
+            "prod"."Id", 
             "prod"."PROD_NAME"
         FROM "dbo"."Products" "prod"
-        INNER JOIN "dbo"."Products" "backup_prod" ON "backup_prod".Id = "prod".Id
+        INNER JOIN "dbo"."Products" "backup_prod" ON "backup_prod"."Id" = "prod"."Id"
         """
     ])];
 }

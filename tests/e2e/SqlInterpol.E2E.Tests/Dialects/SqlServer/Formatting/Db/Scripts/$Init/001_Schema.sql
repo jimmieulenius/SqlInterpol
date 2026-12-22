@@ -1,0 +1,13 @@
+CREATE TABLE [dbo].[Products] (
+    [Id] INT IDENTITY(1,1) PRIMARY KEY,
+    [PROD_NAME] NVARCHAR(100) NOT NULL,
+    [IsActive] BIT DEFAULT 1 NOT NULL,
+    [CategoryId] INT DEFAULT 1 NOT NULL,
+    [Price] DECIMAL(10, 2) DEFAULT 0.00 NOT NULL
+);
+
+CREATE TABLE [dbo].[Orders] (
+    [Id] INT IDENTITY(1,1) PRIMARY KEY,
+    [order_status] NVARCHAR(100) NOT NULL,
+    [Total] DECIMAL(10, 2) NOT NULL
+);

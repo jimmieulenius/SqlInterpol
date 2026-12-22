@@ -1,0 +1,4 @@
+CREATE TABLE Products (
+    Id NUMBER(10) PRIMARY KEY
+);
+INSERT INTO Products (Id) VALUES (1);

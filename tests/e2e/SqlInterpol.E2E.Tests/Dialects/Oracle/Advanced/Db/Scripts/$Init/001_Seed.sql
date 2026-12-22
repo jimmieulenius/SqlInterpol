@@ -1,0 +1,26 @@
+CREATE USER "dbo" IDENTIFIED BY "Password123!" QUOTA UNLIMITED ON USERS;
+
+CREATE TABLE "dbo"."Products" (
+    "Id" NUMBER(10) PRIMARY KEY,
+    "PROD_NAME" VARCHAR2(100) NOT NULL,
+    "IsActive" NUMBER(1) NOT NULL,
+    "CategoryId" NUMBER(10) NOT NULL,
+    "Price" NUMBER(10, 2) NOT NULL,
+    Status VARCHAR2(100) NOT NULL
+);
+INSERT INTO "dbo"."Products" ("Id", "PROD_NAME", "IsActive", "CategoryId", "Price", Status) VALUES (1, 'Laptop', 1, 1, 100.00, 'ACTIVE');
+
+CREATE TABLE "dbo"."Orders" (
+    "Id" NUMBER(10) PRIMARY KEY,
+    "CustomerId" NUMBER(10) NOT NULL
+);
+
+CREATE TABLE "OrderLine" (
+    "OrderId" NUMBER(10) NOT NULL,
+    "Price" NUMBER(10, 2) NOT NULL,
+    "ProductId" NUMBER(10) NOT NULL
+);
+
+CREATE TABLE "Category" (
+    "Id" NUMBER(10) PRIMARY KEY
+);

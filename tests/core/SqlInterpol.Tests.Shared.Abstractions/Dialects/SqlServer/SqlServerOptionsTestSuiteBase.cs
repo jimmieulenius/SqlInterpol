@@ -20,7 +20,7 @@ public abstract partial class SqlServerOptionsTestSuiteBase : IOptionsTestSuite
     )];
 
     public static TheoryData<SqlTestCase> CrossDialectTranspilationWithCustomOptionsData => [new SqlTestCase(
-        expectedSql: ["SELECT * FROM Products OFFSET @p1 ROWS FETCH NEXT @p0 ROWS ONLY"],
+        expectedSql: ["SELECT * FROM Products ORDER BY Id OFFSET @p1 ROWS FETCH NEXT @p0 ROWS ONLY"],
         expectedParameters: [10, 20]
     )];
 }

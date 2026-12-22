@@ -1,0 +1,6 @@
+CREATE TABLE "Products" (
+    "Id" INTEGER PRIMARY KEY,
+    "PROD_NAME" TEXT NOT NULL,
+    "CategoryId" INTEGER NOT NULL,
+    "Price" REAL NOT NULL
+);

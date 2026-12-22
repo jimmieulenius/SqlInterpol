@@ -45,6 +45,14 @@ public class SqlServerFixture : SqlFixtureBase
             WHERE SCHEMA_NAME(schema_id) NOT IN (N'sys', N'INFORMATION_SCHEMA', N'guest')
               AND SCHEMA_NAME(schema_id) NOT LIKE N'db\_%' ESCAPE '\';
 
+            -- 1b. Drop user stored procedures in non-system schemas
+            SELECT @sql += N'DROP PROCEDURE ' + QUOTENAME(s.name) + N'.' + QUOTENAME(p.name) + N';' + CHAR(13)
+            FROM sys.procedures p
+            INNER JOIN sys.schemas s ON p.schema_id = s.schema_id
+            WHERE p.is_ms_shipped = 0
+              AND s.name NOT IN (N'sys', N'INFORMATION_SCHEMA', N'guest')
+              AND s.name NOT LIKE N'db\_%' ESCAPE '\';
+
             -- 2. Drop views in non-system schemas
             SELECT @sql += N'DROP VIEW ' + QUOTENAME(s.name) + N'.' + QUOTENAME(v.name) + N';' + CHAR(13)
             FROM sys.views v

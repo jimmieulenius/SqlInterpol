@@ -32,8 +32,11 @@ public abstract partial class SqLiteDeleteTestSuiteBase : IDeleteTestSuite
             expectedSql: [
                 """
                 DELETE FROM "Products"
-                FROM "Category" AS "c1"
-                WHERE "Products"."CategoryId" = c1.Id
+                WHERE EXISTS (
+                    SELECT 1
+                    FROM "Category" AS "c1"
+                    WHERE "Products"."CategoryId" = "c1"."Id"
+                )
                 """
             ],
             expectedParameters: _multiTableParams

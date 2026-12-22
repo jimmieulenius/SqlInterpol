@@ -58,6 +58,7 @@ public class OracleSyntaxRewriter : SqlSyntaxRewriterBase
     {
         if (lockFrag.Mode == SqlLockMode.Update)
         {
+            TrimTrailingLockWhitespace(rewritten);
             deferredLock = lockFrag.Mode;
             return true;
         }

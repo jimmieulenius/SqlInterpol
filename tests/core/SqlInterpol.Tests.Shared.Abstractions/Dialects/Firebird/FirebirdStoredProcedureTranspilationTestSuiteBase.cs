@@ -15,7 +15,7 @@ public abstract partial class FirebirdStoredProcedureTranspilationTestSuiteBase 
             expectedSql:
             [
                 """
-                CALL process_order(@p0, @p1)
+                EXECUTE PROCEDURE process_order(@p0, @p1)
                 """
             ],
             expectedParameters: [1, "Active"]

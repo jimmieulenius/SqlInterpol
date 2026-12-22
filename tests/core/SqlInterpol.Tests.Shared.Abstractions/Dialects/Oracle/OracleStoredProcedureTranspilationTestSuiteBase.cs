@@ -15,7 +15,7 @@ public abstract partial class OracleStoredProcedureTranspilationTestSuiteBase : 
             expectedSql:
             [
                 """
-                BEGIN CALL process_order(:0, :1); END;
+                BEGIN process_order(:0, :1); END;
                 """
             ],
             expectedParameters: [1, "Active"]

@@ -75,10 +75,10 @@ public abstract partial class RenderExtensionTestSuite
             
             return db.Append($$"""
                 SELECT 
-                    {{p.Id.AsColumn()}}, 
+                    {{p.AsAlias()}}.{{p.Id.AsColumn()}}, 
                     {{p.AsAlias()}}.{{p.Name.AsColumn()}}
                 FROM {{p.AsDeclaration()}}
-                INNER JOIN {{backup}} AS backup_prod ON {{backup.AsAlias()}}.Id = {{p.AsAlias()}}.Id
+                INNER JOIN {{backup}} AS backup_prod ON {{backup.AsAlias()}}.{{backup.Id.AsColumn()}} = {{p.AsAlias()}}.{{p.Id.AsColumn()}}
                 """).Build();
         });
 

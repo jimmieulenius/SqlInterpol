@@ -32,7 +32,7 @@ public abstract partial class OptionsTestSuite
         int limit = 10;
         int offset = 20;
 
-        testCase.Act(() => db.Append($"SELECT * FROM Products LIMIT {limit} OFFSET {offset}").Build());
+        testCase.Act(() => db.Append($"SELECT * FROM Products ORDER BY Id LIMIT {limit} OFFSET {offset}").Build());
         testCase.Assert();
     }
 

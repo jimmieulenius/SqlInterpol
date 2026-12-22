@@ -67,6 +67,7 @@ public partial class SqlSegmentPreprocessor
                 else if (MatchKeyword(span, SqlKeyword.Into.Value))       { matchedWord = SqlKeyword.Into.Value;     targetTag = transpilation && state.CurrentClauseTag == SqlSegmentTag.ReturningKeyword ? SqlSegmentTag.ReturningIntoKeyword : SqlSegmentTag.IntoKeyword; }
                 else if (MatchKeyword(span, SqlKeyword.Values.Value))     { matchedWord = SqlKeyword.Values.Value;   targetTag = SqlSegmentTag.InsertValuesKeyword; }
                 else if (MatchKeyword(span, SqlKeyword.From.Value))       { matchedWord = SqlKeyword.From.Value;     targetTag = SqlSegmentTag.FromKeyword; }
+                else if (state.ActiveDmlKeyword == SqlKeyword.Delete.Value && MatchKeyword(span, SqlKeyword.Using.Value)) { matchedWord = SqlKeyword.Using.Value; targetTag = SqlSegmentTag.FromKeyword; }
                 else if (MatchKeyword(span, SqlKeyword.InnerJoin.Value))  { matchedWord = SqlKeyword.InnerJoin.Value; targetTag = SqlSegmentTag.FromKeyword; }
                 else if (MatchKeyword(span, SqlKeyword.LeftJoin.Value))   { matchedWord = SqlKeyword.LeftJoin.Value;  targetTag = SqlSegmentTag.FromKeyword; }
                 else if (MatchKeyword(span, SqlKeyword.RightJoin.Value))  { matchedWord = SqlKeyword.RightJoin.Value; targetTag = SqlSegmentTag.FromKeyword; }
@@ -175,7 +176,7 @@ public partial class SqlSegmentPreprocessor
                     state.CurrentKeyword = matchedWord;
                     state.CurrentClauseTag = targetTag;
                     
-                    if (matchedWord == SqlKeyword.From.Value) state.FromCount++;
+                    if (matchedWord == SqlKeyword.From.Value || (matchedWord == SqlKeyword.Using.Value && state.ActiveDmlKeyword == SqlKeyword.Delete.Value)) state.FromCount++;
                     else if (
                         matchedWord == SqlKeyword.Update.Value || 
                         matchedWord == SqlKeyword.Delete.Value || 

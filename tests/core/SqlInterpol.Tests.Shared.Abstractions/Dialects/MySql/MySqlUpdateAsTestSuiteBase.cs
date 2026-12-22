@@ -12,7 +12,7 @@ public abstract partial class MySqlUpdateAsTestSuiteBase : IUpdateAsTestSuite
     public static TheoryData<SqlTestCase> UpdateSetWithAliasData => [new SqlTestCase(
         expectedSql: [
             """
-            UPDATE `ord`, `dbo`.`Orders` AS `ord`
+            UPDATE `dbo`.`Orders` AS `ord`
             SET `order_status` = @p0, `Total` = @p1
             WHERE `ord`.`Id` = 1
             """

@@ -16,7 +16,7 @@ public abstract partial class SqLiteUpdateTestSuiteBase : IUpdateTestSuite
     )];
 
     public static TheoryData<SqlTestCase> UpdateExplicitData => [new SqlTestCase(
-        expectedSql: ["UPDATE \"Orders\"\nSET \"Orders\".\"order_status\" = @p1, \"Orders\".\"Total\" = @p2\nWHERE \"Orders\".\"Id\" = @p3"],
+        expectedSql: ["UPDATE \"Orders\"\nSET \"order_status\" = @p1, \"Total\" = @p2\nWHERE \"Orders\".\"Id\" = @p3"],
         expectedParameters: ["Shipped", 99.99m, 42]
     )];
 
@@ -36,7 +36,7 @@ public abstract partial class SqLiteUpdateTestSuiteBase : IUpdateTestSuite
     )];
 
     public static TheoryData<SqlTestCase> MultiTableUpdateData => [new SqlTestCase(
-        expectedSql: ["UPDATE \"Products\"\nSET \"Price\" = @p1\nFROM \"Category\" AS \"c1\"\nWHERE \"Products\".\"CategoryId\" = c1.Id"],
+        expectedSql: ["UPDATE \"Products\"\nSET \"Price\" = @p1\nFROM \"Category\" AS \"c1\"\nWHERE \"Products\".\"CategoryId\" = \"c1\".\"Id\""],
         expectedParameters: [10]
     )];
 

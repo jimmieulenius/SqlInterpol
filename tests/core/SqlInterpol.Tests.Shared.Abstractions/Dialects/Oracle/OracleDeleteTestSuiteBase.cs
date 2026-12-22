@@ -35,7 +35,7 @@ public abstract partial class OracleDeleteTestSuiteBase : IDeleteTestSuite
                 WHERE EXISTS (
                     SELECT 1
                     FROM "Category" "c1"
-                    WHERE "dbo"."Products"."CategoryId" = c1.Id
+                    WHERE "dbo"."Products"."CategoryId" = "c1"."Id"
                 )
                 """
             ],

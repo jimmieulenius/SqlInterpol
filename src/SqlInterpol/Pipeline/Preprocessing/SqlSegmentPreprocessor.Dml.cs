@@ -55,7 +55,8 @@ public partial class SqlSegmentPreprocessor
             break;
         }
 
-        // Case B: DO UPDATE SET {{col}} = ... (must immediately precede '=' and belong to a DO UPDATE SET clause)
+        // Case B: UPDATE ... SET {{col}} = ... or DO UPDATE SET {{col}} = ...
+        // Must immediately follow SET or a top-level assignment comma ',' and immediately precede '='.
         bool precedesEquals = false;
         for (int fwd = currentIndex + 1; fwd < originalSegments.Count; fwd++)
         {
@@ -71,47 +72,55 @@ public partial class SqlSegmentPreprocessor
 
         if (!precedesEquals) return false;
 
+        bool followsSetOrComma = false;
+        for (int back = refined.Count - 1; back >= 0; back--)
+        {
+            var prevSeg = refined[back];
+            if (prevSeg.Type == SqlSegmentType.Literal && prevSeg.Value is string prevLit)
+            {
+                if (string.IsNullOrWhiteSpace(prevLit)) continue;
+                if (prevSeg.HasTag(SqlSegmentTag.SetKeyword) || prevSeg.HasTag(SqlSegmentTag.DoUpdateSetKeyword))
+                {
+                    followsSetOrComma = true;
+                }
+                else
+                {
+                    var pTrim = prevLit.AsSpan().TrimEnd();
+                    followsSetOrComma = pTrim.EndsWith(",") ||
+                        (pTrim.Length >= 3 &&
+                         pTrim[^3..].Equals("SET".AsSpan(), StringComparison.OrdinalIgnoreCase) &&
+                         (pTrim.Length == 3 || (!char.IsLetterOrDigit(pTrim[^4]) && pTrim[^4] != '_')));
+                }
+            }
+            break;
+        }
+
+        if (!followsSetOrComma) return false;
+
+        int parenDepth = 0;
         for (int idx = refined.Count - 1; idx >= 0; idx--)
         {
             var prev = refined[idx];
+            if (prev.Type == SqlSegmentType.Literal && prev.Value is string pText)
+            {
+                for (int c = pText.Length - 1; c >= 0; c--)
+                {
+                    if (pText[c] == ')') parenDepth++;
+                    else if (pText[c] == '(') parenDepth--;
+                }
+            }
+
+            if (parenDepth != 0) continue;
+
             if (prev.HasTag(SqlSegmentTag.WhereKeyword) ||
                 prev.HasTag(SqlSegmentTag.FromKeyword) ||
-                prev.HasTag(SqlSegmentTag.ReturningKeyword) ||
-                prev.HasTag(SqlSegmentTag.InsertKeyword))
+                prev.HasTag(SqlSegmentTag.ReturningKeyword))
             {
                 return false;
             }
 
-            if (prev.HasTag(SqlSegmentTag.DoUpdateSetKeyword))
+            if (prev.HasTag(SqlSegmentTag.DoUpdateSetKeyword) || prev.HasTag(SqlSegmentTag.SetKeyword))
                 return true;
-
-            if (prev.HasTag(SqlSegmentTag.SetKeyword))
-            {
-                // Verify SET is preceded by DO UPDATE (not a standalone UPDATE tbl SET ...)
-                bool sawUpdate = false;
-                for (int b = idx - 1; b >= 0; b--)
-                {
-                    if (refined[b].Type == SqlSegmentType.Literal && refined[b].Value is string bLit)
-                    {
-                        if (string.IsNullOrWhiteSpace(bLit)) continue;
-                        var bTrim = bLit.AsSpan().TrimEnd();
-                        if (!sawUpdate && refined[b].HasTag(SqlSegmentTag.UpdateKeyword))
-                        {
-                            sawUpdate = true;
-                            continue;
-                        }
-                        if (sawUpdate &&
-                            bTrim.Length >= 2 &&
-                            bTrim[^2..].Equals("DO".AsSpan(), StringComparison.OrdinalIgnoreCase) &&
-                            (bTrim.Length == 2 || (!char.IsLetterOrDigit(bTrim[^3]) && bTrim[^3] != '_')))
-                        {
-                            return true;
-                        }
-                    }
-                    break;
-                }
-                return false;
-            }
         }
 
         return false;

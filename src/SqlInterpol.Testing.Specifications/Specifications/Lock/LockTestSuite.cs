@@ -19,8 +19,9 @@ public abstract partial class LockTestSuite
             db.Entity<Product>(out var p);
             return db.Append($$"""
                 SELECT {{p.Id}}, {{p.Name}}
-                FROM {{p}} FOR UPDATE
+                FROM {{p}}
                 WHERE {{p.Id}} = {{id}}
+                FOR UPDATE
                 """).Build();
         });
 
@@ -39,8 +40,9 @@ public abstract partial class LockTestSuite
             db.Entity<Product>(out var p);
             return db.Append($$"""
                 SELECT {{p.Id}}, {{p.Name}}
-                FROM {{p}} FOR SHARE
+                FROM {{p}}
                 WHERE {{p.Id}} = {{id}}
+                FOR SHARE
                 """).Build();
         });
 

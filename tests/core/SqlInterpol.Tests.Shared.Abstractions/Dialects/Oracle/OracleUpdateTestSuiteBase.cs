@@ -16,7 +16,7 @@ public abstract partial class OracleUpdateTestSuiteBase : IUpdateTestSuite
     )];
 
     public static TheoryData<SqlTestCase> UpdateExplicitData => [new SqlTestCase(
-        expectedSql: ["UPDATE \"dbo\".\"Orders\"\nSET \"dbo\".\"Orders\".\"order_status\" = :0, \"dbo\".\"Orders\".\"Total\" = :1\nWHERE \"dbo\".\"Orders\".\"Id\" = :2"],
+        expectedSql: ["UPDATE \"dbo\".\"Orders\"\nSET \"order_status\" = :0, \"Total\" = :1\nWHERE \"dbo\".\"Orders\".\"Id\" = :2"],
         expectedParameters: ["Shipped", 99.99m, 42]
     )];
 
@@ -36,7 +36,7 @@ public abstract partial class OracleUpdateTestSuiteBase : IUpdateTestSuite
     )];
 
     public static TheoryData<SqlTestCase> MultiTableUpdateData => [new SqlTestCase(
-        expectedSql: ["MERGE INTO \"dbo\".\"Products\"\nUSING \"Category\" \"c1\"\nON (\"dbo\".\"Products\".\"CategoryId\" = c1.Id)\nWHEN MATCHED THEN UPDATE SET \"Price\" = :0"],
+        expectedSql: ["MERGE INTO \"dbo\".\"Products\"\nUSING \"Category\" \"c1\"\nON (\"dbo\".\"Products\".\"CategoryId\" = \"c1\".\"Id\")\nWHEN MATCHED THEN UPDATE SET \"Price\" = :0"],
         expectedParameters: [10]
     )];
 

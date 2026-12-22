@@ -1,0 +1,6 @@
+CREATE TABLE Users (
+    Id INT PRIMARY KEY,
+    Age INT NOT NULL
+);
+INSERT INTO Users (Id, Age) VALUES (100, 200);
+INSERT INTO Users (Id, Age) VALUES (101, 201);

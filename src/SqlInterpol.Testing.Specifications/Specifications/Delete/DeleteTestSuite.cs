@@ -45,8 +45,8 @@ public abstract partial class DeleteTestSuite
             db.Entity<Product>(out var p).Entity<Category>(out var c);
             return db.Append($$"""
                 DELETE FROM {{p}}
-                FROM {{c}} AS c1
-                WHERE {{p.CategoryId}} = c1.Id
+                USING {{c}} AS c1
+                WHERE {{p.CategoryId}} = {{c.Id}}
                 """).Build();
         });
 

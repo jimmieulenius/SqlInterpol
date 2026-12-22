@@ -240,6 +240,83 @@ public partial class SqlAotInterceptorGenerator
         spc.AddSource("AotInterceptors.g.cs", sb.ToString());
     }
 
+    private static bool IsSetAssignmentLhsHole(SyntaxList<InterpolatedStringContentSyntax> contents, int holeIndex)
+    {
+        if (holeIndex <= 0 || holeIndex + 1 >= contents.Count)
+            return false;
+
+        if (contents[holeIndex + 1] is not InterpolatedStringTextSyntax nextText)
+            return false;
+
+        var nextTrimmed = nextText.TextToken.ValueText.TrimStart();
+        if (!nextTrimmed.StartsWith("=", StringComparison.Ordinal) || nextTrimmed.StartsWith("==", StringComparison.Ordinal))
+            return false;
+
+        if (contents[holeIndex - 1] is not InterpolatedStringTextSyntax prevText)
+            return false;
+
+        var prevTrimmed = prevText.TextToken.ValueText.TrimEnd();
+        bool followsComma = prevTrimmed.EndsWith(",", StringComparison.Ordinal);
+        bool followsSet = prevTrimmed.EndsWith(SqlKeyword.Set.Value, StringComparison.OrdinalIgnoreCase) &&
+            (prevTrimmed.Length == SqlKeyword.Set.Value.Length ||
+             (!char.IsLetterOrDigit(prevTrimmed[prevTrimmed.Length - SqlKeyword.Set.Value.Length - 1]) &&
+              prevTrimmed[prevTrimmed.Length - SqlKeyword.Set.Value.Length - 1] != '_'));
+
+        if (!followsComma && !followsSet)
+            return false;
+
+        if (followsSet)
+            return true;
+
+        int parenDepth = 0;
+        for (int k = holeIndex - 1; k >= 0; k--)
+        {
+            if (contents[k] is not InterpolatedStringTextSyntax txt)
+                continue;
+
+            var stripped = StripSqlStringsAndComments(txt.TextToken.ValueText);
+            for (int c = stripped.Length - 1; c >= 0; c--)
+            {
+                if (stripped[c] == ')') parenDepth++;
+                else if (stripped[c] == '(') parenDepth--;
+            }
+
+            if (parenDepth != 0)
+                continue;
+
+            var upper = stripped.ToUpperInvariant();
+            int setIdx = FindLastWholeWord(upper, "SET");
+            int stopIdx = Math.Max(
+                Math.Max(FindLastWholeWord(upper, "WHERE"), FindLastWholeWord(upper, "FROM")),
+                Math.Max(FindLastWholeWord(upper, "RETURNING"), FindLastWholeWord(upper, "VALUES")));
+
+            if (stopIdx > setIdx)
+                return false;
+            if (setIdx >= 0)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static int FindLastWholeWord(string upperText, string word)
+    {
+        int searchFrom = upperText.Length;
+        while (searchFrom >= word.Length)
+        {
+            int idx = upperText.LastIndexOf(word, searchFrom - 1, searchFrom, StringComparison.Ordinal);
+            if (idx < 0) return -1;
+
+            bool leftOk = idx == 0 || (!char.IsLetterOrDigit(upperText[idx - 1]) && upperText[idx - 1] != '_');
+            int end = idx + word.Length;
+            bool rightOk = end == upperText.Length || (!char.IsLetterOrDigit(upperText[end]) && upperText[end] != '_');
+            if (leftOk && rightOk) return idx;
+
+            searchFrom = idx;
+        }
+        return -1;
+    }
+
     private static void EmitDialectSwitchCase(
         StringBuilder sb,
         IReadOnlyList<string>? caseLabels,
@@ -479,7 +556,7 @@ public partial class SqlAotInterceptorGenerator
                         if (isRuntime) AppendDynamic(QuoteId(propertyName));
                         else AppendLiteral(QuoteIdRaw(propertyName));
                     }
-                    else if (isBaseHole || currentSqlClause == SqlKeyword.Insert.Value)
+                    else if (isBaseHole || currentSqlClause == SqlKeyword.Insert.Value || IsSetAssignmentLhsHole(contents, i))
                     {
                         if (isRuntime) AppendDynamic(QuoteId(columnName));
                         else AppendLiteral(QuoteIdRaw(columnName));

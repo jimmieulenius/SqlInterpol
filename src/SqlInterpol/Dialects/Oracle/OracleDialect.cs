@@ -161,6 +161,6 @@ public class OracleDialect : SqlDialectBase
     {
         var proc = fragment.Procedure.ToSql(context).Trim();
         var args = fragment.Arguments.ToSql(context);
-        return $"BEGIN CALL {proc}({args}); END;";
+        return $"BEGIN {proc}({args}); END;";
     }
 }

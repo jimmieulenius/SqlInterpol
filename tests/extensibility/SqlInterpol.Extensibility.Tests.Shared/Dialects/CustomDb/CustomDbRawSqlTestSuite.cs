@@ -20,7 +20,7 @@ public partial class CustomDbRawSqlTestSuite : IRawSqlTestSuite
             SELECT <<dbo>>.<<Products>>.<<Id>>, <<dbo>>.<<Products>>.<<PROD_NAME>>
             FROM <<dbo>>.<<Products>>
             WHERE <<dbo>>.<<Products>>.<<Price>> > !!100
-              AND p.Status = 'ACTIVE' /* Raw SQL condition */
+              AND Status = 'ACTIVE' /* Raw SQL condition */
             GROUP BY <<dbo>>.<<Products>>.<<Id>>, <<dbo>>.<<Products>>.<<PROD_NAME>>
             HAVING COUNT(*) > 1
             ORDER BY <<dbo>>.<<Products>>.<<PROD_NAME>> DESC

@@ -18,7 +18,7 @@ namespace SqlInterpol.Dialects;
     OpenQuote = _openQuote,
     CloseQuote = _closeQuote,
     SupportedFeatures = [
-        SqlFeature.ForUpdate, SqlFeature.Returning, SqlFeature.OnConflict, SqlFeature.Call,
+        SqlFeature.ForUpdate, SqlFeature.Returning, SqlFeature.OnConflict,
         SqlFeature.TrailingStatementSemicolon
     ])]
 public partial class FirebirdDialect : SqlDialectBase
@@ -46,7 +46,6 @@ public partial class FirebirdDialect : SqlDialectBase
             SqlFeature.ForUpdate,
             SqlFeature.Returning,
             SqlFeature.OnConflict,
-            SqlFeature.Call,
             SqlFeature.TrailingStatementSemicolon
         ]);
 
@@ -55,6 +54,14 @@ public partial class FirebirdDialect : SqlDialectBase
         
     /// <inheritdoc />
     public override int QueryParametersMaxCount => 1499;
+
+    /// <inheritdoc />
+    protected override string RenderProcedureCall(SqlProcedureCallFragment fragment, ISqlContext context)
+    {
+        var proc = fragment.Procedure.ToSql(context).Trim();
+        var args = fragment.Arguments.ToSql(context).Trim();
+        return string.IsNullOrEmpty(args) ? $"EXECUTE PROCEDURE {proc}" : $"EXECUTE PROCEDURE {proc}({args})";
+    }
 
     /// <inheritdoc />
     public override SqlInterpolOptions GetDefaultOptions()

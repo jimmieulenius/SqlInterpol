@@ -142,7 +142,7 @@ public abstract partial class UpdateTestSuite
                 UPDATE {{p}}
                 SET {{p.Price}} = {{10}}
                 FROM {{c}} AS c1
-                WHERE {{p.CategoryId}} = c1.Id
+                WHERE {{p.CategoryId}} = {{c.Id}}
                 """).Build();
             #pragma warning restore SQLIG10
         });

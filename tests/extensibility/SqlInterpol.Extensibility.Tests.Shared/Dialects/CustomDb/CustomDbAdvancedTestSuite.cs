@@ -79,7 +79,7 @@ public partial class CustomDbAdvancedTestSuite : IAdvancedTestSuite
                 SELECT <<dbo>>.<<Products>>.<<Id>>, <<dbo>>.<<Products>>.<<PROD_NAME>>
                 FROM <<dbo>>.<<Products>>
                 WHERE <<dbo>>.<<Products>>.<<Price>> > !!100
-                  AND Products.Status = 'ACTIVE' /* Raw SQL condition */
+                  AND Status = 'ACTIVE' /* Raw SQL condition */
                 GROUP BY <<dbo>>.<<Products>>.<<Id>>, <<dbo>>.<<Products>>.<<PROD_NAME>>
                 HAVING COUNT(*) > 1
                 ORDER BY <<dbo>>.<<Products>>.<<PROD_NAME>> DESC

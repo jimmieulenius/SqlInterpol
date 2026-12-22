@@ -33,7 +33,7 @@ public abstract partial class MySqlDeleteTestSuiteBase : IDeleteTestSuite
                 """
                 DELETE `dbo`.`Products`
                 FROM `dbo`.`Products`, `Category` AS `c1`
-                WHERE `dbo`.`Products`.`CategoryId` = c1.Id
+                WHERE `dbo`.`Products`.`CategoryId` = `c1`.`Id`
                 """
             ],
             expectedParameters: _multiTableParams

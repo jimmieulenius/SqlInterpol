@@ -14,6 +14,7 @@ public class PostgreSqlSyntaxRewriter : SqlSyntaxRewriterBase
     /// <inheritdoc />
     protected override bool TryRewriteLock(SqlLockFragment lockFrag, IReadOnlyList<SqlSegment> segments, List<SqlSegment> rewritten, ref int i, ref SqlLockMode? deferredLock)
     {
+        TrimTrailingLockWhitespace(rewritten);
         deferredLock = lockFrag.Mode;
         return true; 
     }
