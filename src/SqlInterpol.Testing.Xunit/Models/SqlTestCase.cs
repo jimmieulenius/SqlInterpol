@@ -214,6 +214,19 @@ public sealed class SqlTestCase : IXunitSerializable
                         actualRows.Add(synthesizedRow);
                     }
                 }
+                // Non-query commands with Output/InputOutput parameters and no expected result set
+                // (required by FirebirdClient, where FbCommand.ExecuteNonQuery populates RETURNS outputs
+                // under CommandType.Text whereas FbDataReader.Close only does so for CommandType.StoredProcedure).
+                else if (hasOutputs && ExpectedData?.Columns is null && ExpectedData?.DataJson is null)
+                {
+                    readerRecordsAffected = command.ExecuteNonQuery();
+                    ActualColumns = [];
+
+                    if (command is DbCommand nonQueryOutDbCmd)
+                    {
+                        SqlParameterBinder.ReadOutputParameters(nonQueryOutDbCmd, result.Parameters, bindStartIndex);
+                    }
+                }
                 else
                 {
                     // Dispose reader BEFORE reading output parameters (required by SQL Server TDS and ODP.NET).
