@@ -19,7 +19,7 @@ public sealed class OracleEFCoreE2ETests(OracleFixture fixture)
     protected override SmokeDbContext CreateDbContext()
     {
         var options = new DbContextOptionsBuilder<SmokeDbContext>()
-            .UseOracle((OracleConnection)GetLiveConnection())
+            .UseOracle((OracleConnection)GetLiveConnection(), o => o.CommandTimeout(60))
             .Options;
         return new SmokeDbContext(options);
     }

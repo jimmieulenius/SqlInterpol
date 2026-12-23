@@ -20,7 +20,8 @@ public abstract class SqlFixtureBase : IAsyncLifetime
 {
     private const string InitFolderName = "$Init";
 
-    private static readonly ConcurrentDictionary<Type, Lazy<Task<Exception?>>> FixtureReadiness = new();
+    private static readonly ConcurrentDictionary<Type, SemaphoreSlim> ReadinessLocks = new();
+    private static readonly ConcurrentDictionary<Type, Exception?> ReadinessResults = new();
 
     private Exception? _connectionError;
     private bool _isCurrentTestSkipped;
@@ -70,8 +71,9 @@ public abstract class SqlFixtureBase : IAsyncLifetime
     }
 
     /// <summary>
-    /// Opens and verifies the live database connection. Networked fixtures share a single readiness probe
-    /// per fixture type so offline containers fail fast instead of stalling every test class independently.
+    /// Opens and verifies the live database connection without opening a throwaway probe session.
+    /// If the first fixture for a networked dialect fails to reach the listener or exhausts
+    /// <see cref="ConnectionTimeout"/>, the failure is cached so remaining fixtures fail fast.
     /// </summary>
     public virtual async Task InitializeAsync()
     {
@@ -87,62 +89,56 @@ public abstract class SqlFixtureBase : IAsyncLifetime
 
         if (endpoint is { } tcpEndpoint)
         {
-            var readinessGate = FixtureReadiness.GetOrAdd(
-                GetType(),
-                _ => new Lazy<Task<Exception?>>(
-                    () => ProbeEndpointAndConnectionAsync(tcpEndpoint),
-                    LazyThreadSafetyMode.ExecutionAndPublication));
-
-            var readinessError = await readinessGate.Value.ConfigureAwait(false);
-            if (readinessError is not null)
+            var fixtureType = GetType();
+            if (ReadinessResults.TryGetValue(fixtureType, out var cachedError))
             {
-                _connectionError = readinessError;
-                Connection = null;
-                return;
+                if (cachedError is not null)
+                {
+                    _connectionError = cachedError;
+                    Connection = null;
+                    return;
+                }
+            }
+            else
+            {
+                var gate = ReadinessLocks.GetOrAdd(fixtureType, static _ => new SemaphoreSlim(1, 1));
+                await gate.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    if (ReadinessResults.TryGetValue(fixtureType, out cachedError))
+                    {
+                        if (cachedError is not null)
+                        {
+                            _connectionError = cachedError;
+                            Connection = null;
+                            return;
+                        }
+                    }
+                    else
+                    {
+                        if (!await IsTcpPortReachableAsync(tcpEndpoint.Host, tcpEndpoint.Port, TcpProbeTimeout).ConfigureAwait(false))
+                        {
+                            var offlineError = new InvalidOperationException(
+                                $"No TCP listener on {tcpEndpoint.Host}:{tcpEndpoint.Port} for '{Dialect}'. Ensure the E2E database container is running.");
+                            ReadinessResults[fixtureType] = offlineError;
+                            _connectionError = offlineError;
+                            Connection = null;
+                            return;
+                        }
+
+                        await OpenFixtureConnectionAsync().ConfigureAwait(false);
+                        ReadinessResults[fixtureType] = _connectionError;
+                        return;
+                    }
+                }
+                finally
+                {
+                    gate.Release();
+                }
             }
         }
 
         await OpenFixtureConnectionAsync().ConfigureAwait(false);
-    }
-
-    private async Task<Exception?> ProbeEndpointAndConnectionAsync((string Host, int Port) endpoint)
-    {
-        if (!await IsTcpPortReachableAsync(endpoint.Host, endpoint.Port, TcpProbeTimeout).ConfigureAwait(false))
-        {
-            return new InvalidOperationException(
-                $"No TCP listener on {endpoint.Host}:{endpoint.Port} for '{Dialect}'. Ensure the E2E database container is running.");
-        }
-
-        var stopwatch = Stopwatch.StartNew();
-        while (true)
-        {
-            IDbConnection? probe = null;
-            try
-            {
-                probe = CreateConnection();
-                if (probe is DbConnection dbConnection)
-                {
-                    await dbConnection.OpenAsync().ConfigureAwait(false);
-                }
-                else
-                {
-                    probe.Open();
-                }
-
-                probe.Dispose();
-                return null;
-            }
-            catch (Exception ex)
-            {
-                probe?.Dispose();
-                if (stopwatch.Elapsed >= ConnectionTimeout)
-                {
-                    return ex;
-                }
-
-                await Task.Delay(ConnectionRetryInterval).ConfigureAwait(false);
-            }
-        }
     }
 
     private async Task OpenFixtureConnectionAsync()
@@ -201,12 +197,28 @@ public abstract class SqlFixtureBase : IAsyncLifetime
     }
 
     /// <summary>
-    /// Disposes the live database connection when the xUnit test collection completes.
+    /// Explicitly closes and disposes the live database connection when the xUnit test collection completes.
     /// </summary>
-    public virtual Task DisposeAsync()
+    public virtual async Task DisposeAsync()
     {
+        if (Connection is DbConnection dbConnection)
+        {
+            try
+            {
+                if (dbConnection.State != ConnectionState.Closed)
+                {
+                    await dbConnection.CloseAsync().ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                await dbConnection.DisposeAsync().ConfigureAwait(false);
+            }
+
+            return;
+        }
+
         Connection?.Dispose();
-        return Task.CompletedTask;
     }
 
     /// <summary>

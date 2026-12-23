@@ -1,4 +1,5 @@
 using System.Data;
+using System.Globalization;
 using Oracle.ManagedDataAccess.Client;
 using SqlInterpol.AdoNet;
 using SqlInterpol.Configuration;
@@ -14,11 +15,15 @@ public class OracleFixture : SqlFixtureBase
 {
     static OracleFixture()
     {
+        // ODP.NET defaults CommandTimeout to 0 (infinite); bound all E2E commands to 60s.
+        OracleConfiguration.CommandTimeout = 60;
+
         SqlInterpolAdoNetExtensions.BinderStrategyResolvers.Add(
             static commandType => typeof(OracleCommand).IsAssignableFrom(commandType)
                 ? OracleParameterBinderStrategy.Instance
                 : null);
     }
+
     private static readonly HashSet<string> ProtectedUsers = new(StringComparer.OrdinalIgnoreCase)
     {
         "SYS", "SYSTEM", "OUTLN", "DIP", "XS$NULL", "DBSFWUSER", "ORACLE_OCM",
@@ -34,7 +39,7 @@ public class OracleFixture : SqlFixtureBase
     protected override TimeSpan ConnectionTimeout => TimeSpan.FromSeconds(90);
 
     protected override string DefaultConnectionString =>
-        $"Data Source=localhost:1521/FREEPDB1;User Id=sqlinterpol_user;Password={SqlFixtureConfig.DbPassword};Statement Cache Size=0;";
+        $"Data Source=localhost:1521/FREEPDB1;User Id=sqlinterpol_user;Password={SqlFixtureConfig.DbPassword};Pooling=false;Statement Cache Size=0;";
 
     protected override (string Host, int Port)? ResolveTcpEndpoint(string connectionString)
     {
@@ -58,7 +63,7 @@ public class OracleFixture : SqlFixtureBase
         if (colonIdx > 0)
         {
             var host = ds[..colonIdx].Trim();
-            return int.TryParse(ds[(colonIdx + 1)..].Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int port)
+            return int.TryParse(ds[(colonIdx + 1)..].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int port)
                 && port > 0 && !string.IsNullOrEmpty(host)
                 ? (host, port)
                 : null;
@@ -68,53 +73,77 @@ public class OracleFixture : SqlFixtureBase
     }
 
     protected override IDbConnection CreateConnection() =>
-        new OracleConnection(ConnectionString);
+        new OracleConnection(ConnectionString) { KeepAlive = true };
 
     protected override SqlBuilder ConfigureBuilder(SqlInterpolOptions? options = null) =>
         SqlBuilder.Oracle(options);
 
     /// <summary>
-    /// Opens the Oracle E2E connection and grants the application test user the privileges required
-    /// to create and drop test schemas, tables, views, and sequences.
+    /// Opens the Oracle E2E connection, ensures <c>DBA</c> privileges are granted once per container,
+    /// and configures bounded DDL lock wait semantics on the session.
     /// </summary>
     public override async Task InitializeAsync()
     {
-        await base.InitializeAsync();
+        await base.InitializeAsync().ConfigureAwait(false);
 
         if (Connection is OracleConnection oracleConnection)
         {
-            await EnsureAppUserPrivilegesAsync(oracleConnection);
+            await EnsureAppUserPrivilegesAsync(oracleConnection).ConfigureAwait(false);
         }
     }
 
     private static async Task EnsureAppUserPrivilegesAsync(OracleConnection appConnection)
     {
-        var sysCs = $"Data Source=localhost:1521/FREEPDB1;User Id=sys;Password={SqlFixtureConfig.DbPassword};DBA Privilege=SYSDBA;";
-        await using (var sysConn = new OracleConnection(sysCs))
+        bool hasActiveDbaRole;
+        await using (var checkActiveCmd = appConnection.CreateCommand())
         {
-            await sysConn.OpenAsync();
-
-            // Intentionally broad for ephemeral E2E test containers so seed scripts and
-            // ResetDatabase() can freely create/drop test schemas, tables, views, and sequences.
-            await using var grantCmd = sysConn.CreateCommand();
-            grantCmd.CommandText = "GRANT DBA TO SQLINTERPOL_USER";
-            await grantCmd.ExecuteNonQueryAsync();
+            checkActiveCmd.CommandText = "SELECT COUNT(*) FROM SESSION_ROLES WHERE ROLE = 'DBA'";
+            hasActiveDbaRole = Convert.ToInt32(
+                await checkActiveCmd.ExecuteScalarAsync().ConfigureAwait(false),
+                CultureInfo.InvariantCulture) > 0;
         }
 
-        // Activate newly granted role on the already-open application connection
-        await using var roleCmd = appConnection.CreateCommand();
-        roleCmd.CommandText = "SET ROLE ALL";
-        await roleCmd.ExecuteNonQueryAsync();
+        if (!hasActiveDbaRole)
+        {
+            bool hasGrantedDbaRole;
+            await using (var checkGrantedCmd = appConnection.CreateCommand())
+            {
+                checkGrantedCmd.CommandText = "SELECT COUNT(*) FROM USER_ROLE_PRIVS WHERE GRANTED_ROLE = 'DBA'";
+                hasGrantedDbaRole = Convert.ToInt32(
+                    await checkGrantedCmd.ExecuteScalarAsync().ConfigureAwait(false),
+                    CultureInfo.InvariantCulture) > 0;
+            }
+
+            if (!hasGrantedDbaRole)
+            {
+                var sysCs = $"Data Source=localhost:1521/FREEPDB1;User Id=sys;Password={SqlFixtureConfig.DbPassword};DBA Privilege=SYSDBA;Pooling=false;";
+                await using var sysConn = new OracleConnection(sysCs) { KeepAlive = true };
+                await sysConn.OpenAsync().ConfigureAwait(false);
+
+                await using var grantCmd = sysConn.CreateCommand();
+                grantCmd.CommandText = "GRANT DBA TO SQLINTERPOL_USER";
+                await grantCmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+                await sysConn.CloseAsync().ConfigureAwait(false);
+            }
+
+            await using var roleCmd = appConnection.CreateCommand();
+            roleCmd.CommandText = "SET ROLE ALL";
+            await roleCmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+        }
+
+        await using var ddlTimeoutCmd = appConnection.CreateCommand();
+        ddlTimeoutCmd.CommandText = "ALTER SESSION SET DDL_LOCK_TIMEOUT = 15";
+        await ddlTimeoutCmd.ExecuteNonQueryAsync().ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// Drops any test-created Oracle users (schemas) and purges all tables, views,
-    /// and sequences owned by the primary test user.
-    /// </summary>
     private const int MaxOpenCursorsErrorNumber = 1000;
     private const int SessionRecycleInterval = 25;
     private int _resetCount;
 
+    /// <summary>
+    /// Drops any test-created Oracle users (schemas) and purges all procedures, tables, views,
+    /// and sequences owned by the primary test user.
+    /// </summary>
     public override void ResetDatabase()
     {
         if (Connection is not OracleConnection oracleConnection)
@@ -141,18 +170,22 @@ public class OracleFixture : SqlFixtureBase
     private static void ReconnectCleanly(OracleConnection oracleConnection)
     {
         oracleConnection.PurgeStatementCache();
+        bool isPooled = new OracleConnectionStringBuilder(oracleConnection.ConnectionString).Pooling;
         if (oracleConnection.State != ConnectionState.Closed)
         {
             oracleConnection.Close();
         }
 
-        OracleConnection.ClearPool(oracleConnection);
+        if (isPooled)
+        {
+            OracleConnection.ClearPool(oracleConnection);
+        }
+
         oracleConnection.Open();
     }
 
     private static void ResetDatabaseCore(OracleConnection oracleConnection)
     {
-
         // 1. Drop any test-created schemas (Oracle users)
         var extraSchemas = new List<string>();
         using (var userCmd = oracleConnection.CreateCommand())
@@ -176,7 +209,7 @@ public class OracleFixture : SqlFixtureBase
             dropUserCmd.ExecuteNonQuery();
         }
 
-        // 2. Drop all user tables, views, and sequences in SQLINTERPOL_USER
+        // 2. Drop all user procedures, tables, views, and sequences in SQLINTERPOL_USER
         using var cleanupCmd = oracleConnection.CreateCommand();
         cleanupCmd.CommandText = """
             BEGIN
@@ -203,7 +236,6 @@ public class OracleFixture : SqlFixtureBase
         if (string.IsNullOrWhiteSpace(sql))
             return;
 
-        // Execute PL/SQL anonymous blocks and stored program DDL verbatim without splitting on internal semicolons
         var firstToken = GetFirstSqlToken(sql);
         if (firstToken.Equals("BEGIN", StringComparison.OrdinalIgnoreCase) ||
             firstToken.Equals("DECLARE", StringComparison.OrdinalIgnoreCase) ||
@@ -304,7 +336,7 @@ public class OracleFixture : SqlFixtureBase
             {
                 if (c == '\'')
                 {
-                    if (next == '\'') i++; // Escaped quote ''
+                    if (next == '\'') i++;
                     else inSingleQuote = false;
                 }
                 continue;
@@ -314,13 +346,12 @@ public class OracleFixture : SqlFixtureBase
             {
                 if (c == '"')
                 {
-                    if (next == '"') i++; // Escaped quote ""
+                    if (next == '"') i++;
                     else inDoubleQuote = false;
                 }
                 continue;
             }
 
-            // Comment openings
             if (c == '-' && next == '-')
             {
                 inLineComment = true;
@@ -335,7 +366,6 @@ public class OracleFixture : SqlFixtureBase
                 continue;
             }
 
-            // Oracle alternative quoting: q'[...]', q'(...)', q'{...}', q'<...>', q'!...!'
             if ((c == 'q' || c == 'Q') && next == '\'' && i + 2 < sql.Length)
             {
                 hasCode = true;
@@ -355,11 +385,10 @@ public class OracleFixture : SqlFixtureBase
                     i++;
                 }
 
-                if (i + 1 < sql.Length) i++; // Advance onto closing quote
+                if (i + 1 < sql.Length) i++;
                 continue;
             }
 
-            // Quote openings
             if (c == '\'')
             {
                 inSingleQuote = true;
@@ -374,7 +403,6 @@ public class OracleFixture : SqlFixtureBase
                 continue;
             }
 
-            // Statement terminator outside strings and comments
             if (c == ';')
             {
                 if (hasCode)

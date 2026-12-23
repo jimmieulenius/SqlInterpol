@@ -19,6 +19,7 @@ jobs:
     name: Run
     if: ${{ inputs.has_tests == true }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -53,23 +54,32 @@ jobs:
         if: ${{ !cancelled() && steps.build-e2e.outcome == 'success' && (inputs.dialect == 'SqLite' || steps.boot-db.outcome == 'success') }}
         env:
           RUN_E2E: 'true'
-        run: dotnet test tests/core/SqlInterpol.E2E.Tests --configuration Release --no-build --nologo --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
+        run: dotnet test tests/core/SqlInterpol.E2E.Tests --configuration Release --no-build --nologo --logger "console;verbosity=normal" --blame-hang-timeout 2m --blame-hang-dump-type none --results-directory TestResults/Core --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
 
       - name: Run Dapper E2E Tests
         if: ${{ !cancelled() && steps.build-e2e.outcome == 'success' && (inputs.dialect == 'SqLite' || steps.boot-db.outcome == 'success') }}
         env:
           RUN_E2E: 'true'
-        run: dotnet test tests/integrations/SqlInterpol.Dapper.E2E.Tests --configuration Release --no-build --nologo --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
+        run: dotnet test tests/integrations/SqlInterpol.Dapper.E2E.Tests --configuration Release --no-build --nologo --logger "console;verbosity=normal" --blame-hang-timeout 2m --blame-hang-dump-type none --results-directory TestResults/Dapper --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
 
       - name: Run EF Core E2E Tests
         if: ${{ !cancelled() && steps.build-e2e.outcome == 'success' && (inputs.dialect == 'SqLite' || steps.boot-db.outcome == 'success') }}
         env:
           RUN_E2E: 'true'
-        run: dotnet test tests/integrations/SqlInterpol.EntityFrameworkCore.E2E.Tests --configuration Release --no-build --nologo --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
+        run: dotnet test tests/integrations/SqlInterpol.EntityFrameworkCore.E2E.Tests --configuration Release --no-build --nologo --logger "console;verbosity=normal" --blame-hang-timeout 2m --blame-hang-dump-type none --results-directory TestResults/EFCore --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
 
-      - name: Dump Database Logs on Failure
-        if: ${{ failure() && inputs.dialect != 'SqLite' && steps.boot-db.outcome != 'skipped' }}
-        run: docker compose -f docker-compose.e2e.yml logs --tail=200 ${{ inputs.dialect }}
+      - name: Dump Blame Sequence & Database Logs on Failure
+        if: ${{ (failure() || cancelled()) && (inputs.dialect == 'SqLite' || steps.boot-db.outcome != 'skipped') }}
+        run: |
+          if (Test-Path -LiteralPath 'TestResults') {
+              Get-ChildItem -Path 'TestResults' -Recurse -Filter '*Sequence*.xml' -ErrorAction SilentlyContinue | ForEach-Object {
+                  Write-Host "=== Blame Sequence: $($_.FullName) ==="
+                  Get-Content -LiteralPath $_.FullName -Raw
+              }
+          }
+          if ('${{ inputs.dialect }}' -ne 'SqLite') {
+              docker compose -f docker-compose.e2e.yml logs --tail=200 ${{ inputs.dialect }}
+          }
 
       - name: Teardown Database
         if: ${{ always() && inputs.dialect != 'SqLite' && steps.boot-db.outcome != 'skipped' }}
