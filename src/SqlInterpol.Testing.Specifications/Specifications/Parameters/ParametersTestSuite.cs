@@ -386,7 +386,7 @@ public abstract partial class ParametersTestSuite
     }
 
     [SqlTest(nameof(IParametersTestSuite.ReaderExplicitStrategyData))]
-    public void Parameters_ExecuteReader_ForwardsExplicitBinderStrategy(SqlTestCase testCase)
+    public async Task Parameters_ExecuteReader_ForwardsExplicitBinderStrategy(SqlTestCase testCase)
     {
         var db = CreateBuilder();
         var outTotal = db.Out<int>();
@@ -426,19 +426,14 @@ public abstract partial class ParametersTestSuite
         asyncDb.AssertAotIntercepted();
 
         var asyncStrategy = new ExplicitReaderTestStrategy(999);
-        using (var asyncConn = new FakeDbConnection(onReaderDisposed: _ => { }))
+        await using (var asyncConn = new FakeDbConnection(onReaderDisposed: _ => { }))
         {
-            var asyncReader = asyncConn.ExecuteReaderAsync(asyncResult, strategy: asyncStrategy).GetAwaiter().GetResult();
-            try
+            await using (var asyncReader = await asyncConn.ExecuteReaderAsync(asyncResult, strategy: asyncStrategy))
             {
-                Assert.False(asyncReader.ReadAsync().GetAwaiter().GetResult());
+                Assert.False(await asyncReader.ReadAsync());
                 Assert.Equal(0, asyncStrategy.PopulateCallCount);
                 Assert.Equal(0, asyncStrategy.NormalizeCallCount);
                 Assert.Equal(0, asyncOutTotal.Value);
-            }
-            finally
-            {
-                asyncReader.DisposeAsync().AsTask().GetAwaiter().GetResult();
             }
         }
 
