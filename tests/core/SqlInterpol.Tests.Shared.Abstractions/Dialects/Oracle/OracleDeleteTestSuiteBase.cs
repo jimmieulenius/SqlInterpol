@@ -19,7 +19,7 @@ public abstract partial class OracleDeleteTestSuiteBase : IDeleteTestSuite
             expectedSql: [
                 """
                 DELETE FROM "dbo"."Orders"
-                WHERE "dbo"."Orders"."Id" = :0
+                WHERE "dbo"."Orders"."Id" = :p0
                 """
             ],
             expectedParameters: _pureManualParams
@@ -49,7 +49,7 @@ public abstract partial class OracleDeleteTestSuiteBase : IDeleteTestSuite
             expectedSql: [
                 """
                 DELETE FROM "Users"
-                WHERE "Users"."Id" = :0
+                WHERE "Users"."Id" = :p0
                 """
             ],
             expectedParameters: _templateParams

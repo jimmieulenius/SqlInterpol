@@ -18,10 +18,10 @@ public abstract partial class OracleSelectSubqueryTestSuiteBase : ISelectSubquer
                     SELECT
                         "Category"."Name"
                     FROM "Category"
-                    WHERE "Category"."Id" = "prod"."CategoryId" AND "Category"."IsActive" = :0
+                    WHERE "Category"."Id" = "prod"."CategoryId" AND "Category"."IsActive" = :p0
                 ) AS "CategoryName"
             FROM "dbo"."Products" "prod"
-            WHERE "prod"."Price" > :1
+            WHERE "prod"."Price" > :p1
             """,
             """
             SELECT 
@@ -30,10 +30,10 @@ public abstract partial class OracleSelectSubqueryTestSuiteBase : ISelectSubquer
                     SELECT
                         "Category"."Name"
                     FROM "Category"
-                    WHERE "Category"."Id" = "second_prod"."CategoryId" AND "Category"."IsActive" = :0
+                    WHERE "Category"."Id" = "second_prod"."CategoryId" AND "Category"."IsActive" = :p0
                 ) AS "CategoryName"
             FROM "dbo"."Products" "second_prod"
-            WHERE "second_prod"."Price" > :1
+            WHERE "second_prod"."Price" > :p1
             """
         ],
         expectedParameters: [100, 101]

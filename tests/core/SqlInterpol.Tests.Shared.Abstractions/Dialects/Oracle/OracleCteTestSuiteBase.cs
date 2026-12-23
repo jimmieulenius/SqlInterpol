@@ -52,7 +52,7 @@ public abstract partial class OracleCteTestSuiteBase : ICteTestSuite
             expectedSql: [
                 """
                 WITH ExpensiveProducts AS (
-                    SELECT * FROM "dbo"."Products" WHERE "dbo"."Products"."Price" > :0
+                    SELECT * FROM "dbo"."Products" WHERE "dbo"."Products"."Price" > :p0
                 )
                 SELECT * FROM ExpensiveProducts
                 """

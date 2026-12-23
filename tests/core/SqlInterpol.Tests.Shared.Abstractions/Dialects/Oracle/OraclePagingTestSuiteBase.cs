@@ -17,7 +17,7 @@ public abstract partial class OraclePagingTestSuiteBase : IPagingTestSuite
             SELECT "dbo"."Products"."Id", "dbo"."Products"."PROD_NAME"
             FROM "dbo"."Products"
             ORDER BY "dbo"."Products"."Id"
-            OFFSET :1 ROWS FETCH NEXT :0 ROWS ONLY
+            OFFSET :p1 ROWS FETCH NEXT :p0 ROWS ONLY
             """
         ],
         expectedParameters: _expectedParameters

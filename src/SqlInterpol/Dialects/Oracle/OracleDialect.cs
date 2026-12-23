@@ -36,7 +36,7 @@ public class OracleDialect : SqlDialectBase
     public override string CloseQuote => _closeQuote;
     
     /// <inheritdoc />
-    public override string ParameterPrefix => ":";
+    public override string ParameterPrefix => ":p";
     
     private static readonly FrozenSet<SqlFeature> _supportedFeatures = FrozenSet.ToFrozenSet(
         [

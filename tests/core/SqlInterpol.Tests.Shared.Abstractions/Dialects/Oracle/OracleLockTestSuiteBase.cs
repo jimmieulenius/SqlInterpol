@@ -18,7 +18,7 @@ public abstract partial class OracleLockTestSuiteBase : ILockTestSuite
                 """
                 SELECT "dbo"."Products"."Id", "dbo"."Products"."PROD_NAME"
                 FROM "dbo"."Products"
-                WHERE "dbo"."Products"."Id" = :0
+                WHERE "dbo"."Products"."Id" = :p0
                 FOR UPDATE
                 """
             ],

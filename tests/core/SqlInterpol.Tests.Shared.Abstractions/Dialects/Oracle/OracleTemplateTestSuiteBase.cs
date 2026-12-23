@@ -14,7 +14,7 @@ public abstract partial class OracleTemplateTestSuiteBase : ITemplateTestSuite
             """
             SELECT "o1"."Id", "o1"."CustomerId"
             FROM "dbo"."Orders" "o1"
-            WHERE "o1"."CustomerId" = :0
+            WHERE "o1"."CustomerId" = :p0
             ORDER BY "o1"."Id" DESC
             """
         ]
@@ -24,7 +24,7 @@ public abstract partial class OracleTemplateTestSuiteBase : ITemplateTestSuite
         expectedSql: [
             """
             INSERT INTO "dbo"."Orders" ("Id")
-            VALUES (:0), (:1)
+            VALUES (:p0), (:p1)
             """
         ]
     )];
@@ -33,8 +33,8 @@ public abstract partial class OracleTemplateTestSuiteBase : ITemplateTestSuite
         expectedSql: [
             """
             BEGIN
-                UPDATE "dbo"."Orders" SET "CustomerId" = :0 WHERE "Id" = :1;
-                UPDATE "dbo"."Orders" SET "CustomerId" = :2 WHERE "Id" = :3;
+                UPDATE "dbo"."Orders" SET "CustomerId" = :p0 WHERE "Id" = :p1;
+                UPDATE "dbo"."Orders" SET "CustomerId" = :p2 WHERE "Id" = :p3;
             END;
             """
         ]
@@ -44,8 +44,8 @@ public abstract partial class OracleTemplateTestSuiteBase : ITemplateTestSuite
         expectedSql: [
             """
             BEGIN
-                DELETE FROM "dbo"."Orders" WHERE "Id" = :0;
-                DELETE FROM "dbo"."Orders" WHERE "Id" = :1;
+                DELETE FROM "dbo"."Orders" WHERE "Id" = :p0;
+                DELETE FROM "dbo"."Orders" WHERE "Id" = :p1;
             END;
             """
         ]
@@ -56,7 +56,7 @@ public abstract partial class OracleTemplateTestSuiteBase : ITemplateTestSuite
             """
             INSERT INTO "dbo"."Orders"
             ("Id", "CustomerId")
-            VALUES (:0, :1)
+            VALUES (:p0, :p1)
             """
         ]
     )];
@@ -65,8 +65,8 @@ public abstract partial class OracleTemplateTestSuiteBase : ITemplateTestSuite
         expectedSql: [
             """
             UPDATE "dbo"."Orders"
-            SET "CustomerId" = :0
-            WHERE "Id" = :1
+            SET "CustomerId" = :p0
+            WHERE "Id" = :p1
             """
         ]
     )];

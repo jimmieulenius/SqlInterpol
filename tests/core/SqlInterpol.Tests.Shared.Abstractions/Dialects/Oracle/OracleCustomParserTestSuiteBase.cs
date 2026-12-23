@@ -18,7 +18,7 @@ public abstract partial class OracleCustomParserTestSuiteBase : ICustomParserTes
                 """
                 SELECT *
                 FROM Users
-                WHERE RoleId CUSTOM_IN (:0, :1, :2)
+                WHERE RoleId CUSTOM_IN (:p0, :p1, :p2)
                 """
             ],
             expectedParameters: _expectedParameters

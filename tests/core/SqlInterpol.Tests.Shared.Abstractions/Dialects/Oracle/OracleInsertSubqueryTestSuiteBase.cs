@@ -18,7 +18,7 @@ public abstract partial class OracleInsertSubqueryTestSuiteBase : IInsertSubquer
             ("Id", "Total")
             SELECT "OrderLine"."OrderId", "OrderLine"."Quantity"
             FROM "OrderLine"
-            WHERE "OrderLine"."OrderId" = :0
+            WHERE "OrderLine"."OrderId" = :p0
             """
         ],
         expectedParameters: _expectedParameters

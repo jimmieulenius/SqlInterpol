@@ -14,7 +14,7 @@ public abstract partial class OracleRawSqlTestSuiteBase : IRawSqlTestSuite
             """
             SELECT "dbo"."Products"."Id", "dbo"."Products"."PROD_NAME"
             FROM "dbo"."Products"
-            WHERE "dbo"."Products"."Price" > :0
+            WHERE "dbo"."Products"."Price" > :p0
               AND Status = 'ACTIVE' /* Raw SQL condition */
             GROUP BY "dbo"."Products"."Id", "dbo"."Products"."PROD_NAME"
             HAVING COUNT(*) > 1

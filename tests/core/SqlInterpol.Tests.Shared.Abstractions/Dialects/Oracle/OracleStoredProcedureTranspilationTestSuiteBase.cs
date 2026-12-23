@@ -12,21 +12,21 @@ public abstract partial class OracleStoredProcedureTranspilationTestSuiteBase : 
     public static TheoryData<SqlTestCase> CallData =>
     [
         new SqlTestCase(
-            expectedSql: ["BEGIN process_order(:0, :1); END;"],
+            expectedSql: ["BEGIN process_order(:p0, :p1); END;"],
             expectedParameters: [1, "Active"])
     ];
 
     public static TheoryData<SqlTestCase> CallOutputData =>
     [
         new SqlTestCase(
-            expectedSql: ["BEGIN get_order_summary(:0, :1, :2); END;"],
+            expectedSql: ["BEGIN get_order_summary(:p0, :p1, :p2); END;"],
             expectedParameters: [1, null, null])
     ];
 
     public static TheoryData<SqlTestCase> CallInputOutputData =>
     [
         new SqlTestCase(
-            expectedSql: ["BEGIN apply_discount(:0, :1); END;"],
+            expectedSql: ["BEGIN apply_discount(:p0, :p1); END;"],
             expectedParameters: [1, 100.00m])
     ];
 }

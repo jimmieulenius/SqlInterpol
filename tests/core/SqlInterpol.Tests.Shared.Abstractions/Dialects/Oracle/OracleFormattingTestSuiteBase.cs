@@ -59,8 +59,8 @@ public abstract partial class OracleFormattingTestSuiteBase : IFormattingTestSui
         )
         VALUES
         (
-            :0,
-            :1
+            :p0,
+            :p1
         )
         """
     ])];
@@ -69,8 +69,8 @@ public abstract partial class OracleFormattingTestSuiteBase : IFormattingTestSui
         """
         UPDATE "dbo"."Orders"
         SET
-            "order_status" = :0,
-            "Total" = :1
+            "order_status" = :p0,
+            "Total" = :p1
         """
     ])];
 
@@ -84,14 +84,14 @@ public abstract partial class OracleFormattingTestSuiteBase : IFormattingTestSui
         )
         VALUES
         (
-            :0,
-            :1,
-            :2
+            :p0,
+            :p1,
+            :p2
         ),
         (
-            :3,
-            :4,
-            :5
+            :p3,
+            :p4,
+            :p5
         )
         """
     ])];
@@ -101,9 +101,9 @@ public abstract partial class OracleFormattingTestSuiteBase : IFormattingTestSui
         SELECT *
         FROM "dbo"."Orders"
         WHERE "dbo"."Orders"."Id" IN (
-            :0,
-            :1,
-            :2
+            :p0,
+            :p1,
+            :p2
         )
         """
     ])];

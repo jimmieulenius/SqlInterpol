@@ -14,7 +14,7 @@ public abstract partial class OracleSegmentRewriterTestSuiteBase : ISegmentRewri
             """
             UPDATE "dbo"."Orders"
             SET IsDeleted = 1
-            WHERE "dbo"."Orders"."Id" = :0
+            WHERE "dbo"."Orders"."Id" = :p0
             """
         ],
         expectedParameters: [42]

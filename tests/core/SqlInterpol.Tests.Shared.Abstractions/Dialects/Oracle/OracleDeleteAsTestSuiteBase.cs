@@ -22,7 +22,7 @@ public abstract partial class OracleDeleteAsTestSuiteBase : IDeleteAsTestSuite
             expectedSql: [
                 """
                 DELETE FROM "dbo"."Orders"
-                WHERE "dbo"."Orders"."Id" = :0
+                WHERE "dbo"."Orders"."Id" = :p0
                 """
             ],
             expectedParameters: _expectedParameters

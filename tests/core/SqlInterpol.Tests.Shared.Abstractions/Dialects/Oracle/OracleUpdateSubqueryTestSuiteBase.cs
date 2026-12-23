@@ -13,7 +13,7 @@ public abstract partial class OracleUpdateSubqueryTestSuiteBase : IUpdateSubquer
         expectedSql: [
             """
             UPDATE (SELECT "CategoryId", "Price" FROM "dbo"."Products" WHERE "Price" > 0) "stats"
-            SET "Price" = :0
+            SET "Price" = :p0
             WHERE "stats"."CategoryId" = 5
             """
         ],
@@ -24,7 +24,7 @@ public abstract partial class OracleUpdateSubqueryTestSuiteBase : IUpdateSubquer
         expectedSql: [
             """
             UPDATE (SELECT "p"."CategoryId" AS "CategoryId", "p"."Price" AS "Price" FROM "dbo"."Products" "p" WHERE "p"."Price" > 0) "stats"
-            SET "Price" = :0
+            SET "Price" = :p0
             WHERE "stats"."CategoryId" = 5
             """
         ],

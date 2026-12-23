@@ -24,9 +24,9 @@ public abstract partial class OracleAdvancedTestSuiteBase : IAdvancedTestSuite
                     JOIN "OrderLine" "ol" ON "o"."Id" = "ol"."OrderId"
                     GROUP BY "o"."CustomerId", "o"."Id"
                 ) "stats"
-                WHERE "stats"."CustomerId" = :0
+                WHERE "stats"."CustomerId" = :p0
                 ORDER BY "stats"."TotalAmount" DESC
-                OFFSET :2 ROWS FETCH NEXT :1 ROWS ONLY
+                OFFSET :p2 ROWS FETCH NEXT :p1 ROWS ONLY
                 """
             ]
         )
@@ -58,9 +58,9 @@ public abstract partial class OracleAdvancedTestSuiteBase : IAdvancedTestSuite
                     JOIN "dbo"."Products" "p" ON "ol_agg"."ProductId" = "p"."Id"
                     JOIN "Category" "cat" ON "p"."CategoryId" = "cat"."Id"
                 ) "stats"
-                WHERE "stats"."ProductName" = :0
+                WHERE "stats"."ProductName" = :p0
                 ORDER BY "stats"."TotalAmount" DESC
-                OFFSET :2 ROWS FETCH NEXT :1 ROWS ONLY
+                OFFSET :p2 ROWS FETCH NEXT :p1 ROWS ONLY
                 """
             ]
         )
@@ -73,7 +73,7 @@ public abstract partial class OracleAdvancedTestSuiteBase : IAdvancedTestSuite
                 """
                 SELECT "dbo"."Products"."Id", "dbo"."Products"."PROD_NAME"
                 FROM "dbo"."Products"
-                WHERE "dbo"."Products"."Price" > :0
+                WHERE "dbo"."Products"."Price" > :p0
                   AND Status = 'ACTIVE' /* Raw SQL condition */
                 GROUP BY "dbo"."Products"."Id", "dbo"."Products"."PROD_NAME"
                 HAVING COUNT(*) > 1

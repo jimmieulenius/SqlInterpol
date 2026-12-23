@@ -18,7 +18,7 @@ public abstract partial class OracleCrossDialectSqlTranspilationTestSuiteBase : 
             new SqlTestCase(
                 expectedSql: [
                     """
-                    SELECT * FROM Products OFFSET :1 ROWS FETCH NEXT :0 ROWS ONLY
+                    SELECT * FROM Products OFFSET :p1 ROWS FETCH NEXT :p0 ROWS ONLY
                     """
                 ], 
                 expectedParameters: _expectedParameters
@@ -29,7 +29,7 @@ public abstract partial class OracleCrossDialectSqlTranspilationTestSuiteBase : 
             new SqlTestCase(
                 expectedSql: [
                     """
-                    SELECT * FROM Products LIMIT :0 OFFSET :1
+                    SELECT * FROM Products LIMIT :p0 OFFSET :p1
                     """
                 ], 
                 expectedParameters: _expectedParameters

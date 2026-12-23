@@ -15,7 +15,7 @@ public abstract partial class OracleWhereTestSuiteBase : IWhereTestSuite
             SELECT
                 "dbo"."Products"."Id"
             FROM "dbo"."Products"
-            WHERE "dbo"."Products"."Id" = :0
+            WHERE "dbo"."Products"."Id" = :p0
             """
         ],
         expectedParameters: [42]
@@ -27,7 +27,7 @@ public abstract partial class OracleWhereTestSuiteBase : IWhereTestSuite
             SELECT
                 "dbo"."Products"."Id"
             FROM "dbo"."Products"
-            WHERE "dbo"."Products"."CategoryId" IN (:0, :1, :2)
+            WHERE "dbo"."Products"."CategoryId" IN (:p0, :p1, :p2)
             """
         ],
         expectedParameters: [10, 20, 30]

@@ -13,10 +13,10 @@ public abstract partial class OracleUpsertTestSuiteBase : IUpsertTestSuite
         expectedSql: [
             """
             MERGE INTO "dbo"."Products" target
-            USING (SELECT :0 AS "Id", :1 AS "PROD_NAME", :2 AS "CategoryId", :3 AS "Price" FROM DUAL) source
+            USING (SELECT :p0 AS "Id", :p1 AS "PROD_NAME", :p2 AS "CategoryId", :p3 AS "Price" FROM DUAL) source
             ON (target."Id" = source."Id")
             WHEN MATCHED THEN
-              UPDATE SET target."PROD_NAME" = :4, target."Price" = :5
+              UPDATE SET target."PROD_NAME" = :p4, target."Price" = :p5
             WHEN NOT MATCHED THEN
               INSERT ("Id", "PROD_NAME", "CategoryId", "Price")
               VALUES (source."Id", source."PROD_NAME", source."CategoryId", source."Price")
@@ -29,10 +29,10 @@ public abstract partial class OracleUpsertTestSuiteBase : IUpsertTestSuite
         expectedSql: [
             """
             MERGE INTO "dbo"."Products" target
-            USING (SELECT :0 AS "Id", :1 AS "PROD_NAME", :2 AS "Price" FROM DUAL) source
+            USING (SELECT :p0 AS "Id", :p1 AS "PROD_NAME", :p2 AS "Price" FROM DUAL) source
             ON (target."Id" = source."Id")
             WHEN MATCHED THEN
-              UPDATE SET target."Price" = :3
+              UPDATE SET target."Price" = :p3
             WHEN NOT MATCHED THEN
               INSERT ("Id", "PROD_NAME", "Price")
               VALUES (source."Id", source."PROD_NAME", source."Price")
@@ -47,10 +47,10 @@ public abstract partial class OracleUpsertTestSuiteBase : IUpsertTestSuite
         expectedSql: [
             """
             MERGE INTO "Users" target
-            USING (SELECT :0 AS "Age", :1 AS "Id", :2 AS "Name" FROM DUAL) source
+            USING (SELECT :p0 AS "Age", :p1 AS "Id", :p2 AS "Name" FROM DUAL) source
             ON (target."Id" = source."Id")
             WHEN MATCHED THEN
-              UPDATE SET target."Age" = :3, target."Name" = :4
+              UPDATE SET target."Age" = :p3, target."Name" = :p4
             WHEN NOT MATCHED THEN
               INSERT ("Age", "Id", "Name")
               VALUES (source."Age", source."Id", source."Name")
