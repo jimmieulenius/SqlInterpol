@@ -38,19 +38,19 @@ jobs:
         if: ${{ !cancelled() && steps.setup-dotnet.outcome == 'success' && (inputs.dialect == 'SqLite' || steps.boot-db.outcome == 'success') }}
         env:
           RUN_E2E: 'true'
-        run: dotnet test tests/e2e/SqlInterpol.E2E.Tests --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
+        run: dotnet test tests/core/SqlInterpol.E2E.Tests --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
 
       - name: Run Dapper E2E Tests
         if: ${{ !cancelled() && steps.setup-dotnet.outcome == 'success' && (inputs.dialect == 'SqLite' || steps.boot-db.outcome == 'success') }}
         env:
           RUN_E2E: 'true'
-        run: dotnet test tests/e2e/SqlInterpol.Dapper.E2E.Tests --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
+        run: dotnet test tests/integrations/SqlInterpol.Dapper.E2E.Tests --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
 
       - name: Run EF Core E2E Tests
         if: ${{ !cancelled() && steps.setup-dotnet.outcome == 'success' && (inputs.dialect == 'SqLite' || steps.boot-db.outcome == 'success') }}
         env:
           RUN_E2E: 'true'
-        run: dotnet test tests/e2e/SqlInterpol.EntityFrameworkCore.E2E.Tests --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
+        run: dotnet test tests/integrations/SqlInterpol.EntityFrameworkCore.E2E.Tests --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
 
       - name: Dump Database Logs on Failure
         if: ${{ failure() && inputs.dialect != 'SqLite' }}

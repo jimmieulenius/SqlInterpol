@@ -46,28 +46,28 @@ function Format-Duration($StartedAt, $CompletedAt) {
 function Format-StepConclusion($Step) {
     if ($null -eq $Step) { return '—' }
     switch ([string]$Step.conclusion) {
-        'success'   { return '✅ Passed' }
-        'failure'   { return '❌ Failed' }
-        'cancelled' { return '🚫 Cancelled' }
-        'skipped'   { return '⏭️ Skipped' }
-        default     { return "⏳ $($Step.status)" }
+        'success'   { return 'Passed' }
+        'failure'   { return 'Failed' }
+        'cancelled' { return 'Cancelled' }
+        'skipped'   { return 'Skipped' }
+        default     { return [string]$Step.status }
     }
 }
 
 function Format-JobConclusion($Job, [bool]$HasTests = $true) {
-    if (-not $HasTests) { return '⏭️ Skipped (no E2E tests)' }
+    if (-not $HasTests) { return 'Skipped (no E2E tests)' }
     if ($null -eq $Job) { return '—' }
 
     $bootStep = @($Job.steps) | Where-Object { $_.name -like 'Boot Database*' } | Select-Object -First 1
     $bootFailed = ($null -ne $bootStep) -and ($bootStep.conclusion -eq 'failure')
 
     switch ([string]$Job.conclusion) {
-        'success'   { return '✅ Succeeded' }
-        'failure'   { return $(if ($bootFailed) { '❌ Failed (DB boot)' } else { '❌ Failed' }) }
-        'cancelled' { return '🚫 Cancelled' }
-        'timed_out' { return '⏱️ Timed out' }
-        'skipped'   { return '⏭️ Skipped' }
-        default     { return "⏳ $($Job.status)" }
+        'success'   { return 'Succeeded' }
+        'failure'   { return $(if ($bootFailed) { 'Failed (DB boot)' } else { 'Failed' }) }
+        'cancelled' { return 'Cancelled' }
+        'timed_out' { return 'Timed out' }
+        'skipped'   { return 'Skipped' }
+        default     { return [string]$Job.status }
     }
 }
 
@@ -95,7 +95,6 @@ function Get-WorkflowRunJobs([string]$Token, [string]$InlineJobsJson) {
         $response = Invoke-RestMethod -Uri $uri -Headers $headers -Method Get -TimeoutSec 15
         $jobs = @($response.jobs)
 
-        # Retry once briefly if a completed dependency job has not yet populated its conclusion
         $pendingRunnerJob = $jobs | Where-Object {
             $_.name -notin @('Prepare Test Matrix', 'E2E Gatekeeper') -and
             $_.status -ne 'completed'
@@ -181,7 +180,7 @@ if (-not [string]::IsNullOrWhiteSpace($SummaryFile)) {
 
             if (-not $hasTests) {
                 $skippedCount++
-                $rows.Add("| $dialectLabel | ⏭️ Skipped | ⏭️ Skipped | ⏭️ Skipped | ⏭️ Skipped (no E2E tests) | — |")
+                $rows.Add("| $dialectLabel | Skipped | Skipped | Skipped | Skipped (no E2E tests) | — |")
                 continue
             }
 
@@ -210,10 +209,10 @@ if (-not [string]::IsNullOrWhiteSpace($SummaryFile)) {
         }
 
         $overall = if ($failedCount -eq 0 -and $failedJobs.Count -eq 0) {
-            "✅ **$succeededCount succeeded**, $failedCount failed, $skippedCount skipped"
+            "**$succeededCount succeeded**, $failedCount failed, $skippedCount skipped"
         }
         else {
-            "❌ **$succeededCount succeeded, $failedCount failed**, $skippedCount skipped"
+            "**$succeededCount succeeded, $failedCount failed**, $skippedCount skipped"
         }
 
         $lines.Add($overall)
@@ -223,16 +222,15 @@ if (-not [string]::IsNullOrWhiteSpace($SummaryFile)) {
         foreach ($row in $rows) { $lines.Add($row) }
     }
     else {
-        # Fallback summary when matrix preparation failed or GitHub API details are unavailable
         $lines.Add('| Stage | Result |')
         $lines.Add('| :--- | :--- |')
         foreach ($prop in $needsResults.PSObject.Properties) {
             $res = [string]$prop.Value.result
             $badge = switch ($res) {
-                'success'   { '✅ Succeeded' }
-                'failure'   { '❌ Failed' }
-                'cancelled' { '🚫 Cancelled' }
-                'skipped'   { '⏭️ Skipped' }
+                'success'   { 'Succeeded' }
+                'failure'   { 'Failed' }
+                'cancelled' { 'Cancelled' }
+                'skipped'   { 'Skipped' }
                 default     { $res }
             }
             $lines.Add("| **$($prop.Name)** | $badge |")

@@ -44,7 +44,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $repoRoot "src/SqlInterpol.Testing.S
 
 $specsRoot        = Join-Path $repoRoot "src/SqlInterpol.Testing.Specifications/Specifications"
 $abstractionsRoot = Join-Path $repoRoot "tests/core/SqlInterpol.Tests.Shared.Abstractions/Dialects"
-$e2eProjectRoot   = Join-Path $repoRoot "tests/e2e/SqlInterpol.E2E.Tests"
+$e2eProjectRoot   = Join-Path $repoRoot "tests/core/SqlInterpol.E2E.Tests"
 $e2eDataRoot      = Join-Path $e2eProjectRoot "Data"
 $e2eDialectsRoot  = Join-Path $e2eProjectRoot "Dialects"
 $utf8NoBom        = New-Object System.Text.UTF8Encoding($false)

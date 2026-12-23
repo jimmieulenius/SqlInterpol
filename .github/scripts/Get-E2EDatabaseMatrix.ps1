@@ -1,7 +1,7 @@
 param(
     [string]$Target,
     [string]$ComposeFile = "docker-compose.e2e.yml",
-    [string]$E2ETestsProject = "tests/e2e/SqlInterpol.E2E.Tests/SqlInterpol.E2E.Tests.csproj",
+    [string]$E2ETestsProject = "tests/core/SqlInterpol.E2E.Tests/SqlInterpol.E2E.Tests.csproj",
     [string]$OutputFile = $env:GITHUB_OUTPUT,
     [string]$SummaryFile = $env:GITHUB_STEP_SUMMARY
 )

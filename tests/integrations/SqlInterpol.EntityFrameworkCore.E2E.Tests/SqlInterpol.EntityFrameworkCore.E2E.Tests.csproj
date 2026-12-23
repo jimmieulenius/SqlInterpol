@@ -34,7 +34,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\SqlInterpol\SqlInterpol.csproj" />
     <ProjectReference Include="..\..\..\src\SqlInterpol.EntityFrameworkCore\SqlInterpol.EntityFrameworkCore.csproj" />
-    <ProjectReference Include="..\SqlInterpol.E2E.Tests.Shared\SqlInterpol.E2E.Tests.Shared.csproj" />
+    <ProjectReference Include="..\..\core\SqlInterpol.E2E.Tests.Shared\SqlInterpol.E2E.Tests.Shared.csproj" />
   </ItemGroup>
 
 </Project>

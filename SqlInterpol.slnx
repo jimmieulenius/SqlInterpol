@@ -10,34 +10,27 @@
     <Project Path="src/SqlInterpol.Testing.Xunit/SqlInterpol.Testing.Xunit.csproj" />
   </Folder>
   <Folder Name="/tests/" />
-
   <Folder Name="/tests/core/">
+    <Project Path="tests/core/SqlInterpol.E2E.Tests.Shared/SqlInterpol.E2E.Tests.Shared.csproj" />
+    <Project Path="tests/core/SqlInterpol.E2E.Tests/SqlInterpol.E2E.Tests.csproj" />
     <Project Path="tests/core/SqlInterpol.Tests.Aot/SqlInterpol.Tests.Aot.csproj" />
     <Project Path="tests/core/SqlInterpol.Tests.Jit/SqlInterpol.Tests.Jit.csproj" />
     <Project Path="tests/core/SqlInterpol.Tests.Shared.Abstractions/SqlInterpol.Tests.Shared.Abstractions.csproj" />
     <Project Path="tests/core/SqlInterpol.Tests.Shared/SqlInterpol.Tests.Shared.csproj" />
   </Folder>
-
-  <Folder Name="/tests/e2e/">
-    <Project Path="tests/e2e/SqlInterpol.E2E.Tests/SqlInterpol.E2E.Tests.csproj" />
-    <Project Path="tests/e2e/SqlInterpol.Dapper.E2E.Tests/SqlInterpol.Dapper.E2E.Tests.csproj" />
-    <Project Path="tests/e2e/SqlInterpol.EntityFrameworkCore.E2E.Tests/SqlInterpol.EntityFrameworkCore.E2E.Tests.csproj" />
-    <Project Path="tests/e2e/SqlInterpol.E2E.Tests.Shared/SqlInterpol.E2E.Tests.Shared.csproj" />
-  </Folder>
-
   <Folder Name="/tests/extensibility/">
     <Project Path="tests/extensibility/SqlInterpol.Extensibility/SqlInterpol.Extensibility.csproj" />
     <Project Path="tests/extensibility/SqlInterpol.Extensibility.Tests.Aot/SqlInterpol.Extensibility.Tests.Aot.csproj" />
     <Project Path="tests/extensibility/SqlInterpol.Extensibility.Tests.Jit/SqlInterpol.Extensibility.Tests.Jit.csproj" />
     <Project Path="tests/extensibility/SqlInterpol.Extensibility.Tests.Shared/SqlInterpol.Extensibility.Tests.Shared.csproj" />
   </Folder>
-
   <Folder Name="/tests/integrations/">
+    <Project Path="tests/integrations/SqlInterpol.Dapper.E2E.Tests/SqlInterpol.Dapper.E2E.Tests.csproj" />
     <Project Path="tests/integrations/SqlInterpol.Dapper.Tests/SqlInterpol.Dapper.Tests.csproj" />
+    <Project Path="tests/integrations/SqlInterpol.EntityFrameworkCore.E2E.Tests/SqlInterpol.EntityFrameworkCore.E2E.Tests.csproj" />
     <Project Path="tests/integrations/SqlInterpol.EntityFrameworkCore.Tests/SqlInterpol.EntityFrameworkCore.Tests.csproj" />
     <Project Path="tests/integrations/SqlInterpol.Extensibility.Integrations.Tests/SqlInterpol.Extensibility.Integrations.Tests.csproj" />
   </Folder>
-
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/SqlInterpol.Benchmarks/SqlInterpol.Benchmarks.csproj" />
   </Folder>
