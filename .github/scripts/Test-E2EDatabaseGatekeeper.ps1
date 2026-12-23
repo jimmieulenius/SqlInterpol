@@ -132,7 +132,17 @@ $needsResults = $NeedsJson | ConvertFrom-Json
 $matrixItems = @()
 if (-not [string]::IsNullOrWhiteSpace($MatrixJson)) {
     try {
-        $matrixItems = @($MatrixJson | ConvertFrom-Json | Where-Object { $null -ne $_ -and -not [string]::IsNullOrWhiteSpace($_.dialect) })
+        $itemList = [System.Collections.Generic.List[object]]::new()
+        foreach ($entry in @($MatrixJson | ConvertFrom-Json)) {
+            if ($null -ne $entry -and -not [string]::IsNullOrWhiteSpace($entry.dialect)) {
+                $itemList.Add($entry)
+            }
+        }
+        $itemList.Sort([System.Comparison[object]]{
+            param($a, $b)
+            [System.StringComparer]::OrdinalIgnoreCase.Compare([string]$a.dialect, [string]$b.dialect)
+        })
+        $matrixItems = $itemList.ToArray()
     }
     catch {
         Write-Warning "Could not parse MATRIX_JSON: $($_.Exception.Message)"

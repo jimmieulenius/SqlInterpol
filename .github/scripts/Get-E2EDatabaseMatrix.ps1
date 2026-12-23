@@ -2,7 +2,8 @@ param(
     [string]$Target,
     [string]$ComposeFile = "docker-compose.e2e.yml",
     [string]$E2ETestsProject = "tests/e2e/SqlInterpol.E2E.Tests/SqlInterpol.E2E.Tests.csproj",
-    [string]$OutputFile = $env:GITHUB_OUTPUT
+    [string]$OutputFile = $env:GITHUB_OUTPUT,
+    [string]$SummaryFile = $env:GITHUB_STEP_SUMMARY
 )
 
 $targetClean = ($Target ?? '').Trim()
@@ -20,9 +21,16 @@ else {
     $candidates = @($targetClean.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
 }
 
-# Case-insensitive deduplication preserving original casing
+# Case-insensitive deduplication preserving original casing, sorted alphabetically
 $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-$dialects = @($candidates | Where-Object { $seen.Add($_) })
+$dialectList = [System.Collections.Generic.List[string]]::new()
+foreach ($candidate in $candidates) {
+    if ($seen.Add($candidate)) {
+        $dialectList.Add($candidate)
+    }
+}
+$dialectList.Sort([System.StringComparer]::OrdinalIgnoreCase)
+$dialects = $dialectList.ToArray()
 
 # Build E2E test project once so xUnit can list actual discovered test cases per dialect
 $env:RUN_E2E = 'true'
@@ -63,7 +71,7 @@ if (-not [string]::IsNullOrWhiteSpace($OutputFile)) {
     "dialects=$jsonArray" | Out-File -FilePath $OutputFile -Encoding utf8 -Append
 }
 
-if (-not [string]::IsNullOrWhiteSpace($env:GITHUB_STEP_SUMMARY)) {
+if (-not [string]::IsNullOrWhiteSpace($SummaryFile)) {
     $summary = @(
         "### E2E Dialect Matrix"
         ""
@@ -74,7 +82,7 @@ if (-not [string]::IsNullOrWhiteSpace($env:GITHUB_STEP_SUMMARY)) {
         $status = if ($item.hasTests) { "Queued" } else { "Skipped (no E2E tests found)" }
         $summary += "| **$($item.dialect)** | $status |"
     }
-    $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+    $summary | Out-File -FilePath $SummaryFile -Encoding utf8 -Append
 }
 
 Write-Host "Resolved E2E Test Matrix: $jsonArray"
