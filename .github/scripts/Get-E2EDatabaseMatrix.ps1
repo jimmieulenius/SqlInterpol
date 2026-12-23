@@ -2,6 +2,7 @@ param(
     [string]$Target,
     [string]$ComposeFile = "docker-compose.e2e.yml",
     [string]$E2ETestsProject = "tests/core/SqlInterpol.E2E.Tests/SqlInterpol.E2E.Tests.csproj",
+    [string]$Configuration = "Release",
     [string]$OutputFile = $env:GITHUB_OUTPUT,
     [string]$SummaryFile = $env:GITHUB_STEP_SUMMARY
 )
@@ -34,15 +35,15 @@ $dialects = $dialectList.ToArray()
 
 # Build E2E test project once so xUnit can list actual discovered test cases per dialect
 $env:RUN_E2E = 'true'
-Write-Host "Building $E2ETestsProject for test discovery..."
-& dotnet build $E2ETestsProject -c Debug --nologo -v quiet
+Write-Host "Building $E2ETestsProject ($Configuration) for test discovery..."
+& dotnet build $E2ETestsProject -c $Configuration --nologo -v quiet
 if ($LASTEXITCODE -ne 0) {
     Write-Error "Failed to build $E2ETestsProject during matrix discovery."
     exit 1
 }
 
 $matrix = foreach ($dialect in $dialects) {
-    $listOutput = & dotnet test $E2ETestsProject -c Debug --no-build --nologo --list-tests --filter "Category=$dialect" 2>&1
+    $listOutput = & dotnet test $E2ETestsProject -c $Configuration --no-build --nologo --list-tests --filter "Category=$dialect" 2>&1
     $outputText = $listOutput -join "`n"
 
     if ($LASTEXITCODE -ne 0) {

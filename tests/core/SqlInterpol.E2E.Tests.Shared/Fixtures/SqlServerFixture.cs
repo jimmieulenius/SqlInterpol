@@ -20,8 +20,36 @@ public class SqlServerFixture : SqlFixtureBase
 
     protected override SqlDialectKind Dialect => SqlDialectKind.SqlServer;
 
+    protected override string DefaultConnectionString =>
+        $"Server=localhost,1433;User Id=sa;Password={SqlFixtureConfig.DbPassword};TrustServerCertificate=True;";
+
+    protected override (string Host, int Port)? ResolveTcpEndpoint(string connectionString)
+    {
+        var csb = new SqlConnectionStringBuilder(connectionString);
+        var server = csb.DataSource?.Trim();
+        if (string.IsNullOrEmpty(server) || server.Contains('\\') || server.StartsWith("(localdb)", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        if (server.StartsWith("tcp:", StringComparison.OrdinalIgnoreCase))
+            server = server[4..].Trim();
+
+        int port = 1433;
+        int commaIdx = server.IndexOf(',');
+        if (commaIdx >= 0)
+        {
+            if (!int.TryParse(server[(commaIdx + 1)..].Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out port) || port <= 0)
+                return null;
+            server = server[..commaIdx].Trim();
+        }
+
+        if (server is "." or "(local)")
+            server = "localhost";
+
+        return string.IsNullOrEmpty(server) ? null : (server, port);
+    }
+
     protected override IDbConnection CreateConnection() =>
-        new SqlConnection(SqlFixtureConfig.GetConnectionString(SqlDialectKind.SqlServer));
+        new SqlConnection(ConnectionString);
 
     protected override SqlBuilder ConfigureBuilder(SqlInterpolOptions? options = null) =>
         SqlBuilder.SqlServer(options);

@@ -13,8 +13,20 @@ public class PostgreSqlFixture : SqlFixtureBase
 {
     protected override SqlDialectKind Dialect => SqlDialectKind.PostgreSql;
 
+    protected override string DefaultConnectionString =>
+        $"Host=localhost;Port=5432;Database={SqlFixtureConfig.DbName};Username={SqlFixtureConfig.DbUser ?? "postgres"};Password={SqlFixtureConfig.DbPassword};";
+
+    protected override (string Host, int Port)? ResolveTcpEndpoint(string connectionString)
+    {
+        var csb = new NpgsqlConnectionStringBuilder(connectionString);
+        if (string.IsNullOrWhiteSpace(csb.Host) || csb.Host.Contains(',') || csb.Host.Contains('/'))
+            return null;
+
+        return (csb.Host.Trim(), csb.Port > 0 ? csb.Port : 5432);
+    }
+
     protected override IDbConnection CreateConnection() =>
-        new NpgsqlConnection(SqlFixtureConfig.GetConnectionString(SqlDialectKind.PostgreSql));
+        new NpgsqlConnection(ConnectionString);
 
     protected override SqlBuilder ConfigureBuilder(SqlInterpolOptions? options = null) =>
         SqlBuilder.PostgreSql(options);

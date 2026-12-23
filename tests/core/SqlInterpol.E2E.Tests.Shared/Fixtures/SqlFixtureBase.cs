@@ -1,7 +1,9 @@
+using System.Collections.Concurrent;
 using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using SqlInterpol.Configuration;
 using SqlInterpol.Dialects;
@@ -18,6 +20,8 @@ public abstract class SqlFixtureBase : IAsyncLifetime
 {
     private const string InitFolderName = "$Init";
 
+    private static readonly ConcurrentDictionary<Type, Lazy<Task<Exception?>>> FixtureReadiness = new();
+
     private Exception? _connectionError;
     private bool _isCurrentTestSkipped;
 
@@ -25,11 +29,26 @@ public abstract class SqlFixtureBase : IAsyncLifetime
 
     protected virtual TimeSpan ConnectionRetryInterval => TimeSpan.FromSeconds(2);
 
+    protected virtual TimeSpan TcpProbeTimeout => TimeSpan.FromSeconds(3);
+
+    protected abstract string DefaultConnectionString { get; }
+
     protected abstract IDbConnection CreateConnection();
 
     protected abstract SqlBuilder ConfigureBuilder(SqlInterpolOptions? options);
 
     protected abstract SqlDialectKind Dialect { get; }
+
+    /// <summary>
+    /// Gets the effective connection string for this fixture (<c>ConnectionStrings__{Dialect}</c> override or <see cref="DefaultConnectionString"/>).
+    /// </summary>
+    public string ConnectionString => SqlFixtureConfig.ResolveConnectionString(Dialect, DefaultConnectionString);
+
+    /// <summary>
+    /// Extracts the TCP <c>(Host, Port)</c> endpoint from <paramref name="connectionString"/> when the fixture uses a networked listener,
+    /// or returns <see langword="null"/> for in-process / non-TCP transports.
+    /// </summary>
+    protected virtual (string Host, int Port)? ResolveTcpEndpoint(string connectionString) => null;
 
     /// <summary>
     /// Gets the active live database connection for the fixture, or <see langword="null"/> if initialization failed.
@@ -51,9 +70,82 @@ public abstract class SqlFixtureBase : IAsyncLifetime
     }
 
     /// <summary>
-    /// Opens and verifies the live database connection, retrying until <see cref="ConnectionTimeout"/> elapses.
+    /// Opens and verifies the live database connection. Networked fixtures share a single readiness probe
+    /// per fixture type so offline containers fail fast instead of stalling every test class independently.
     /// </summary>
     public virtual async Task InitializeAsync()
+    {
+        (string Host, int Port)? endpoint = null;
+        try
+        {
+            endpoint = ResolveTcpEndpoint(ConnectionString);
+        }
+        catch
+        {
+            // Fall through to OpenFixtureConnectionAsync so the native provider reports malformed connection strings.
+        }
+
+        if (endpoint is { } tcpEndpoint)
+        {
+            var readinessGate = FixtureReadiness.GetOrAdd(
+                GetType(),
+                _ => new Lazy<Task<Exception?>>(
+                    () => ProbeEndpointAndConnectionAsync(tcpEndpoint),
+                    LazyThreadSafetyMode.ExecutionAndPublication));
+
+            var readinessError = await readinessGate.Value.ConfigureAwait(false);
+            if (readinessError is not null)
+            {
+                _connectionError = readinessError;
+                Connection = null;
+                return;
+            }
+        }
+
+        await OpenFixtureConnectionAsync().ConfigureAwait(false);
+    }
+
+    private async Task<Exception?> ProbeEndpointAndConnectionAsync((string Host, int Port) endpoint)
+    {
+        if (!await IsTcpPortReachableAsync(endpoint.Host, endpoint.Port, TcpProbeTimeout).ConfigureAwait(false))
+        {
+            return new InvalidOperationException(
+                $"No TCP listener on {endpoint.Host}:{endpoint.Port} for '{Dialect}'. Ensure the E2E database container is running.");
+        }
+
+        var stopwatch = Stopwatch.StartNew();
+        while (true)
+        {
+            IDbConnection? probe = null;
+            try
+            {
+                probe = CreateConnection();
+                if (probe is DbConnection dbConnection)
+                {
+                    await dbConnection.OpenAsync().ConfigureAwait(false);
+                }
+                else
+                {
+                    probe.Open();
+                }
+
+                probe.Dispose();
+                return null;
+            }
+            catch (Exception ex)
+            {
+                probe?.Dispose();
+                if (stopwatch.Elapsed >= ConnectionTimeout)
+                {
+                    return ex;
+                }
+
+                await Task.Delay(ConnectionRetryInterval).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async Task OpenFixtureConnectionAsync()
     {
         var stopwatch = Stopwatch.StartNew();
 
@@ -66,7 +158,7 @@ public abstract class SqlFixtureBase : IAsyncLifetime
 
                 if (candidate is DbConnection dbConnection)
                 {
-                    await dbConnection.OpenAsync();
+                    await dbConnection.OpenAsync().ConfigureAwait(false);
                 }
                 else
                 {
@@ -88,8 +180,23 @@ public abstract class SqlFixtureBase : IAsyncLifetime
                     return;
                 }
 
-                await Task.Delay(ConnectionRetryInterval);
+                await Task.Delay(ConnectionRetryInterval).ConfigureAwait(false);
             }
+        }
+    }
+
+    private static async Task<bool> IsTcpPortReachableAsync(string host, int port, TimeSpan timeout)
+    {
+        using var client = new TcpClient();
+        using var cts = new CancellationTokenSource(timeout);
+        try
+        {
+            await client.ConnectAsync(host, port, cts.Token).ConfigureAwait(false);
+            return true;
+        }
+        catch
+        {
+            return false;
         }
     }
 
@@ -106,8 +213,6 @@ public abstract class SqlFixtureBase : IAsyncLifetime
     /// Creates a dialect-configured <see cref="SqlBuilder"/> and binds the active E2E connection
     /// to <see cref="SqlTestCase.CurrentConnection"/> unless the current test was explicitly skipped.
     /// </summary>
-    /// <param name="options">Optional builder configuration overrides.</param>
-    /// <returns>A configured <see cref="SqlBuilder"/> instance.</returns>
     public SqlBuilder CreateBuilder(SqlInterpolOptions? options = null)
     {
         SqlTestCase.CurrentConnection.Value = _isCurrentTestSkipped ? null : Connection;
@@ -118,12 +223,7 @@ public abstract class SqlFixtureBase : IAsyncLifetime
     /// Resets the target database, applies <c>$Init</c> plus the configured seed script,
     /// binds <see cref="SqlTestE2EConfig.ExpectedData"/> to <paramref name="testCase"/>,
     /// and loads any optional verification query into <see cref="SqlTestCase.CurrentVerifySql"/>.
-    /// Multi-file seed directories execute in case-insensitive ordinal filename order
-    /// (prefix files numerically such as <c>001_CreateTable.sql</c>, <c>002_InsertData.sql</c>).
     /// </summary>
-    /// <param name="suiteFolder">The suite folder name under <c>Dialects/{Dialect}/</c>.</param>
-    /// <param name="config">The E2E execution, expected data, and optional verification configuration.</param>
-    /// <param name="testCase">The active <see cref="SqlTestCase"/> instance to bind expected data onto.</param>
     public void PrepareTest(string suiteFolder, SqlTestE2EConfig config, SqlTestCase testCase)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(suiteFolder);
@@ -175,8 +275,6 @@ public abstract class SqlFixtureBase : IAsyncLifetime
     /// Throws a <see cref="NotImplementedException"/> when a test method in an E2E suite
     /// has no configured <see cref="SqlTestE2EConfig"/> mapping or explicit <see cref="SqlTestE2EConfig.Skip"/> opt-out.
     /// </summary>
-    /// <param name="testName">The unmapped test method name.</param>
-    /// <param name="callerFilePath">Automatically populated by the compiler with the calling suite file path.</param>
     [DoesNotReturn]
     public SqlTestE2EConfig Unmapped(
         string testName,
@@ -287,11 +385,6 @@ public abstract class SqlFixtureBase : IAsyncLifetime
         throw new FileNotFoundException($"E2E verify script not found: {targetPath}");
     }
 
-    /// <summary>
-    /// Executes all <c>.sql</c> files in <paramref name="directoryPath"/> ordered by filename
-    /// (<see cref="StringComparer.OrdinalIgnoreCase"/>). Use numeric prefixes
-    /// (<c>001_Schema.sql</c>, <c>002_Seed.sql</c>) to guarantee execution order.
-    /// </summary>
     private void ExecuteDirectory(string directoryPath)
     {
         if (!Directory.Exists(directoryPath)) return;

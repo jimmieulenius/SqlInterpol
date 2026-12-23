@@ -29,33 +29,48 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Build E2E Tests (Release)
+        id: build-e2e
+        env:
+          RUN_E2E: 'true'
+        run: |
+          $projects = @(
+              'tests/core/SqlInterpol.E2E.Tests/SqlInterpol.E2E.Tests.csproj',
+              'tests/integrations/SqlInterpol.Dapper.E2E.Tests/SqlInterpol.Dapper.E2E.Tests.csproj',
+              'tests/integrations/SqlInterpol.EntityFrameworkCore.E2E.Tests/SqlInterpol.EntityFrameworkCore.E2E.Tests.csproj'
+          )
+          foreach ($project in $projects) {
+              dotnet build $project --configuration Release --nologo
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
       - name: Boot Database (${{ inputs.dialect }})
         id: boot-db
         if: ${{ inputs.dialect != 'SqLite' }}
         run: docker compose -f docker-compose.e2e.yml up -d --wait --wait-timeout 120 ${{ inputs.dialect }}
 
       - name: Run Core E2E Tests
-        if: ${{ !cancelled() && steps.setup-dotnet.outcome == 'success' && (inputs.dialect == 'SqLite' || steps.boot-db.outcome == 'success') }}
+        if: ${{ !cancelled() && steps.build-e2e.outcome == 'success' && (inputs.dialect == 'SqLite' || steps.boot-db.outcome == 'success') }}
         env:
           RUN_E2E: 'true'
-        run: dotnet test tests/core/SqlInterpol.E2E.Tests --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
+        run: dotnet test tests/core/SqlInterpol.E2E.Tests --configuration Release --no-build --nologo --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
 
       - name: Run Dapper E2E Tests
-        if: ${{ !cancelled() && steps.setup-dotnet.outcome == 'success' && (inputs.dialect == 'SqLite' || steps.boot-db.outcome == 'success') }}
+        if: ${{ !cancelled() && steps.build-e2e.outcome == 'success' && (inputs.dialect == 'SqLite' || steps.boot-db.outcome == 'success') }}
         env:
           RUN_E2E: 'true'
-        run: dotnet test tests/integrations/SqlInterpol.Dapper.E2E.Tests --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
+        run: dotnet test tests/integrations/SqlInterpol.Dapper.E2E.Tests --configuration Release --no-build --nologo --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
 
       - name: Run EF Core E2E Tests
-        if: ${{ !cancelled() && steps.setup-dotnet.outcome == 'success' && (inputs.dialect == 'SqLite' || steps.boot-db.outcome == 'success') }}
+        if: ${{ !cancelled() && steps.build-e2e.outcome == 'success' && (inputs.dialect == 'SqLite' || steps.boot-db.outcome == 'success') }}
         env:
           RUN_E2E: 'true'
-        run: dotnet test tests/integrations/SqlInterpol.EntityFrameworkCore.E2E.Tests --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
+        run: dotnet test tests/integrations/SqlInterpol.EntityFrameworkCore.E2E.Tests --configuration Release --no-build --nologo --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
 
       - name: Dump Database Logs on Failure
-        if: ${{ failure() && inputs.dialect != 'SqLite' }}
+        if: ${{ failure() && inputs.dialect != 'SqLite' && steps.boot-db.outcome != 'skipped' }}
         run: docker compose -f docker-compose.e2e.yml logs --tail=200 ${{ inputs.dialect }}
 
       - name: Teardown Database
-        if: ${{ always() && inputs.dialect != 'SqLite' }}
+        if: ${{ always() && inputs.dialect != 'SqLite' && steps.boot-db.outcome != 'skipped' }}
         run: docker compose -f docker-compose.e2e.yml down -v

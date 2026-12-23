@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using MySql.EntityFrameworkCore.Extensions;
-using SqlInterpol.Dialects;
 using SqlInterpol.E2E.Tests.Shared;
 using SqlInterpol.E2E.Tests.Shared.Fixtures;
 using SqlInterpol.E2E.Tests.Shared.Smoke;
@@ -14,15 +13,13 @@ public sealed class MySqlEFCoreE2ETests(MySqlFixture fixture)
     : EFCoreE2ETestSuiteBase, IClassFixture<MySqlFixture>
 {
     protected override SqlFixtureBase Fixture => fixture;
-    protected override bool RequiresExplicitEfConnectionOpen => true;
     protected override string SmokeItemsTableDdl => SmokeDialectSchemas.MySql.SmokeItemsTable;
     protected override void SetupStoredProcedures() => SmokeDialectSchemas.MySql.SetupStoredProcedures(fixture);
 
     protected override SmokeDbContext CreateDbContext()
     {
-        var cs = SqlFixtureConfig.GetConnectionString(SqlDialectKind.MySql);
         var options = new DbContextOptionsBuilder<SmokeDbContext>()
-            .UseMySQL(cs)
+            .UseMySQL(fixture.ConnectionString)
             .Options;
         return new SmokeDbContext(options);
     }

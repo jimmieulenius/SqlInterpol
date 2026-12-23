@@ -58,12 +58,14 @@ function Format-JobConclusion($Job, [bool]$HasTests = $true) {
     if (-not $HasTests) { return 'Skipped (no E2E tests)' }
     if ($null -eq $Job) { return '—' }
 
+    $buildStep = @($Job.steps) | Where-Object { $_.name -like 'Build E2E*' } | Select-Object -First 1
+    $buildFailed = ($null -ne $buildStep) -and ($buildStep.conclusion -eq 'failure')
     $bootStep = @($Job.steps) | Where-Object { $_.name -like 'Boot Database*' } | Select-Object -First 1
     $bootFailed = ($null -ne $bootStep) -and ($bootStep.conclusion -eq 'failure')
 
     switch ([string]$Job.conclusion) {
         'success'   { return 'Succeeded' }
-        'failure'   { return $(if ($bootFailed) { 'Failed (DB boot)' } else { 'Failed' }) }
+        'failure'   { return $(if ($buildFailed) { 'Failed (Build)' } elseif ($bootFailed) { 'Failed (DB boot)' } else { 'Failed' }) }
         'cancelled' { return 'Cancelled' }
         'timed_out' { return 'Timed out' }
         'skipped'   { return 'Skipped' }

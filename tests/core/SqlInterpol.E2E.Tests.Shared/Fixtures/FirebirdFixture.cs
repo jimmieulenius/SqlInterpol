@@ -28,9 +28,21 @@ public class FirebirdFixture : SqlFixtureBase
 
     protected override SqlDialectKind Dialect => SqlDialectKind.Firebird;
 
+    protected override string DefaultConnectionString =>
+        $"User=sysdba;Password={SqlFixtureConfig.GetEnv("E2E_FIREBIRD_PASSWORD") ?? "masterkey"};Database=/firebird/data/test.fdb;DataSource=localhost;Port=3050;Dialect=3;Pooling=false;";
+
+    protected override (string Host, int Port)? ResolveTcpEndpoint(string connectionString)
+    {
+        var csb = new FbConnectionStringBuilder(connectionString);
+        if (csb.ServerType != FbServerType.Default || string.IsNullOrWhiteSpace(csb.DataSource))
+            return null;
+
+        return (csb.DataSource.Trim(), csb.Port > 0 ? csb.Port : 3050);
+    }
+
     protected override IDbConnection CreateConnection()
     {
-        var cs = SqlFixtureConfig.GetConnectionString(SqlDialectKind.Firebird);
+        var cs = ConnectionString;
         try
         {
             using var probe = new FbConnection(cs);

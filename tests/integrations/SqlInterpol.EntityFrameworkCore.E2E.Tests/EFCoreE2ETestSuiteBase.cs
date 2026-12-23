@@ -16,25 +16,20 @@ public abstract class EFCoreE2ETestSuiteBase
     protected virtual void SetupStoredProcedures() { }
     protected virtual bool SupportsStoredProcedures => true;
     protected virtual bool SupportsInputOutputProcedures => true;
-    protected virtual bool RequiresExplicitEfConnectionOpen => false;
 
     protected DbConnection GetLiveConnection() =>
         Fixture.Connection as DbConnection
         ?? throw new InvalidOperationException("Live E2E DbConnection is not initialized.");
 
     [Fact]
-    public async Task EFCore_FromSql_SqlQuery_ExecuteSql_And_Transaction_RoundTrip()
+    public async Task EFCore_FromSql_SqlQuery_ExecuteSql_CollectionIn_And_Transaction_RoundTrip()
     {
         Fixture.ResetDatabase();
         Fixture.ExecuteSetupSql(SmokeItemsTableDdl);
 
         await using var context = CreateDbContext();
-        if (RequiresExplicitEfConnectionOpen)
-        {
-            await context.Database.OpenConnectionAsync();
-        }
 
-        // 1. Auto-detect dialect from EF Core provider + ExecuteSqlAsync insert
+        // 1. Auto-detect dialect from EF Core provider + AOT-intercepted ExecuteSqlAsync insert
         var db = context.CreateSqlBuilder();
         db.Entity<SmokeItem>(out var s);
 
@@ -42,10 +37,10 @@ public abstract class EFCoreE2ETestSuiteBase
             INSERT INTO {{s}} ({{s.Id:col}}, {{s.Label:col}}, {{s.Amount:col}}, {{s.Note:col}})
             VALUES ({{1}}, {{"EfItem"}}, {{123.45m}}, {{(string?)null}})
             """).Build();
-
+        Assert.True(db.LastBuildWasAotIntercepted);
         Assert.Equal(1, await context.ExecuteSqlAsync(insertQuery));
 
-        // 2. Ambient EF Core transaction rollback
+        // 2. Ambient EF Core transaction: enlist ExecuteSqlAsync, FromSql, and SqlQuery, then rollback
         await using (var tx = await context.Database.BeginTransactionAsync())
         {
             var txDb = context.CreateSqlBuilder();
@@ -56,10 +51,42 @@ public abstract class EFCoreE2ETestSuiteBase
                 """).Build();
 
             Assert.Equal(1, await context.ExecuteSqlAsync(rolledBack));
+
+            var txEntityDb = context.CreateSqlBuilder();
+            txEntityDb.Entity<SmokeItem>(out var ste);
+            var txFromSql = txEntityDb.Append($$"""
+                SELECT {{ste.Id}}, {{ste.Label}}, {{ste.Amount}}, {{ste.Note}}
+                FROM {{ste}}
+                WHERE {{ste.Id}} = {{2}}
+                """).Build();
+
+            var pendingEntity = await context.FromSql<SmokeItem>(txFromSql).AsNoTracking().SingleAsync();
+            Assert.Equal("EfRolledBack", pendingEntity.Label);
+
+            var txDtoDb = context.CreateSqlBuilder();
+            txDtoDb.Entity<SmokeItem>(out var std);
+            var txDtoSql = txDtoDb.Append($$"""
+                SELECT {{std.Id}}, {{std.Label}}
+                FROM {{std}}
+                WHERE {{std.Id}} = {{2}}
+                """).Build();
+
+            var pendingDto = await context.SqlQuery<SmokeItemSummary>(txDtoSql).SingleAsync();
+            Assert.Equal("EfRolledBack", pendingDto.Label);
+
             await tx.RollbackAsync();
         }
 
-        // 3. Tracked FromSql<SmokeItem>
+        // 3. Insert second committed row (Id = 3)
+        var db3 = context.CreateSqlBuilder();
+        db3.Entity<SmokeItem>(out var s3);
+        var insertThird = db3.Append($$"""
+            INSERT INTO {{s3}} ({{s3.Id:col}}, {{s3.Label:col}}, {{s3.Amount:col}}, {{s3.Note:col}})
+            VALUES ({{3}}, {{"EfThird"}}, {{10.25m}}, {{"Ok"}})
+            """).Build();
+        Assert.Equal(1, await context.ExecuteSqlAsync(insertThird));
+
+        // 4. Tracked FromSql<SmokeItem>
         var entityDb = context.CreateSqlBuilder();
         entityDb.Entity<SmokeItem>(out var se);
         var fromSqlQuery = entityDb.Append($$"""
@@ -67,6 +94,7 @@ public abstract class EFCoreE2ETestSuiteBase
             FROM {{se}}
             WHERE {{se.Id}} = {{1}}
             """).Build();
+        Assert.True(entityDb.LastBuildWasAotIntercepted);
 
         var tracked = await context.FromSql<SmokeItem>(fromSqlQuery).SingleAsync();
         Assert.Equal(1, tracked.Id);
@@ -75,7 +103,22 @@ public abstract class EFCoreE2ETestSuiteBase
         Assert.Null(tracked.Note);
         Assert.Equal(EntityState.Unchanged, context.Entry(tracked).State);
 
-        // 4. Unmapped DTO SqlQuery<SmokeItemSummary>
+        // 5. Collection IN expansion across FromSql<SmokeItem> (verifying Id = 2 stayed rolled back)
+        int[] filterIds = [1, 2, 3];
+        var inDb = context.CreateSqlBuilder();
+        inDb.Entity<SmokeItem>(out var si);
+        var inQuery = inDb.Append($$"""
+            SELECT {{si.Id}}, {{si.Label}}, {{si.Amount}}, {{si.Note}}
+            FROM {{si}}
+            WHERE {{si.Id}} IN ({{filterIds}})
+            """).Build();
+
+        var inItems = (await context.FromSql<SmokeItem>(inQuery).AsNoTracking().ToListAsync())
+            .OrderBy(x => x.Id)
+            .ToList();
+        Assert.Equal([1, 3], inItems.Select(x => x.Id).ToArray());
+
+        // 6. Unmapped DTO SqlQuery<SmokeItemSummary>
         var dtoDb = context.CreateSqlBuilder();
         dtoDb.Entity<SmokeItem>(out var sd);
         var dtoQuery = dtoDb.Append($$"""
@@ -98,10 +141,6 @@ public abstract class EFCoreE2ETestSuiteBase
         SetupStoredProcedures();
 
         await using var context = CreateDbContext();
-        if (RequiresExplicitEfConnectionOpen)
-        {
-            await context.Database.OpenConnectionAsync();
-        }
 
         if (!SupportsStoredProcedures)
         {
@@ -113,7 +152,7 @@ public abstract class EFCoreE2ETestSuiteBase
             return;
         }
 
-        // OUT parameters
+        // 1. OUT parameters without an ambient transaction (also exercises closed-connection auto-open on MySQL)
         var outDb = context.CreateSqlBuilder();
         var outStatus = outDb.Out<string>(size: 50);
         var outTotal = outDb.Out<decimal>(precision: 18, scale: 2);
@@ -123,7 +162,22 @@ public abstract class EFCoreE2ETestSuiteBase
         Assert.Equal("Shipped", outStatus.Value);
         Assert.Equal(149.95m, outTotal.Value);
 
-        // INOUT parameter
+        // 2. OUT parameters enlisted inside an active ambient EF Core transaction
+        await using (var tx = await context.Database.BeginTransactionAsync())
+        {
+            var txOutDb = context.CreateSqlBuilder();
+            var txOutStatus = txOutDb.Out<string>(size: 50);
+            var txOutTotal = txOutDb.Out<decimal>(precision: 18, scale: 2);
+            var txCallOut = txOutDb.Append($"CALL get_order_summary({1}, {txOutStatus}, {txOutTotal})").Build();
+
+            await context.ExecuteSqlAsync(txCallOut);
+            Assert.Equal("Shipped", txOutStatus.Value);
+            Assert.Equal(149.95m, txOutTotal.Value);
+
+            await tx.RollbackAsync();
+        }
+
+        // 3. INOUT parameter
         if (SupportsInputOutputProcedures)
         {
             var inOutDb = context.CreateSqlBuilder();

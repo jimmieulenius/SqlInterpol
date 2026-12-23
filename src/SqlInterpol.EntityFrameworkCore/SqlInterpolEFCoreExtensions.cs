@@ -106,10 +106,26 @@ public static class SqlInterpolEFCoreExtensions
         IParameterBinderStrategy? strategy = null)
     {
         var (dbParams, effectiveStrategy) = MaterializeDbParameters(context, result, strategy);
-        int affected = context.Database.ExecuteSqlRaw(result.Sql, dbParams);
-        if (dbParams.Length > 0 && SqlParameterBinder.HasOutputParameters(result.Parameters))
-            ReadOutputs(context, result, dbParams, effectiveStrategy);
-        return affected;
+        bool hasOutputs = dbParams.Length > 0 && SqlParameterBinder.HasOutputParameters(result.Parameters);
+        bool manageConnection = hasOutputs
+            && context.Database.CurrentTransaction is null
+            && context.Database.GetDbConnection().State != System.Data.ConnectionState.Open;
+
+        if (manageConnection)
+            context.Database.OpenConnection();
+
+        try
+        {
+            int affected = context.Database.ExecuteSqlRaw(result.Sql, dbParams);
+            if (hasOutputs)
+                ReadOutputs(context, result, dbParams, effectiveStrategy);
+            return affected;
+        }
+        finally
+        {
+            if (manageConnection)
+                context.Database.CloseConnection();
+        }
     }
 
     /// <summary>
@@ -123,11 +139,10 @@ public static class SqlInterpolEFCoreExtensions
         IParameterBinderStrategy? strategy = null)
     {
         var (dbParams, effectiveStrategy) = MaterializeDbParameters(context, result, strategy);
-        var task = context.Database.ExecuteSqlRawAsync(result.Sql, dbParams, cancellationToken);
         if (dbParams.Length == 0 || !SqlParameterBinder.HasOutputParameters(result.Parameters))
-            return task;
+            return context.Database.ExecuteSqlRawAsync(result.Sql, dbParams, cancellationToken);
 
-        return ReadOutputsAfterExecuteAsync(task, context, result, dbParams, effectiveStrategy);
+        return ExecuteSqlWithOutputsAsync(context, result, dbParams, effectiveStrategy, cancellationToken);
     }
 
     private static (DbParameter[] Parameters, IParameterBinderStrategy? Strategy) MaterializeDbParameters(
@@ -172,16 +187,30 @@ public static class SqlInterpolEFCoreExtensions
         SqlParameterBinder.ReadOutputParameters(result.Parameters, dbParams, strategy);
     }
 
-    private static async Task<int> ReadOutputsAfterExecuteAsync(
-        Task<int> operation,
+    private static async Task<int> ExecuteSqlWithOutputsAsync(
         DbContext context,
         SqlQueryResult result,
         DbParameter[] dbParams,
-        IParameterBinderStrategy? strategy)
+        IParameterBinderStrategy? strategy,
+        CancellationToken cancellationToken)
     {
-        int affected = await operation.ConfigureAwait(false);
-        ReadOutputs(context, result, dbParams, strategy);
-        return affected;
+        bool manageConnection = context.Database.CurrentTransaction is null
+            && context.Database.GetDbConnection().State != System.Data.ConnectionState.Open;
+
+        if (manageConnection)
+            await context.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            int affected = await context.Database.ExecuteSqlRawAsync(result.Sql, dbParams, cancellationToken).ConfigureAwait(false);
+            ReadOutputs(context, result, dbParams, strategy);
+            return affected;
+        }
+        finally
+        {
+            if (manageConnection)
+                await context.Database.CloseConnectionAsync().ConfigureAwait(false);
+        }
     }
 
     /// <summary>

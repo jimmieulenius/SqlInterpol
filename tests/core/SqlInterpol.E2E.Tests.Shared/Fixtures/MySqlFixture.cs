@@ -22,8 +22,20 @@ public class MySqlFixture : SqlFixtureBase
 
     protected override SqlDialectKind Dialect => SqlDialectKind.MySql;
 
+    protected override string DefaultConnectionString =>
+        $"Server=localhost;Port=3306;Database={SqlFixtureConfig.DbName};Uid=root;Pwd={SqlFixtureConfig.DbPassword};AllowUserVariables=True;";
+
+    protected override (string Host, int Port)? ResolveTcpEndpoint(string connectionString)
+    {
+        var csb = new MySqlConnectionStringBuilder(connectionString);
+        if (string.IsNullOrWhiteSpace(csb.Server) || csb.Server.Contains(',') || csb.Server.Contains('/'))
+            return null;
+
+        return (csb.Server.Trim(), csb.Port > 0 ? (int)csb.Port : 3306);
+    }
+
     protected override IDbConnection CreateConnection() =>
-        new MySqlConnection(SqlFixtureConfig.GetConnectionString(SqlDialectKind.MySql));
+        new MySqlConnection(ConnectionString);
 
     protected override SqlBuilder ConfigureBuilder(SqlInterpolOptions? options = null) =>
         SqlBuilder.MySql(options);

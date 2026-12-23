@@ -33,8 +33,42 @@ public class OracleFixture : SqlFixtureBase
 
     protected override TimeSpan ConnectionTimeout => TimeSpan.FromSeconds(90);
 
+    protected override string DefaultConnectionString =>
+        $"Data Source=localhost:1521/FREEPDB1;User Id=sqlinterpol_user;Password={SqlFixtureConfig.DbPassword};Statement Cache Size=0;";
+
+    protected override (string Host, int Port)? ResolveTcpEndpoint(string connectionString)
+    {
+        var csb = new OracleConnectionStringBuilder(connectionString);
+        var ds = csb.DataSource?.Trim();
+        if (string.IsNullOrEmpty(ds) || ds.StartsWith('('))
+            return null;
+
+        if (ds.StartsWith("//", StringComparison.Ordinal))
+            ds = ds[2..];
+
+        bool hasServiceSlash = false;
+        int slashIdx = ds.IndexOf('/');
+        if (slashIdx >= 0)
+        {
+            hasServiceSlash = true;
+            ds = ds[..slashIdx];
+        }
+
+        int colonIdx = ds.LastIndexOf(':');
+        if (colonIdx > 0)
+        {
+            var host = ds[..colonIdx].Trim();
+            return int.TryParse(ds[(colonIdx + 1)..].Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int port)
+                && port > 0 && !string.IsNullOrEmpty(host)
+                ? (host, port)
+                : null;
+        }
+
+        return hasServiceSlash && !string.IsNullOrEmpty(ds) ? (ds.Trim(), 1521) : null;
+    }
+
     protected override IDbConnection CreateConnection() =>
-        new OracleConnection(SqlFixtureConfig.GetConnectionString(SqlDialectKind.Oracle));
+        new OracleConnection(ConnectionString);
 
     protected override SqlBuilder ConfigureBuilder(SqlInterpolOptions? options = null) =>
         SqlBuilder.Oracle(options);

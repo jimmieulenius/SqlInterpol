@@ -5,11 +5,24 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);SqlInterpol.Generators.Generated</InterceptorsNamespaces>
   </PropertyGroup>
 
-  <PropertyGroup>
-    <IsTestProject Condition="'$(RUN_E2E)' != 'true'">false</IsTestProject>
+  <PropertyGroup Condition="'$(RUN_E2E)' != 'true'">
+    <IsTestProject>false</IsTestProject>
+    <IsTestingPlatformApplication>false</IsTestingPlatformApplication>
   </PropertyGroup>
+
+  <ItemGroup Condition="'$(RUN_E2E)' != 'true'">
+    <ProjectCapability Remove="TestContainer" />
+  </ItemGroup>
+
+  <Target Name="StripStaleTestAdaptersWhenE2EDisabled" AfterTargets="Build" Condition="'$(RUN_E2E)' != 'true'">
+    <ItemGroup>
+      <_StaleE2ETestFiles Include="$(TargetDir)*testadapter.dll;$(TargetDir)testhost.*" />
+    </ItemGroup>
+    <Delete Files="@(_StaleE2ETestFiles)" TreatErrorsAsWarnings="true" />
+  </Target>
 
   <!-- Only include the test execution engine when explicitly running E2E -->
   <ItemGroup Condition="'$(RUN_E2E)' == 'true'">
@@ -30,6 +43,7 @@
     <ProjectReference Include="..\..\..\src\SqlInterpol\SqlInterpol.csproj" />
     <ProjectReference Include="..\..\..\src\SqlInterpol.Dapper\SqlInterpol.Dapper.csproj" />
     <ProjectReference Include="..\..\core\SqlInterpol.E2E.Tests.Shared\SqlInterpol.E2E.Tests.Shared.csproj" />
+    <ProjectReference Include="..\..\..\src\SqlInterpol.Generators\SqlInterpol.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
 </Project>

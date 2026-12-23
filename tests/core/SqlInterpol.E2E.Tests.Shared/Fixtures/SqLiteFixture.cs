@@ -13,8 +13,10 @@ public sealed class SqLiteFixture : SqlFixtureBase
 {
     protected override SqlDialectKind Dialect => SqlDialectKind.SqLite;
 
+    protected override string DefaultConnectionString => "Data Source=:memory:";
+
     protected override IDbConnection CreateConnection() =>
-        new SqliteConnection(SqlFixtureConfig.GetConnectionString(SqlDialectKind.SqLite));
+        new SqliteConnection(ConnectionString);
 
     protected override SqlBuilder ConfigureBuilder(SqlInterpolOptions? options = null) =>
         SqlBuilder.SqLite(options);
