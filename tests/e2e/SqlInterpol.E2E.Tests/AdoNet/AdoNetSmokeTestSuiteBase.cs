@@ -102,10 +102,10 @@ public abstract class AdoNetSmokeTestSuiteBase
         {
             var scalarDb = conn.CreateSqlBuilder();
             scalarDb.Entity<SmokeItem>(out var s1);
+            var item1 = new SmokeItem { Id = 10, Label = "FirstRet", Amount = 11.25m, Note = "S" };
 #pragma warning disable SQLIG10
             var insertScalar = scalarDb.Append($$"""
-                INSERT INTO {{s1}} ({{s1.Id:col}}, {{s1.Label:col}}, {{s1.Amount:col}}, {{s1.Note:col}})
-                VALUES ({{10}}, {{"FirstRet"}}, {{11.25m}}, {{"S"}})
+                INSERT INTO {{s1}} {{item1}}
                 RETURNING {{s1.Id}}
                 """).Build();
 #pragma warning restore SQLIG10
@@ -115,10 +115,10 @@ public abstract class AdoNetSmokeTestSuiteBase
 
             var readerDb = conn.CreateSqlBuilder();
             readerDb.Entity<SmokeItem>(out var s2);
+            var item2 = new SmokeItem { Id = 11, Label = "SecondRet", Amount = 22.75m, Note = "R" };
 #pragma warning disable SQLIG10
             var insertReader = readerDb.Append($$"""
-                INSERT INTO {{s2}} ({{s2.Id:col}}, {{s2.Label:col}}, {{s2.Amount:col}}, {{s2.Note:col}})
-                VALUES ({{11}}, {{"SecondRet"}}, {{22.75m}}, {{"R"}})
+                INSERT INTO {{s2}} {{item2}}
                 RETURNING {{s2.Id}}, {{s2.Label}}
                 """).Build();
 #pragma warning restore SQLIG10
@@ -202,10 +202,10 @@ public abstract class AdoNetSmokeTestSuiteBase
         var db = conn.CreateSqlBuilder();
         db.Entity<SmokePayload>(out var sp);
 
-        object guidParam = SupportsNativeGuidParameter ? expectedGuid : expectedGuid.ToByteArray();
-        object dateParam = SupportsNativeDateOnlyTimeOnly ? expectedDate : expectedDate.ToDateTime(TimeOnly.MinValue);
-        object timeParam = SupportsNativeDateOnlyTimeOnly ? expectedTime : expectedTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
-        object dtoParam = SupportsDateTimeOffset ? expectedDto : expectedUtc;
+        object guidParam = SupportsNativeGuidParameter ? (object)expectedGuid : expectedGuid.ToByteArray();
+        object dateParam = SupportsNativeDateOnlyTimeOnly ? (object)expectedDate : expectedDate.ToDateTime(TimeOnly.MinValue);
+        object timeParam = SupportsNativeDateOnlyTimeOnly ? (object)expectedTime : expectedTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+        object dtoParam = SupportsDateTimeOffset ? (object)expectedDto : expectedUtc;
 
         var insert = db.Append($$"""
             INSERT INTO {{sp}} ({{sp.Id:col}}, {{sp.Payload:col}}, {{sp.CorrelationId:col}}, {{sp.CreatedUtc:col}}, {{sp.EventDate:col}}, {{sp.EventTime:col}}, {{sp.RecordedAt:col}})

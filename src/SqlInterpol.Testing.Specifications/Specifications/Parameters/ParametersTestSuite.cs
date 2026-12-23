@@ -440,6 +440,20 @@ public abstract partial class ParametersTestSuite
         Assert.Equal(1, asyncStrategy.PopulateCallCount);
         Assert.Equal(1, asyncStrategy.NormalizeCallCount);
         Assert.Equal(999, asyncOutTotal.Value);
+
+        // 3. Default-options builder with AOT fast-chunk SELECT + WHERE parameter
+        // (Regression guard when CanBypassPipeline returns false, e.g. Firebird without UntypedSelectParameters)
+        var defaultDb = new SqlBuilder(db.Context.Dialect);
+        defaultDb.Entity<ParameterProduct>(out var pp);
+        var fastChunkFallbackResult = defaultDb.Append($$"""
+            SELECT {{pp.Id}}
+            FROM {{pp}}
+            WHERE {{pp.Id}} = {{1}}
+            """).Build();
+        defaultDb.AssertAotIntercepted();
+        Assert.NotEmpty(fastChunkFallbackResult.Sql);
+        Assert.Contains("SELECT", fastChunkFallbackResult.Sql, StringComparison.Ordinal);
+        Assert.Single(fastChunkFallbackResult.Parameters);
     }
 
     [SqlTest(nameof(IParametersTestSuite.ManualReturningIntoData))]

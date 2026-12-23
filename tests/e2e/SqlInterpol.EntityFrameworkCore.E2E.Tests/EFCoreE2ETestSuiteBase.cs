@@ -81,7 +81,7 @@ public abstract class EFCoreE2ETestSuiteBase
         var dtoQuery = dtoDb.Append($$"""
             SELECT {{sd.Id}}, {{sd.Label}}
             FROM {{sd}}
-            ORDER BY {{sd.Id}}
+            WHERE {{sd.Id}} = {{1}}
             """).Build();
 
         var summaries = await context.SqlQuery<SmokeItemSummary>(dtoQuery).ToListAsync();

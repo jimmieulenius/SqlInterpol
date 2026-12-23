@@ -527,6 +527,7 @@ public partial class SqlBuilder : ISqlEntityRegistry
             }
 
             FlushFastChunksToSegments();
+            segmentsToBuild = _segments ?? _emptySegments;
         }
 
         var previousOptions = SqlMetadataRegistry.ActiveOptions.Value;
