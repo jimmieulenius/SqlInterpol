@@ -84,6 +84,11 @@ public abstract partial class PostgreSqlParametersTestSuiteBase : IParametersTes
         expectedParameters: [null]
     )];
 
+    public static TheoryData<SqlTestCase> ReaderExplicitStrategyData => [new SqlTestCase(
+        expectedSql: ["SELECT @p0"],
+        expectedParameters: [null]
+    )];
+
     public static TheoryData<SqlTestCase> ManualReturningIntoData => [new SqlTestCase(
         expectedExceptionType: typeof(SqlDialectException),
         expectedExceptionMessage: "The SQL dialect 'PostgreSql' does not support the operation or fragment type: 'RETURNING INTO'."

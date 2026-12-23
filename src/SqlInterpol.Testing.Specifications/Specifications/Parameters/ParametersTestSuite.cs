@@ -385,6 +385,68 @@ public abstract partial class ParametersTestSuite
         Assert.Equal(777, outTotal.Value);
     }
 
+    [SqlTest(nameof(IParametersTestSuite.ReaderExplicitStrategyData))]
+    public void Parameters_ExecuteReader_ForwardsExplicitBinderStrategy(SqlTestCase testCase)
+    {
+        var db = CreateBuilder();
+        var outTotal = db.Out<int>();
+        SqlQueryResult? result = null;
+
+        testCase.Act(() =>
+        {
+            result = db.Append($"SELECT {outTotal}").Build();
+            return result;
+        });
+
+        testCase.Assert();
+        db.AssertAotIntercepted();
+        Assert.NotNull(result);
+
+        // 1. Sync ExecuteReader + Dispose()
+        var syncStrategy = new ExplicitReaderTestStrategy(888);
+        using (var conn = new FakeDbConnection(onReaderDisposed: _ => { }))
+        {
+            using (var reader = conn.ExecuteReader(result, strategy: syncStrategy))
+            {
+                Assert.False(reader.Read());
+                Assert.Equal(0, syncStrategy.PopulateCallCount);
+                Assert.Equal(0, syncStrategy.NormalizeCallCount);
+                Assert.Equal(0, outTotal.Value);
+            }
+        }
+
+        Assert.Equal(1, syncStrategy.PopulateCallCount);
+        Assert.Equal(1, syncStrategy.NormalizeCallCount);
+        Assert.Equal(888, outTotal.Value);
+
+        // 2. Async ExecuteReaderAsync + DisposeAsync()
+        var asyncDb = CreateBuilder();
+        var asyncOutTotal = asyncDb.Out<int>();
+        var asyncResult = asyncDb.Append($"SELECT {asyncOutTotal}").Build();
+        asyncDb.AssertAotIntercepted();
+
+        var asyncStrategy = new ExplicitReaderTestStrategy(999);
+        using (var asyncConn = new FakeDbConnection(onReaderDisposed: _ => { }))
+        {
+            var asyncReader = asyncConn.ExecuteReaderAsync(asyncResult, strategy: asyncStrategy).GetAwaiter().GetResult();
+            try
+            {
+                Assert.False(asyncReader.ReadAsync().GetAwaiter().GetResult());
+                Assert.Equal(0, asyncStrategy.PopulateCallCount);
+                Assert.Equal(0, asyncStrategy.NormalizeCallCount);
+                Assert.Equal(0, asyncOutTotal.Value);
+            }
+            finally
+            {
+                asyncReader.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            }
+        }
+
+        Assert.Equal(1, asyncStrategy.PopulateCallCount);
+        Assert.Equal(1, asyncStrategy.NormalizeCallCount);
+        Assert.Equal(999, asyncOutTotal.Value);
+    }
+
     [SqlTest(nameof(IParametersTestSuite.ManualReturningIntoData))]
     public void Parameters_ManualReturningInto_RespectsDialectSupport(SqlTestCase testCase)
     {

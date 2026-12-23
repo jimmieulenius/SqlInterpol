@@ -84,6 +84,11 @@ public abstract partial class OracleParametersTestSuiteBase : IParametersTestSui
         expectedParameters: [null]
     )];
 
+    public static TheoryData<SqlTestCase> ReaderExplicitStrategyData => [new SqlTestCase(
+        expectedSql: ["SELECT :0"],
+        expectedParameters: [null]
+    )];
+
     public static TheoryData<SqlTestCase> ManualReturningIntoData => [new SqlTestCase(
         expectedSql: ["""
             INSERT INTO "dbo"."Products" ("PROD_NAME", "CategoryId", "Price")

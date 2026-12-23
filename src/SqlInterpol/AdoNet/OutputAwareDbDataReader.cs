@@ -14,7 +14,8 @@ internal sealed class OutputAwareDbDataReader(
     DbCommand command,
     SqlQueryParameterCollection parameters,
     int bindStartIndex,
-    bool ownsCommand) : DbDataReader
+    bool ownsCommand,
+    IParameterBinderStrategy? strategy = null) : DbDataReader
 {
     private int _outputsRead;
 
@@ -102,7 +103,7 @@ internal sealed class OutputAwareDbDataReader(
     {
         if (Interlocked.Exchange(ref _outputsRead, 1) == 0)
         {
-            SqlParameterBinder.ReadOutputParameters(command, parameters, bindStartIndex);
+            SqlParameterBinder.ReadOutputParameters(command, parameters, bindStartIndex, strategy);
         }
     }
 }

@@ -29,6 +29,7 @@ public interface IParametersTestSuite : ISqlTestSuiteBase
     static abstract TheoryData<SqlTestCase> BinderDbTypeInferenceData { get; }
     static abstract TheoryData<string, SqlTestCase> UnsizedOutputValidationData { get; }
     static abstract TheoryData<SqlTestCase> ReaderDeferredOutputData { get; }
+    static abstract TheoryData<SqlTestCase> ReaderExplicitStrategyData { get; }
     static abstract TheoryData<SqlTestCase> ManualReturningIntoData { get; }
     static abstract TheoryData<SqlTestCase> MultiRowInsertReturningData { get; }
     static abstract TheoryData<SqlTestCase> SynthesizedReturningReaderData { get; }

@@ -81,6 +81,11 @@ public abstract partial class FirebirdParametersTestSuiteBase : IParametersTestS
         expectedParameters: [null]
     )];
 
+    public static TheoryData<SqlTestCase> ReaderExplicitStrategyData => [new SqlTestCase(
+        expectedSql: ["SELECT @p0"],
+        expectedParameters: [null]
+    )];
+
     public static TheoryData<SqlTestCase> ManualReturningIntoData => [new SqlTestCase(
         expectedExceptionType: typeof(SqlDialectException),
         expectedExceptionMessage: "The SQL dialect 'Firebird' does not support the operation or fragment type: 'RETURNING INTO'."

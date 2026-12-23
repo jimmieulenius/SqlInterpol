@@ -157,7 +157,7 @@ public static class SqlInterpolAdoNetExtensions
             return synthReader;
         }
 
-        return new OutputAwareDbDataReader(reader, command, result.Parameters, startIndex, ownsCommand: true);
+        return new OutputAwareDbDataReader(reader, command, result.Parameters, startIndex, ownsCommand: true, effectiveStrategy);
     }
 
     public static async Task<DbDataReader> ExecuteReaderAsync(
@@ -187,7 +187,7 @@ public static class SqlInterpolAdoNetExtensions
             return synthReader;
         }
 
-        return new OutputAwareDbDataReader(reader, command, result.Parameters, startIndex, ownsCommand: true);
+        return new OutputAwareDbDataReader(reader, command, result.Parameters, startIndex, ownsCommand: true, effectiveStrategy);
     }
 
     // ── DbCommand Execution Overloads ──────────────────────────────────────────

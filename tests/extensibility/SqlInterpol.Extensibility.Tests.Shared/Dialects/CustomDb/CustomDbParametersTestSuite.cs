@@ -89,6 +89,11 @@ public partial class CustomDbParametersTestSuite : IParametersTestSuite
         expectedParameters: [null]
     )];
 
+    public static TheoryData<SqlTestCase> ReaderExplicitStrategyData => [new SqlTestCase(
+        expectedSql: ["SELECT !!100"],
+        expectedParameters: [null]
+    )];
+
     public static TheoryData<SqlTestCase> ManualReturningIntoData => [new SqlTestCase(
         expectedExceptionType: typeof(SqlDialectException),
         expectedExceptionMessage: "The SQL dialect 'CustomDb' does not support the operation or fragment type: 'RETURNING'."
