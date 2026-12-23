@@ -186,7 +186,8 @@ if (-not [string]::IsNullOrWhiteSpace($SummaryFile)) {
             $jobCell    = Format-JobConclusion -Job $job -HasTests $hasTests
             $duration   = if ($null -ne $job) { Format-Duration $job.started_at $job.completed_at } else { '—' }
 
-            switch ([string]$job?.conclusion) {
+            $conclusion = if ($null -ne $job) { [string]$job.conclusion } else { '' }
+            switch ($conclusion) {
                 'success' { $succeededCount++ }
                 'skipped' { $skippedCount++ }
                 default {
