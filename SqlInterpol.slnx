@@ -20,6 +20,8 @@
 
   <Folder Name="/tests/e2e/">
     <Project Path="tests/e2e/SqlInterpol.E2E.Tests/SqlInterpol.E2E.Tests.csproj" />
+    <Project Path="tests/e2e/SqlInterpol.Dapper.E2E.Tests/SqlInterpol.Dapper.E2E.Tests.csproj" />
+    <Project Path="tests/e2e/SqlInterpol.EntityFrameworkCore.E2E.Tests/SqlInterpol.EntityFrameworkCore.E2E.Tests.csproj" />
     <Project Path="tests/e2e/SqlInterpol.E2E.Tests.Shared/SqlInterpol.E2E.Tests.Shared.csproj" />
   </Folder>
 

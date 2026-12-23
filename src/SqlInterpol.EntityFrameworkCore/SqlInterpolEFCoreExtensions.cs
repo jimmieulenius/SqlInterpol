@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using SqlInterpol.AdoNet;
 using SqlInterpol.Configuration;
 using SqlInterpol.Dialects;
@@ -99,12 +100,15 @@ public static class SqlInterpolEFCoreExtensions
     /// Executes a non-query SQL statement and returns the number of rows affected,
     /// populating any bound output parameter handles after execution.
     /// </summary>
-    public static int ExecuteSql(this DbContext context, SqlQueryResult result)
+    public static int ExecuteSql(
+        this DbContext context,
+        SqlQueryResult result,
+        IParameterBinderStrategy? strategy = null)
     {
-        var dbParams = result.ToDbParameters(context);
+        var (dbParams, effectiveStrategy) = MaterializeDbParameters(context, result, strategy);
         int affected = context.Database.ExecuteSqlRaw(result.Sql, dbParams);
         if (dbParams.Length > 0 && SqlParameterBinder.HasOutputParameters(result.Parameters))
-            SqlParameterBinder.ReadOutputParameters(result.Parameters, dbParams);
+            ReadOutputs(context, result, dbParams, effectiveStrategy);
         return affected;
     }
 
@@ -115,23 +119,68 @@ public static class SqlInterpolEFCoreExtensions
     public static Task<int> ExecuteSqlAsync(
         this DbContext context,
         SqlQueryResult result,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IParameterBinderStrategy? strategy = null)
     {
-        var dbParams = result.ToDbParameters(context);
+        var (dbParams, effectiveStrategy) = MaterializeDbParameters(context, result, strategy);
         var task = context.Database.ExecuteSqlRawAsync(result.Sql, dbParams, cancellationToken);
         if (dbParams.Length == 0 || !SqlParameterBinder.HasOutputParameters(result.Parameters))
             return task;
 
-        return ReadOutputsAfterExecuteAsync(task, result, dbParams);
+        return ReadOutputsAfterExecuteAsync(task, context, result, dbParams, effectiveStrategy);
+    }
+
+    private static (DbParameter[] Parameters, IParameterBinderStrategy? Strategy) MaterializeDbParameters(
+        DbContext context,
+        SqlQueryResult result,
+        IParameterBinderStrategy? strategy)
+    {
+        var span = result.Parameters.AsSpan();
+        if (span.Length == 0)
+            return ([], strategy);
+
+        var connection = context.Database.GetDbConnection();
+        using var command = connection.CreateCommand();
+
+        var effectiveStrategy = strategy ?? SqlInterpolAdoNetExtensions.ResolveBinderStrategy(command);
+        var dialect = SqlDialectFactory.TryResolveProvider(context.Database.ProviderName)
+            ?? SqlDialectFactory.TryResolveConnection(connection);
+
+        var parameters = new DbParameter[span.Length];
+        for (int i = 0; i < span.Length; i++)
+        {
+            ref readonly var p = ref span[i];
+            parameters[i] = SqlParameterBinder.CreateParameter(command, in p, dialect, effectiveStrategy);
+        }
+
+        return (parameters, effectiveStrategy);
+    }
+
+    private static void ReadOutputs(
+        DbContext context,
+        SqlQueryResult result,
+        DbParameter[] dbParams,
+        IParameterBinderStrategy? strategy)
+    {
+        if (strategy is not null)
+        {
+            var connection = context.Database.GetDbConnection();
+            var transaction = context.Database.CurrentTransaction?.GetDbTransaction();
+            strategy.PopulateOutputParameters(connection, transaction, System.Data.CommandType.Text, result.Parameters, dbParams);
+        }
+
+        SqlParameterBinder.ReadOutputParameters(result.Parameters, dbParams, strategy);
     }
 
     private static async Task<int> ReadOutputsAfterExecuteAsync(
         Task<int> operation,
+        DbContext context,
         SqlQueryResult result,
-        DbParameter[] dbParams)
+        DbParameter[] dbParams,
+        IParameterBinderStrategy? strategy)
     {
         int affected = await operation.ConfigureAwait(false);
-        SqlParameterBinder.ReadOutputParameters(result.Parameters, dbParams);
+        ReadOutputs(context, result, dbParams, strategy);
         return affected;
     }
 

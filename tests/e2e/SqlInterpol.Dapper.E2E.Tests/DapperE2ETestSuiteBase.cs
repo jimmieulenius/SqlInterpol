@@ -1,0 +1,123 @@
+using System.Data;
+using System.Data.Common;
+using SqlInterpol.Dapper;
+using SqlInterpol.E2E.Tests.Shared;
+using SqlInterpol.E2E.Tests.Shared.Smoke;
+using Xunit;
+
+namespace SqlInterpol.Dapper.E2E.Tests;
+
+public abstract class DapperE2ETestSuiteBase
+{
+    protected abstract SqlFixtureBase Fixture { get; }
+    protected abstract string SmokeItemsTableDdl { get; }
+
+    protected virtual void SetupStoredProcedures() { }
+    protected virtual bool SupportsStoredProcedures => true;
+    protected virtual bool SupportsInputOutputProcedures => true;
+
+    protected DbConnection GetLiveConnection() =>
+        Fixture.Connection as DbConnection
+        ?? throw new InvalidOperationException("Live E2E DbConnection is not initialized.");
+
+    [Fact]
+    public async Task Dapper_Execute_Query_Scalar_And_Transaction_RoundTrip()
+    {
+        Fixture.ResetDatabase();
+        Fixture.ExecuteSetupSql(SmokeItemsTableDdl);
+        SqlInterpolDapperExtensions.MapSqlEntity<SmokeItem>();
+
+        var conn = GetLiveConnection();
+        var db = conn.CreateSqlBuilder();
+        db.Entity<SmokeItem>(out var s);
+
+        var insertQuery = db.Append($$"""
+            INSERT INTO {{s}} ({{s.Id:col}}, {{s.Label:col}}, {{s.Amount:col}}, {{s.Note:col}})
+            VALUES ({{1}}, {{db.In("DapperItem", DbType.String, size: 100)}}, {{75.50m}}, {{(string?)null}})
+            """).Build();
+
+        Assert.Equal(1, await conn.ExecuteAsync(insertQuery));
+
+        // Explicit transaction rollback
+        await using (var tx = await conn.BeginTransactionAsync())
+        {
+            var txDb = conn.CreateSqlBuilder();
+            txDb.Entity<SmokeItem>(out var st);
+            var rolledBack = txDb.Append($$"""
+                INSERT INTO {{st}} ({{st.Id:col}}, {{st.Label:col}}, {{st.Amount:col}}, {{st.Note:col}})
+                VALUES ({{2}}, {{"DapperRolledBack"}}, {{19.99m}}, {{"Undo"}})
+                """).Build();
+
+            Assert.Equal(1, await conn.ExecuteAsync(rolledBack, transaction: tx));
+            await tx.RollbackAsync();
+        }
+
+        var selectDb = conn.CreateSqlBuilder();
+        selectDb.Entity<SmokeItem>(out var ss);
+        var selectQuery = selectDb.Append($$"""
+            SELECT {{ss.Id}}, {{ss.Label}}, {{ss.Amount}}, {{ss.Note}}
+            FROM {{ss}}
+            WHERE {{ss.Id}} = {{1}}
+            """).Build();
+
+        var items = (await conn.QueryAsync<SmokeItem>(selectQuery)).ToList();
+        Assert.Single(items);
+        Assert.Equal(1, items[0].Id);
+        Assert.Equal("DapperItem", items[0].Label);
+        Assert.Equal(75.50m, items[0].Amount);
+        Assert.Null(items[0].Note);
+
+        var countDb = conn.CreateSqlBuilder();
+        countDb.Entity<SmokeItem>(out var sc);
+        var count = await conn.ExecuteScalarAsync<int>(countDb.Append($$"""SELECT COUNT(*) FROM {{sc}}""").Build());
+        Assert.Equal(1, count);
+    }
+
+    [Fact]
+    public async Task Dapper_StoredProcedure_Outputs_And_InputOutput()
+    {
+        Fixture.ResetDatabase();
+        Fixture.ExecuteSetupSql(SmokeItemsTableDdl);
+        SetupStoredProcedures();
+
+        var conn = GetLiveConnection();
+
+        if (!SupportsStoredProcedures)
+        {
+            var errDb = conn.CreateSqlBuilder();
+            var outS = errDb.Out<string>(size: 50);
+            var outT = errDb.Out<decimal>(precision: 18, scale: 2);
+            Assert.Throws<SqlDialectException>(() =>
+                errDb.Append($"CALL get_order_summary({1}, {outS}, {outT})").Build());
+            return;
+        }
+
+        // OUT parameters
+        var outDb = conn.CreateSqlBuilder();
+        var outStatus = outDb.Out<string>(size: 50);
+        var outTotal = outDb.Out<decimal>(precision: 18, scale: 2);
+        var callOut = outDb.Append($"CALL get_order_summary({1}, {outStatus}, {outTotal})").Build();
+
+        await conn.ExecuteAsync(callOut);
+        Assert.Equal("Shipped", outStatus.Value);
+        Assert.Equal(149.95m, outTotal.Value);
+
+        // INOUT parameter
+        if (SupportsInputOutputProcedures)
+        {
+            var inOutDb = conn.CreateSqlBuilder();
+            var inOutTotal = inOutDb.InOut(100.00m, precision: 18, scale: 2);
+            var callInOut = inOutDb.Append($"CALL apply_discount({1}, {inOutTotal})").Build();
+
+            await conn.ExecuteAsync(callInOut);
+            Assert.Equal(85.00m, inOutTotal.Value);
+        }
+        else
+        {
+            var inOutDb = conn.CreateSqlBuilder();
+            var inOutTotal = inOutDb.InOut(100.00m, precision: 18, scale: 2);
+            Assert.Throws<SqlDialectException>(() =>
+                inOutDb.Append($"CALL apply_discount({1}, {inOutTotal})").Build());
+        }
+    }
+}

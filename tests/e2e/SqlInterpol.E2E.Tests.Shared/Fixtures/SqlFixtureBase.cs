@@ -42,6 +42,15 @@ public abstract class SqlFixtureBase : IAsyncLifetime
     public abstract void ResetDatabase();
 
     /// <summary>
+    /// Executes a dialect-native DDL/seed script directly using the fixture's script executor.
+    /// </summary>
+    public void ExecuteSetupSql(string sql)
+    {
+        EnsureConnectionOpen();
+        ExecuteSql(sql);
+    }
+
+    /// <summary>
     /// Opens and verifies the live database connection, retrying until <see cref="ConnectionTimeout"/> elapses.
     /// </summary>
     public virtual async Task InitializeAsync()

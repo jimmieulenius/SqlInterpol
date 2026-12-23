@@ -14,7 +14,8 @@ public class MySqlFixture : SqlFixtureBase
     static MySqlFixture()
     {
         SqlInterpol.AdoNet.SqlInterpolAdoNetExtensions.BinderStrategyResolvers.Add(
-            static commandType => typeof(MySqlCommand).IsAssignableFrom(commandType)
+            static commandType => typeof(MySqlCommand).IsAssignableFrom(commandType) ||
+                                  commandType.Name == "MySqlCommand"
                 ? MySqlParameterBinderStrategy.Instance
                 : null);
     }

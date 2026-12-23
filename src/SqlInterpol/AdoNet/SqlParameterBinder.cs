@@ -148,7 +148,17 @@ public static class SqlParameterBinder
     /// </summary>
     public static void ReadOutputParameters(
         SqlQueryParameterCollection collection,
-        DbParameter[] dbParameters)
+        DbParameter[] dbParameters) =>
+        ReadOutputParameters(collection, dbParameters, strategy: null);
+
+    /// <summary>
+    /// Copies database-returned output parameter values from an already-materialized <see cref="DbParameter"/> array,
+    /// applying optional <see cref="IParameterBinderStrategy.NormalizeOutputValue"/> unwrapping.
+    /// </summary>
+    public static void ReadOutputParameters(
+        SqlQueryParameterCollection collection,
+        DbParameter[] dbParameters,
+        IParameterBinderStrategy? strategy)
     {
         var span = collection.AsSpan();
         for (int i = 0; i < span.Length && i < dbParameters.Length; i++)
@@ -156,7 +166,9 @@ public static class SqlParameterBinder
             ref readonly var p = ref span[i];
             if (p.IsOutput)
             {
-                p.SetOutputValue(dbParameters[i].Value);
+                var raw = dbParameters[i].Value;
+                if (strategy is not null) raw = strategy.NormalizeOutputValue(raw);
+                p.SetOutputValue(raw);
             }
         }
     }

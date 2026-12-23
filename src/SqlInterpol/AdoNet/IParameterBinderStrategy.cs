@@ -32,6 +32,17 @@ public interface IParameterBinderStrategy
     void PopulateOutputParameters(DbCommand command, SqlQueryParameterCollection parameters, int bindStartIndex) { }
 
     /// <summary>
+    /// Optional post-execution hook invoked when outputs are read from a detached <see cref="DbParameter"/> array
+    /// (for example, EF Core <c>ExecuteSqlRaw</c> where the underlying <see cref="DbCommand"/> has already been disposed).
+    /// </summary>
+    void PopulateOutputParameters(
+        DbConnection connection,
+        DbTransaction? transaction,
+        CommandType commandType,
+        SqlQueryParameterCollection parameters,
+        DbParameter[] dbParameters) { }
+
+    /// <summary>
     /// Unwraps provider-specific output parameter value types (e.g. ODP.NET <c>OracleDecimal</c>, <c>OracleString</c>)
     /// into standard CLR values before conversion or inspection.
     /// </summary>

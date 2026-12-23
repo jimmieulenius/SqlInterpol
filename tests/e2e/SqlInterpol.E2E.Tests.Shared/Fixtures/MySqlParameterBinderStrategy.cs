@@ -7,9 +7,9 @@ using SqlInterpol.Dialects;
 namespace SqlInterpol.E2E.Tests.Shared.Fixtures;
 
 /// <summary>
-/// MySqlConnector parameter binder strategy for <see cref="CommandType.Text"/> execution:
-/// coerces wire <see cref="DbParameter.Direction"/> to <see cref="ParameterDirection.Input"/> (since MySqlConnector
-/// rejects non-input directions on text commands) and reads <c>@_si_*</c> session variables back into
+/// MySQL parameter binder strategy for <see cref="CommandType.Text"/> execution (compatible with both
+/// <c>MySqlConnector</c> and <c>MySql.Data</c>): coerces wire <see cref="DbParameter.Direction"/> to
+/// <see cref="ParameterDirection.Input"/> and reads <c>@_si_*</c> session variables back into
 /// output parameters immediately after execution.
 /// </summary>
 public sealed class MySqlParameterBinderStrategy : IParameterBinderStrategy
@@ -36,6 +36,42 @@ public sealed class MySqlParameterBinderStrategy : IParameterBinderStrategy
             return;
         }
 
+        PopulateSessionVariables(
+            connection,
+            command.Transaction,
+            parameters,
+            (paramOffset, value) => command.Parameters[bindStartIndex + paramOffset].Value = value);
+    }
+
+    public void PopulateOutputParameters(
+        DbConnection connection,
+        DbTransaction? transaction,
+        CommandType commandType,
+        SqlQueryParameterCollection parameters,
+        DbParameter[] dbParameters)
+    {
+        if (commandType != CommandType.Text || connection.State != ConnectionState.Open)
+        {
+            return;
+        }
+
+        PopulateSessionVariables(
+            connection,
+            transaction,
+            parameters,
+            (paramOffset, value) =>
+            {
+                if (paramOffset < dbParameters.Length)
+                    dbParameters[paramOffset].Value = value;
+            });
+    }
+
+    private static void PopulateSessionVariables(
+        DbConnection connection,
+        DbTransaction? transaction,
+        SqlQueryParameterCollection parameters,
+        Action<int, object> assignValue)
+    {
         var span = parameters.AsSpan();
         List<int>? outputIndices = null;
         StringBuilder? selectSql = null;
@@ -65,7 +101,7 @@ public sealed class MySqlParameterBinderStrategy : IParameterBinderStrategy
             return;
 
         using var readCmd = connection.CreateCommand();
-        readCmd.Transaction = command.Transaction;
+        readCmd.Transaction = transaction;
         readCmd.CommandText = selectSql.ToString();
 
         using var reader = readCmd.ExecuteReader();
@@ -75,8 +111,7 @@ public sealed class MySqlParameterBinderStrategy : IParameterBinderStrategy
         for (int ord = 0; ord < outputIndices.Count && ord < reader.FieldCount; ord++)
         {
             int paramOffset = outputIndices[ord];
-            command.Parameters[bindStartIndex + paramOffset].Value =
-                reader.IsDBNull(ord) ? DBNull.Value : reader.GetValue(ord);
+            assignValue(paramOffset, reader.IsDBNull(ord) ? DBNull.Value : reader.GetValue(ord));
         }
     }
 }

@@ -97,7 +97,7 @@ public partial class SqlSegmentPreprocessor
             return true;
         }
 
-        if (value != null && value.GetType().IsClass && value is not string && value is not ISqlFragment)
+        if (value != null && value.GetType().IsClass && value is not string && value is not byte[] && value is not ISqlFragment)
         {
             bool isIterable = value is IEnumerable && value is not byte[];
             bool isInsertContext = string.Equals(state.ActiveDmlKeyword, SqlKeyword.Insert.Value, StringComparison.OrdinalIgnoreCase) ||

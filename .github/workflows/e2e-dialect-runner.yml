@@ -35,7 +35,17 @@ jobs:
       - name: Run E2E Integration Tests
         env:
           RUN_E2E: 'true'
-        run: dotnet test tests/e2e/SqlInterpol.E2E.Tests --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
+        run: |
+          $projects = @(
+            'tests/e2e/SqlInterpol.E2E.Tests',
+            'tests/e2e/SqlInterpol.Dapper.E2E.Tests',
+            'tests/e2e/SqlInterpol.EntityFrameworkCore.E2E.Tests'
+          )
+          foreach ($project in $projects) {
+            Write-Host "=== Running $project (Category=${{ inputs.dialect }}) ===" -ForegroundColor Cyan
+            dotnet test $project --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
 
       - name: Dump Database Logs on Failure
         if: ${{ failure() && inputs.dialect != 'SqLite' }}

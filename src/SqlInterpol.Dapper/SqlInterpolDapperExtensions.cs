@@ -52,12 +52,15 @@ public static class SqlInterpolDapperExtensions
                         : type.GetProperty(columnName, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase)!));
     }
 
-    private static DynamicParameters? ToParametersOrNull(SqlQueryResult result) =>
-        result.Parameters.Count == 0 ? null : ToDynamicParameters(result);
+    private static SqlQueryDynamicParameters? ToBinderParametersOrNull(
+        SqlQueryResult result,
+        IDbConnection connection,
+        IDbTransaction? transaction) =>
+        result.Parameters.Count == 0 ? null : new SqlQueryDynamicParameters(result, connection, transaction);
 
     private static CommandDefinition ToCommandDefinition(
         SqlQueryResult result,
-        DynamicParameters? parameters,
+        object? parameters,
         IDbTransaction? transaction,
         int? commandTimeout,
         CommandType? commandType,
@@ -80,12 +83,12 @@ public static class SqlInterpolDapperExtensions
         CommandType? commandType = null,
         CancellationToken cancellationToken = default)
     {
-        var dapperParams = ToParametersOrNull(result);
+        var dapperParams = ToBinderParametersOrNull(result, connection, transaction);
         var cmd = ToCommandDefinition(result, dapperParams, transaction, commandTimeout, commandType, cancellationToken);
         if (dapperParams is null || !SqlParameterBinder.HasOutputParameters(result.Parameters))
             return connection.QueryAsync<T>(cmd);
 
-        return ExecuteAndReadOutputsAsync(connection.QueryAsync<T>(cmd), result, dapperParams);
+        return ExecuteAndEnsureOutputsAsync(connection.QueryAsync<T>(cmd), dapperParams);
     }
 
     public static Task<T?> QueryFirstOrDefaultAsync<T>(
@@ -96,12 +99,12 @@ public static class SqlInterpolDapperExtensions
         CommandType? commandType = null,
         CancellationToken cancellationToken = default)
     {
-        var dapperParams = ToParametersOrNull(result);
+        var dapperParams = ToBinderParametersOrNull(result, connection, transaction);
         var cmd = ToCommandDefinition(result, dapperParams, transaction, commandTimeout, commandType, cancellationToken);
         if (dapperParams is null || !SqlParameterBinder.HasOutputParameters(result.Parameters))
             return connection.QueryFirstOrDefaultAsync<T?>(cmd);
 
-        return ExecuteAndReadOutputsAsync(connection.QueryFirstOrDefaultAsync<T?>(cmd), result, dapperParams);
+        return ExecuteAndEnsureOutputsAsync(connection.QueryFirstOrDefaultAsync<T?>(cmd), dapperParams);
     }
 
     public static Task<T> QuerySingleAsync<T>(
@@ -112,12 +115,12 @@ public static class SqlInterpolDapperExtensions
         CommandType? commandType = null,
         CancellationToken cancellationToken = default)
     {
-        var dapperParams = ToParametersOrNull(result);
+        var dapperParams = ToBinderParametersOrNull(result, connection, transaction);
         var cmd = ToCommandDefinition(result, dapperParams, transaction, commandTimeout, commandType, cancellationToken);
         if (dapperParams is null || !SqlParameterBinder.HasOutputParameters(result.Parameters))
             return connection.QuerySingleAsync<T>(cmd);
 
-        return ExecuteAndReadOutputsAsync(connection.QuerySingleAsync<T>(cmd), result, dapperParams);
+        return ExecuteAndEnsureOutputsAsync(connection.QuerySingleAsync<T>(cmd), dapperParams);
     }
 
     public static Task<T?> QuerySingleOrDefaultAsync<T>(
@@ -128,12 +131,12 @@ public static class SqlInterpolDapperExtensions
         CommandType? commandType = null,
         CancellationToken cancellationToken = default)
     {
-        var dapperParams = ToParametersOrNull(result);
+        var dapperParams = ToBinderParametersOrNull(result, connection, transaction);
         var cmd = ToCommandDefinition(result, dapperParams, transaction, commandTimeout, commandType, cancellationToken);
         if (dapperParams is null || !SqlParameterBinder.HasOutputParameters(result.Parameters))
             return connection.QuerySingleOrDefaultAsync<T?>(cmd);
 
-        return ExecuteAndReadOutputsAsync(connection.QuerySingleOrDefaultAsync<T?>(cmd), result, dapperParams);
+        return ExecuteAndEnsureOutputsAsync(connection.QuerySingleOrDefaultAsync<T?>(cmd), dapperParams);
     }
 
     public static Task<int> ExecuteAsync(
@@ -144,12 +147,12 @@ public static class SqlInterpolDapperExtensions
         CommandType? commandType = null,
         CancellationToken cancellationToken = default)
     {
-        var dapperParams = ToParametersOrNull(result);
+        var dapperParams = ToBinderParametersOrNull(result, connection, transaction);
         var cmd = ToCommandDefinition(result, dapperParams, transaction, commandTimeout, commandType, cancellationToken);
         if (dapperParams is null || !SqlParameterBinder.HasOutputParameters(result.Parameters))
             return connection.ExecuteAsync(cmd);
 
-        return ExecuteAndReadOutputsAsync(connection.ExecuteAsync(cmd), result, dapperParams);
+        return ExecuteAndEnsureOutputsAsync(connection.ExecuteAsync(cmd), dapperParams);
     }
 
     public static Task<T?> ExecuteScalarAsync<T>(
@@ -160,12 +163,12 @@ public static class SqlInterpolDapperExtensions
         CommandType? commandType = null,
         CancellationToken cancellationToken = default)
     {
-        var dapperParams = ToParametersOrNull(result);
+        var dapperParams = ToBinderParametersOrNull(result, connection, transaction);
         var cmd = ToCommandDefinition(result, dapperParams, transaction, commandTimeout, commandType, cancellationToken);
         if (dapperParams is null || !SqlParameterBinder.HasOutputParameters(result.Parameters))
             return connection.ExecuteScalarAsync<T?>(cmd);
 
-        return ExecuteAndReadOutputsAsync(connection.ExecuteScalarAsync<T?>(cmd), result, dapperParams);
+        return ExecuteAndEnsureOutputsAsync(connection.ExecuteScalarAsync<T?>(cmd), dapperParams);
     }
 
     public static SqlMapper.GridReader QueryMultiple(
@@ -177,7 +180,7 @@ public static class SqlInterpolDapperExtensions
     {
         return connection.QueryMultiple(
             result.Sql,
-            ToParametersOrNull(result),
+            ToBinderParametersOrNull(result, connection, transaction),
             transaction,
             commandTimeout,
             commandType);
@@ -192,7 +195,7 @@ public static class SqlInterpolDapperExtensions
         CancellationToken cancellationToken = default)
     {
         return connection.QueryMultipleAsync(
-            ToCommandDefinition(result, ToParametersOrNull(result), transaction, commandTimeout, commandType, cancellationToken));
+            ToCommandDefinition(result, ToBinderParametersOrNull(result, connection, transaction), transaction, commandTimeout, commandType, cancellationToken));
     }
 
     // ── Sync Execution Overloads ───────────────────────────────────────────────
@@ -205,10 +208,10 @@ public static class SqlInterpolDapperExtensions
         int? commandTimeout = null,
         CommandType? commandType = null)
     {
-        var dapperParams = ToParametersOrNull(result);
+        var dapperParams = ToBinderParametersOrNull(result, connection, transaction);
         var rows = connection.Query<T>(result.Sql, dapperParams, transaction, buffered, commandTimeout, commandType);
         if (buffered && dapperParams is not null && SqlParameterBinder.HasOutputParameters(result.Parameters))
-            result.ReadOutputParameters(dapperParams);
+            dapperParams.EnsureOutputsRead();
         return rows;
     }
 
@@ -219,10 +222,10 @@ public static class SqlInterpolDapperExtensions
         int? commandTimeout = null,
         CommandType? commandType = null)
     {
-        var dapperParams = ToParametersOrNull(result);
+        var dapperParams = ToBinderParametersOrNull(result, connection, transaction);
         var row = connection.QueryFirstOrDefault<T>(result.Sql, dapperParams, transaction, commandTimeout, commandType);
         if (dapperParams is not null && SqlParameterBinder.HasOutputParameters(result.Parameters))
-            result.ReadOutputParameters(dapperParams);
+            dapperParams.EnsureOutputsRead();
         return row;
     }
 
@@ -233,10 +236,10 @@ public static class SqlInterpolDapperExtensions
         int? commandTimeout = null,
         CommandType? commandType = null)
     {
-        var dapperParams = ToParametersOrNull(result);
+        var dapperParams = ToBinderParametersOrNull(result, connection, transaction);
         var row = connection.QuerySingle<T>(result.Sql, dapperParams, transaction, commandTimeout, commandType);
         if (dapperParams is not null && SqlParameterBinder.HasOutputParameters(result.Parameters))
-            result.ReadOutputParameters(dapperParams);
+            dapperParams.EnsureOutputsRead();
         return row;
     }
 
@@ -247,10 +250,10 @@ public static class SqlInterpolDapperExtensions
         int? commandTimeout = null,
         CommandType? commandType = null)
     {
-        var dapperParams = ToParametersOrNull(result);
+        var dapperParams = ToBinderParametersOrNull(result, connection, transaction);
         var row = connection.QuerySingleOrDefault<T>(result.Sql, dapperParams, transaction, commandTimeout, commandType);
         if (dapperParams is not null && SqlParameterBinder.HasOutputParameters(result.Parameters))
-            result.ReadOutputParameters(dapperParams);
+            dapperParams.EnsureOutputsRead();
         return row;
     }
 
@@ -261,10 +264,10 @@ public static class SqlInterpolDapperExtensions
         int? commandTimeout = null,
         CommandType? commandType = null)
     {
-        var dapperParams = ToParametersOrNull(result);
+        var dapperParams = ToBinderParametersOrNull(result, connection, transaction);
         var affected = connection.Execute(result.Sql, dapperParams, transaction, commandTimeout, commandType);
         if (dapperParams is not null && SqlParameterBinder.HasOutputParameters(result.Parameters))
-            result.ReadOutputParameters(dapperParams);
+            dapperParams.EnsureOutputsRead();
         return affected;
     }
 
@@ -275,10 +278,10 @@ public static class SqlInterpolDapperExtensions
         int? commandTimeout = null,
         CommandType? commandType = null)
     {
-        var dapperParams = ToParametersOrNull(result);
+        var dapperParams = ToBinderParametersOrNull(result, connection, transaction);
         var scalar = connection.ExecuteScalar<T?>(result.Sql, dapperParams, transaction, commandTimeout, commandType);
         if (dapperParams is not null && SqlParameterBinder.HasOutputParameters(result.Parameters))
-            result.ReadOutputParameters(dapperParams);
+            dapperParams.EnsureOutputsRead();
         return scalar;
     }
 
@@ -326,13 +329,12 @@ public static class SqlInterpolDapperExtensions
         }
     }
 
-    private static async Task<TResult> ExecuteAndReadOutputsAsync<TResult>(
+    private static async Task<TResult> ExecuteAndEnsureOutputsAsync<TResult>(
         Task<TResult> operation,
-        SqlQueryResult result,
-        DynamicParameters dapperParams)
+        SqlQueryDynamicParameters dapperParams)
     {
         var value = await operation.ConfigureAwait(false);
-        result.ReadOutputParameters(dapperParams);
+        dapperParams.EnsureOutputsRead();
         return value;
     }
 }
