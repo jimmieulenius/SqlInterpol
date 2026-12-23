@@ -9,6 +9,10 @@ on:
         default: ''
         type: string
 
+permissions:
+  contents: read
+  actions: read
+
 defaults:
   run:
     shell: pwsh
@@ -59,4 +63,6 @@ jobs:
       - name: Evaluate E2E Results
         env:
           NEEDS_JSON: ${{ toJson(needs) }}
+          MATRIX_JSON: ${{ needs.prepare-matrix.outputs.dialects }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: .github/scripts/Test-E2EDatabaseGatekeeper.ps1
