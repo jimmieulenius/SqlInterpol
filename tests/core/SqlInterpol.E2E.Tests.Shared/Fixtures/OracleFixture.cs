@@ -88,11 +88,11 @@ public class OracleFixture : SqlFixtureBase
 
         if (Connection is OracleConnection oracleConnection)
         {
-            await EnsureAppUserPrivilegesAsync(oracleConnection).ConfigureAwait(false);
+            await EnsureAppUserPrivilegesAsync(oracleConnection, ConnectionString).ConfigureAwait(false);
         }
     }
 
-    private static async Task EnsureAppUserPrivilegesAsync(OracleConnection appConnection)
+    private static async Task EnsureAppUserPrivilegesAsync(OracleConnection appConnection, string connectionString)
     {
         bool hasActiveDbaRole;
         await using (var checkActiveCmd = appConnection.CreateCommand())
@@ -116,12 +116,32 @@ public class OracleFixture : SqlFixtureBase
 
             if (!hasGrantedDbaRole)
             {
-                var sysCs = $"Data Source=localhost:1521/FREEPDB1;User Id=sys;Password={SqlFixtureConfig.DbPassword};DBA Privilege=SYSDBA;Pooling=false;";
-                await using var sysConn = new OracleConnection(sysCs) { KeepAlive = true };
+                var appCsb = new OracleConnectionStringBuilder(connectionString);
+                var dataSource = string.IsNullOrWhiteSpace(appCsb.DataSource)
+                    ? "localhost:1521/FREEPDB1"
+                    : appCsb.DataSource;
+
+                var sysCsb = new OracleConnectionStringBuilder
+                {
+                    DataSource = dataSource,
+                    UserID = "sys",
+                    Password = SqlFixtureConfig.DbPassword,
+                    DBAPrivilege = "SYSDBA",
+                    Pooling = false
+                };
+
+                var rawUser = string.IsNullOrWhiteSpace(appCsb.UserID)
+                    ? "SQLINTERPOL_USER"
+                    : appCsb.UserID.Trim();
+                var grantTarget = rawUser.StartsWith('"') && rawUser.EndsWith('"') && rawUser.Length >= 2
+                    ? rawUser
+                    : $"\"{rawUser.ToUpperInvariant().Replace("\"", "\"\"")}\"";
+
+                await using var sysConn = new OracleConnection(sysCsb.ConnectionString) { KeepAlive = true };
                 await sysConn.OpenAsync().ConfigureAwait(false);
 
                 await using var grantCmd = sysConn.CreateCommand();
-                grantCmd.CommandText = "GRANT DBA TO SQLINTERPOL_USER";
+                grantCmd.CommandText = $"GRANT DBA TO {grantTarget}";
                 await grantCmd.ExecuteNonQueryAsync().ConfigureAwait(false);
                 await sysConn.CloseAsync().ConfigureAwait(false);
             }
