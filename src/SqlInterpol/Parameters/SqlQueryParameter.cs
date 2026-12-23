@@ -10,7 +10,7 @@ public readonly struct SqlQueryParameter
 {
     private readonly SqlQueryParameterMetadata? _metadata;
 
-    /// <summary>Gets the dialect-prefixed parameter name as it appears in the SQL text (e.g. <c>@p0</c>, <c>:0</c>).</summary>
+    /// <summary>Gets the dialect-prefixed parameter name as it appears in the SQL text (e.g. <c>@p0</c>, <c>:p0</c>).</summary>
     public string Name { get; }
 
     /// <summary>

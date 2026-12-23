@@ -111,7 +111,7 @@ Specifies the starting index for auto-generated parameter names (e.g., `0` produ
 
 ### `ParameterPrefixOverride`
 * **Type:** `string?`
-* **Default Fallback:** Dialect default (e.g., `"@"` for SQL Server, `":"` for Oracle)
+* **Default Fallback:** Dialect default (e.g., `"@p"` for SQL Server, `":p"` for Oracle)
 
 Overrides the active dialect's default parameter prefix character.
 
