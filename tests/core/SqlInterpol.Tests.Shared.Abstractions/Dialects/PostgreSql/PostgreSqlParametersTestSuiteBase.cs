@@ -54,7 +54,7 @@ public abstract partial class PostgreSqlParametersTestSuiteBase : IParametersTes
     )];
 
     public static TheoryData<SqlTestCase> InputAndOutputWrappersData => [new SqlTestCase(
-        expectedSql: ["CALL CreateOrder(@p0, @p1, @p2)"],
+        expectedSql: ["CALL CreateOrder(@p0, NULL, @p2)"],
         expectedParameters: ["SKU-01", null, 12.34m]
     )];
 

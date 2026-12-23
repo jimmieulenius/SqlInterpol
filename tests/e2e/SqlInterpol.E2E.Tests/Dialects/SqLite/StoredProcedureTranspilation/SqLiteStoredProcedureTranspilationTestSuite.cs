@@ -26,7 +26,9 @@ public partial class SqLiteStoredProcedureTranspilationTestSuite : SqLiteStoredP
     {
         SqlTestE2EConfig config = testName switch
         {
-            nameof(StoredProcedure_Call) => SqlTestE2EConfig.ExpectException,
+                        nameof(StoredProcedure_Call) => SqlTestE2EConfig.ExpectException,
+            nameof(StoredProcedure_Call_Output) => SqlTestE2EConfig.ExpectException,
+            nameof(StoredProcedure_Call_InputOutput) => SqlTestE2EConfig.ExpectException,
             _ => _fixture.Unmapped(testName)
         };
 

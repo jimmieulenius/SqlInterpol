@@ -1,3 +1,4 @@
+using System.Data;
 using System.Data.Common;
 
 namespace SqlInterpol.AdoNet;
@@ -17,6 +18,18 @@ public interface IParameterBinderStrategy
 
     /// <summary>Returns <see langword="true"/> to suppress inferred <see cref="System.Data.DbType"/> assignment for <paramref name="clrType"/>.</summary>
     bool ShouldSuppressDbType(Type clrType);
+
+    /// <summary>
+    /// Resolves the effective <see cref="ParameterDirection"/> assigned onto the provider <see cref="DbParameter"/>
+    /// for the active <paramref name="commandType"/>.
+    /// </summary>
+    ParameterDirection GetParameterDirection(ParameterDirection direction, CommandType commandType) => direction;
+
+    /// <summary>
+    /// Optional post-execution hook invoked before reading <see cref="DbParameter.Value"/> back into output handles
+    /// (for example, reading session variables populated by text-mode procedure calls).
+    /// </summary>
+    void PopulateOutputParameters(DbCommand command, SqlQueryParameterCollection parameters, int bindStartIndex) { }
 
     /// <summary>
     /// Unwraps provider-specific output parameter value types (e.g. ODP.NET <c>OracleDecimal</c>, <c>OracleString</c>)

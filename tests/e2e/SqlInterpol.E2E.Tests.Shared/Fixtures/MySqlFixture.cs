@@ -11,6 +11,14 @@ namespace SqlInterpol.E2E.Tests.Shared.Fixtures;
 /// </summary>
 public class MySqlFixture : SqlFixtureBase
 {
+    static MySqlFixture()
+    {
+        SqlInterpol.AdoNet.SqlInterpolAdoNetExtensions.BinderStrategyResolvers.Add(
+            static commandType => typeof(MySqlCommand).IsAssignableFrom(commandType)
+                ? MySqlParameterBinderStrategy.Instance
+                : null);
+    }
+
     protected override SqlDialectKind Dialect => SqlDialectKind.MySql;
 
     protected override IDbConnection CreateConnection() =>

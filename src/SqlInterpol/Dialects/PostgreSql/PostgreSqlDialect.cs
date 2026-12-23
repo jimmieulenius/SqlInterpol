@@ -97,4 +97,38 @@ public class PostgreSqlDialect : SqlDialectBase
 
         return base.RenderFragment(fragment, context);
     }
+
+    /// <inheritdoc />
+    protected override string RenderProcedureCall(SqlProcedureCallFragment fragment, ISqlContext context)
+    {
+        var proc = fragment.Procedure.ToSql(context).Trim();
+        var segs = fragment.Arguments.Segments;
+        if (segs.Count == 0)
+            return $"CALL {proc}()";
+
+        var renderer = context.Options?.Renderer ?? SqlInterpol.Pipeline.SqlSegmentRenderer.Instance;
+        var internalCtx = context as ISqlContextInternal;
+        var sb = new System.Text.StringBuilder();
+
+        for (int i = 0; i < segs.Count; i++)
+        {
+            var seg = segs[i];
+            var rendered = renderer.Render(context, seg, i, segs);
+
+            if (seg.Type == SqlSegmentType.Parameter &&
+                !string.IsNullOrEmpty(rendered) &&
+                internalCtx is not null &&
+                internalCtx.TryGetParameter(rendered, out var qp) &&
+                qp.Direction == System.Data.ParameterDirection.Output)
+            {
+                sb.Append("NULL");
+            }
+            else
+            {
+                sb.Append(rendered);
+            }
+        }
+
+        return $"CALL {proc}({sb})";
+    }
 }

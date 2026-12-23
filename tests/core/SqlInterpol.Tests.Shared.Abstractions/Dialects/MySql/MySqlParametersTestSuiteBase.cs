@@ -54,7 +54,7 @@ public abstract partial class MySqlParametersTestSuiteBase : IParametersTestSuit
     )];
 
     public static TheoryData<SqlTestCase> InputAndOutputWrappersData => [new SqlTestCase(
-        expectedSql: ["CALL CreateOrder(@p0, @p1, @p2)"],
+        expectedSql: ["SET @_si_p1 = NULL, @_si_p2 = @p2; CALL CreateOrder(@p0, @_si_p1, @_si_p2)"],
         expectedParameters: ["SKU-01", null, 12.34m]
     )];
 

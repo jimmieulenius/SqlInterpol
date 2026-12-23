@@ -9,4 +9,16 @@ internal static class StoredProcedureTranspilationExpectedData
         Columns = ["order_id", "status"],
         Data = [new { order_id = 1, status = "Active" }]
     };
+
+    public static SqlTestDbData OrderSummaryOutputs { get; } = new()
+    {
+        OutputParameters = ["Shipped", 149.95m]
+    };
+
+    public static SqlTestDbData DiscountedOrder { get; } = new()
+    {
+        Columns = ["order_id", "status"],
+        Data = [new { order_id = 1, status = "Discounted" }],
+        OutputParameters = [85.00m]
+    };
 }

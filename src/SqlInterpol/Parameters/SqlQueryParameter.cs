@@ -68,10 +68,18 @@ public readonly struct SqlQueryParameter
         _metadata = metadata;
     }
 
+    /// <summary>Gets a value indicating whether this parameter is bound to a strongly typed output handle.</summary>
+    public bool HasOutputTarget => _metadata?.OutputTarget is not null;
+
     /// <summary>
     /// Writes a database-returned value back into the bound output handle, if any.
     /// </summary>
     /// <param name="dbValue">The raw provider value returned by the ADO.NET parameter.</param>
     public void SetOutputValue(object? dbValue) =>
         _metadata?.OutputTarget?.SetDatabaseValue(dbValue is DBNull ? null : dbValue);
+
+    /// <summary>
+    /// Gets the converted CLR value currently stored in the bound output handle, if any.
+    /// </summary>
+    public object? GetOutputValue() => _metadata?.OutputTarget?.GetDatabaseValue();
 }

@@ -136,6 +136,17 @@ public sealed class SqlTestCaseAssert
 
             AssertJsonEquals(expectedDoc.RootElement, actualDoc.RootElement, "$");
         }
+
+        // Verify post-execution Output / InputOutput parameter values
+        if (_testCase.ExpectedData.OutputParametersJson != null)
+        {
+            Assert.NotNull(_testCase.ActualOutputParametersJson);
+
+            using var expectedOutDoc = JsonDocument.Parse(_testCase.ExpectedData.OutputParametersJson);
+            using var actualOutDoc = JsonDocument.Parse(_testCase.ActualOutputParametersJson!);
+
+            AssertJsonEquals(expectedOutDoc.RootElement, actualOutDoc.RootElement, "$outputParameters");
+        }
     }
 
     private static void AssertJsonEquals(JsonElement expected, JsonElement actual, string path)

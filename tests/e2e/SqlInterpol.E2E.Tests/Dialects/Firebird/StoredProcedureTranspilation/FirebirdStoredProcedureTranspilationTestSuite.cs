@@ -26,7 +26,9 @@ public partial class FirebirdStoredProcedureTranspilationTestSuite : FirebirdSto
     {
         SqlTestE2EConfig config = testName switch
         {
-            nameof(StoredProcedure_Call) => new(SqlScriptExecute.None, StoredProcedureTranspilationExpectedData.LoggedOrder, SqlScriptExecute.Verify("VerifyProcLog")),
+                        nameof(StoredProcedure_Call) => new(SqlScriptExecute.None, StoredProcedureTranspilationExpectedData.LoggedOrder, SqlScriptExecute.Verify("VerifyProcLog")),
+            nameof(StoredProcedure_Call_Output) => new(SqlScriptExecute.None, StoredProcedureTranspilationExpectedData.OrderSummaryOutputs),
+            nameof(StoredProcedure_Call_InputOutput) => SqlTestE2EConfig.ExpectException,
             _ => _fixture.Unmapped(testName)
         };
 

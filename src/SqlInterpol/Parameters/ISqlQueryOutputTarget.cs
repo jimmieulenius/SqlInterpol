@@ -10,4 +10,9 @@ internal interface ISqlQueryOutputTarget
     /// </summary>
     /// <param name="rawValue">The raw provider value, or <see langword="null"/> when the database returned NULL.</param>
     void SetDatabaseValue(object? rawValue);
+
+    /// <summary>
+    /// Reads the current converted CLR value stored in the output handle.
+    /// </summary>
+    object? GetDatabaseValue();
 }

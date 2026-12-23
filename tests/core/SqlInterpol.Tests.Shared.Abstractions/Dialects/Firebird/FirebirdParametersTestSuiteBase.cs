@@ -53,10 +53,7 @@ public abstract partial class FirebirdParametersTestSuiteBase : IParametersTestS
         expectedParameters: [42]
     )];
 
-    public static TheoryData<SqlTestCase> InputAndOutputWrappersData => [new SqlTestCase(
-        expectedSql: ["EXECUTE PROCEDURE CreateOrder(@p0, @p1, @p2)"],
-        expectedParameters: ["SKU-01", null, 12.34m]
-    )];
+    public static TheoryData<SqlTestCase> InputAndOutputWrappersData => [new SqlTestCase(typeof(SqlDialectException))];
 
     public static TheoryData<SqlTestCase> ParameterNameCacheData => [new SqlTestCase(
         expectedSql: ["@p128"]

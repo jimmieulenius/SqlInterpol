@@ -9,8 +9,7 @@ public abstract partial class SqLiteStoredProcedureTranspilationTestSuiteBase : 
 {
     public virtual SqlBuilder CreateBuilder(SqlInterpolOptions? options = null) => SqlBuilder.SqLite(options);
 
-    public static TheoryData<SqlTestCase> CallData => new()
-    {
-        new SqlTestCase(typeof(SqlDialectException))
-    };
+    public static TheoryData<SqlTestCase> CallData => [new SqlTestCase(typeof(SqlDialectException))];
+    public static TheoryData<SqlTestCase> CallOutputData => [new SqlTestCase(typeof(SqlDialectException))];
+    public static TheoryData<SqlTestCase> CallInputOutputData => [new SqlTestCase(typeof(SqlDialectException))];
 }

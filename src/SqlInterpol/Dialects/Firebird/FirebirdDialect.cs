@@ -109,8 +109,127 @@ public partial class FirebirdDialect : SqlDialectBase
     protected override string RenderProcedureCall(SqlProcedureCallFragment fragment, ISqlContext context)
     {
         var proc = fragment.Procedure.ToSql(context).Trim();
-        var args = fragment.Arguments.ToSql(context).Trim();
-        return string.IsNullOrEmpty(args) ? $"EXECUTE PROCEDURE {proc}" : $"EXECUTE PROCEDURE {proc}({args})";
+        var segs = fragment.Arguments.Segments;
+        if (segs.Count == 0)
+            return $"EXECUTE PROCEDURE {proc}";
+
+        var internalCtx = context as ISqlContextInternal;
+        var renderer = context.Options?.Renderer ?? SqlInterpol.Pipeline.SqlSegmentRenderer.Instance;
+        var groups = SplitTopLevelArgumentGroups(segs);
+        var renderedInputs = new List<string>(groups.Count);
+
+        foreach (var group in groups)
+        {
+            bool hasNonWhitespace = false;
+            bool hasInputOrExpression = false;
+            bool hasPureOutput = false;
+
+            for (int i = 0; i < group.Count; i++)
+            {
+                var seg = group[i];
+                if (seg.Type == SqlSegmentType.Literal && seg.Value is string lit)
+                {
+                    if (!string.IsNullOrWhiteSpace(lit))
+                    {
+                        hasNonWhitespace = true;
+                        hasInputOrExpression = true;
+                    }
+                    continue;
+                }
+
+                hasNonWhitespace = true;
+                if (seg.Type == SqlSegmentType.Parameter &&
+                    internalCtx is not null)
+                {
+                    var paramKey = renderer.Render(context, seg, i, group);
+                    if (!string.IsNullOrEmpty(paramKey) && internalCtx.TryGetParameter(paramKey, out var qp))
+                    {
+                        if (qp.Direction == System.Data.ParameterDirection.InputOutput)
+                            throw new SqlDialectException(Kind.ToString(), "InputOutput procedure parameter");
+
+                        if (qp.IsOutput)
+                        {
+                            hasPureOutput = true;
+                            continue;
+                        }
+                    }
+                }
+
+                hasInputOrExpression = true;
+            }
+
+            if (!hasNonWhitespace || (hasPureOutput && !hasInputOrExpression))
+                continue;
+
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < group.Count; i++)
+            {
+                sb.Append(renderer.Render(context, group[i], i, group));
+            }
+
+            var argText = sb.ToString().Trim();
+            if (argText.Length > 0)
+                renderedInputs.Add(argText);
+        }
+
+        return renderedInputs.Count == 0
+            ? $"EXECUTE PROCEDURE {proc}"
+            : $"EXECUTE PROCEDURE {proc}({string.Join(", ", renderedInputs)})";
+    }
+
+    private static List<List<SqlSegment>> SplitTopLevelArgumentGroups(IReadOnlyList<SqlSegment> segments)
+    {
+        var groups = new List<List<SqlSegment>>(4);
+        var current = new List<SqlSegment>(2);
+        int depth = 0;
+        bool inString = false;
+
+        for (int i = 0; i < segments.Count; i++)
+        {
+            var seg = segments[i];
+            if (seg.Type != SqlSegmentType.Literal || seg.Value is not string text)
+            {
+                current.Add(seg);
+                continue;
+            }
+
+            int sliceStart = 0;
+            for (int j = 0; j < text.Length; j++)
+            {
+                char c = text[j];
+                if (inString)
+                {
+                    if (c == '\'')
+                    {
+                        if (j + 1 < text.Length && text[j + 1] == '\'') j++;
+                        else inString = false;
+                    }
+                    continue;
+                }
+
+                if (c == '\'') { inString = true; continue; }
+                if (c == '(') { depth++; continue; }
+                if (c == ')') { if (depth > 0) depth--; continue; }
+
+                if (c == ',' && depth == 0)
+                {
+                    if (j > sliceStart)
+                        current.Add(new SqlSegment(SqlSegmentType.Literal, text[sliceStart..j], seg.RenderMode, seg.Tags));
+
+                    groups.Add(current);
+                    current = new List<SqlSegment>(2);
+                    sliceStart = j + 1;
+                }
+            }
+
+            if (sliceStart < text.Length)
+                current.Add(new SqlSegment(SqlSegmentType.Literal, text[sliceStart..], seg.RenderMode, seg.Tags));
+        }
+
+        if (current.Count > 0)
+            groups.Add(current);
+
+        return groups;
     }
 
     /// <inheritdoc />

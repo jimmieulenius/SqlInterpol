@@ -137,4 +137,69 @@ public class MySqlDialect : SqlDialectBase
         // FIX: Appended ' AS {alias}' to correctly alias the table in the FROM clause
         return $"DELETE {alias} FROM {baseName} AS {alias}";
     }
+
+    /// <summary>
+    /// Computes the deterministic MySQL session variable name used to capture an <c>OUT</c> or <c>INOUT</c>
+    /// procedure parameter during text-mode <c>CALL</c> execution.
+    /// </summary>
+    public static string GetSessionOutputVariableName(string parameterName)
+    {
+        var span = parameterName.AsSpan().TrimStart(['@', ':', '$', '?']);
+        var sb = new System.Text.StringBuilder("@_si_", 5 + span.Length);
+        for (int i = 0; i < span.Length; i++)
+        {
+            char c = span[i];
+            sb.Append(char.IsLetterOrDigit(c) || c == '_' ? c : '_');
+        }
+        return sb.ToString();
+    }
+
+    /// <inheritdoc />
+    protected override string RenderProcedureCall(SqlProcedureCallFragment fragment, ISqlContext context)
+    {
+        var segs = fragment.Arguments.Segments;
+        var internalCtx = context as ISqlContextInternal;
+        if (segs.Count == 0 || internalCtx is null)
+            return base.RenderProcedureCall(fragment, context);
+
+        var renderer = context.Options?.Renderer ?? SqlSegmentRenderer.Instance;
+        var proc = fragment.Procedure.ToSql(context).Trim();
+        var argsBuilder = new System.Text.StringBuilder();
+        List<string>? setClauses = null;
+        HashSet<string>? seenVars = null;
+
+        for (int i = 0; i < segs.Count; i++)
+        {
+            var seg = segs[i];
+            var rendered = renderer.Render(context, seg, i, segs);
+
+            if (seg.Type == SqlSegmentType.Parameter &&
+                !string.IsNullOrEmpty(rendered) &&
+                internalCtx.TryGetParameter(rendered, out var qp) &&
+                qp.IsOutput)
+            {
+                var sessionVar = GetSessionOutputVariableName(qp.Name);
+                setClauses ??= new List<string>(2);
+                seenVars ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                if (seenVars.Add(sessionVar))
+                {
+                    setClauses.Add(qp.Direction == System.Data.ParameterDirection.InputOutput
+                        ? $"{sessionVar} = {rendered}"
+                        : $"{sessionVar} = NULL");
+                }
+
+                argsBuilder.Append(sessionVar);
+            }
+            else
+            {
+                argsBuilder.Append(rendered);
+            }
+        }
+
+        if (setClauses is null || setClauses.Count == 0)
+            return $"CALL {proc}({argsBuilder})";
+
+        return $"SET {string.Join(", ", setClauses)}; CALL {proc}({argsBuilder})";
+    }
 }

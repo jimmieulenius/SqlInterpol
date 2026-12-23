@@ -22,8 +22,8 @@ public class SqlProcedureCallRewriter : ISqlSegmentRewriter
     /// <inheritdoc />
     public IReadOnlyList<SqlSegment> Rewrite(IReadOnlyList<SqlSegment> segments, ISqlContext context)
     {
-        // Dialects with native ANSI CALL support pass through with zero allocations.
-        if (context.Dialect.SupportedFeatures.Contains(SqlFeature.Call))
+        // Dialects with native ANSI CALL support pass through with zero allocations when all arguments are Input-only.
+        if (context.Dialect.SupportedFeatures.Contains(SqlFeature.Call) && !HasOutputParameter(segments, context))
         {
             return segments;
         }
@@ -119,6 +119,26 @@ public class SqlProcedureCallRewriter : ISqlSegmentRewriter
             result.Add(segments[i]);
 
         return result;
+    }
+
+    private static bool HasOutputParameter(IReadOnlyList<SqlSegment> segments, ISqlContext context)
+    {
+        if (context is not ISqlContextInternal internalCtx)
+            return false;
+
+        for (int i = 0; i < segments.Count; i++)
+        {
+            var seg = segments[i];
+            if (seg.Type == SqlSegmentType.Parameter &&
+                seg.Value is string key &&
+                internalCtx.TryGetParameter(key, out var qp) &&
+                qp.IsOutput)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static int FindCallIndex(IReadOnlyList<SqlSegment> segments)

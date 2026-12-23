@@ -72,4 +72,6 @@ public sealed class SqlQueryOutputParameter<T> : ISqlQueryOutputTarget
 
         Value = SqlOutputConverter.ConvertFromDb<T>(raw);
     }
+
+    object? ISqlQueryOutputTarget.GetDatabaseValue() => Value;
 }

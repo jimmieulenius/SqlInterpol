@@ -69,7 +69,7 @@ public static class SqlParameterBinder
         var dbParam = command.CreateParameter();
         dbParam.ParameterName = strategy?.GetParameterName(parameter.Name) ?? parameter.Name;
         dbParam.Value = parameter.Value ?? DBNull.Value;
-        dbParam.Direction = parameter.Direction;
+        dbParam.Direction = strategy?.GetParameterDirection(parameter.Direction, command.CommandType) ?? parameter.Direction;
 
         var dbType = ResolveDbType(in parameter, strategy);
         if (dbType.HasValue)
@@ -129,6 +129,7 @@ public static class SqlParameterBinder
         IParameterBinderStrategy? strategy = null)
     {
         strategy ??= SqlInterpolAdoNetExtensions.ResolveBinderStrategy(command);
+        strategy?.PopulateOutputParameters(command, collection, bindStartIndex);
         var span = collection.AsSpan();
         for (int i = 0; i < span.Length; i++)
         {

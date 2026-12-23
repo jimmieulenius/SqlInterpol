@@ -51,6 +51,21 @@ public sealed class SqlTestDbData
         init => DataJson = value != null ? JsonSerializer.Serialize(value, SerializerOptions) : null;
     }
 
+    /// <summary>
+    /// Gets or initializes the JSON-serialized representation of expected post-execution output parameter values
+    /// (in declaration order of non-input parameters).
+    /// </summary>
+    public string? OutputParametersJson { get; init; }
+
+    /// <summary>
+    /// Sets the expected post-execution values for all non-input (<c>Output</c>, <c>InputOutput</c>, <c>ReturnValue</c>)
+    /// parameters in declaration order, serialized to JSON for xUnit cross-domain safety.
+    /// </summary>
+    public object?[]? OutputParameters
+    {
+        init => OutputParametersJson = value != null ? JsonSerializer.Serialize(value, SerializerOptions) : null;
+    }
+
     private static void ApplySqlSchemaConventions(JsonTypeInfo typeInfo)
     {
         if (typeInfo.Kind != JsonTypeInfoKind.Object)

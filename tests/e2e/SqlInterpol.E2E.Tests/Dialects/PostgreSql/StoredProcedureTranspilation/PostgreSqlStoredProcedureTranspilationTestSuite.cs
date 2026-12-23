@@ -26,7 +26,9 @@ public partial class PostgreSqlStoredProcedureTranspilationTestSuite : PostgreSq
     {
         SqlTestE2EConfig config = testName switch
         {
-            nameof(StoredProcedure_Call) => new(SqlScriptExecute.None, StoredProcedureTranspilationExpectedData.LoggedOrder, SqlScriptExecute.Verify("VerifyProcLog")),
+                        nameof(StoredProcedure_Call) => new(SqlScriptExecute.None, StoredProcedureTranspilationExpectedData.LoggedOrder, SqlScriptExecute.Verify("VerifyProcLog")),
+            nameof(StoredProcedure_Call_Output) => new(SqlScriptExecute.None, StoredProcedureTranspilationExpectedData.OrderSummaryOutputs),
+            nameof(StoredProcedure_Call_InputOutput) => new(SqlScriptExecute.None, StoredProcedureTranspilationExpectedData.DiscountedOrder, SqlScriptExecute.Verify("VerifyProcLog")),
             _ => _fixture.Unmapped(testName)
         };
 
