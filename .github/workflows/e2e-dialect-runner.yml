@@ -54,19 +54,47 @@ jobs:
         if: ${{ !cancelled() && steps.build-e2e.outcome == 'success' && (inputs.dialect == 'SqLite' || steps.boot-db.outcome == 'success') }}
         env:
           RUN_E2E: 'true'
-        run: dotnet test tests/core/SqlInterpol.E2E.Tests --configuration Release --no-build --nologo --logger "console;verbosity=normal" --blame-hang-timeout 2m --blame-hang-dump-type none --results-directory TestResults/Core --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
+        run: dotnet test tests/core/SqlInterpol.E2E.Tests --configuration Release --no-build --nologo --logger "console;verbosity=normal" --logger "trx;LogFileName=e2e-${{ inputs.dialect }}-core.trx" --blame-hang-timeout 2m --blame-hang-dump-type none --results-directory TestResults/Core --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
 
       - name: Run Dapper E2E Tests
         if: ${{ !cancelled() && steps.build-e2e.outcome == 'success' && (inputs.dialect == 'SqLite' || steps.boot-db.outcome == 'success') }}
         env:
           RUN_E2E: 'true'
-        run: dotnet test tests/integrations/SqlInterpol.Dapper.E2E.Tests --configuration Release --no-build --nologo --logger "console;verbosity=normal" --blame-hang-timeout 2m --blame-hang-dump-type none --results-directory TestResults/Dapper --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
+        run: dotnet test tests/integrations/SqlInterpol.Dapper.E2E.Tests --configuration Release --no-build --nologo --logger "console;verbosity=normal" --logger "trx;LogFileName=e2e-${{ inputs.dialect }}-dapper.trx" --blame-hang-timeout 2m --blame-hang-dump-type none --results-directory TestResults/Dapper --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
 
       - name: Run EF Core E2E Tests
         if: ${{ !cancelled() && steps.build-e2e.outcome == 'success' && (inputs.dialect == 'SqLite' || steps.boot-db.outcome == 'success') }}
         env:
           RUN_E2E: 'true'
-        run: dotnet test tests/integrations/SqlInterpol.EntityFrameworkCore.E2E.Tests --configuration Release --no-build --nologo --logger "console;verbosity=normal" --blame-hang-timeout 2m --blame-hang-dump-type none --results-directory TestResults/EFCore --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
+        run: dotnet test tests/integrations/SqlInterpol.EntityFrameworkCore.E2E.Tests --configuration Release --no-build --nologo --logger "console;verbosity=normal" --logger "trx;LogFileName=e2e-${{ inputs.dialect }}-efcore.trx" --blame-hang-timeout 2m --blame-hang-dump-type none --results-directory TestResults/EFCore --filter "Category=${{ inputs.dialect }}" -- RunConfiguration.TreatNoTestsAsError=true
+
+      - name: Publish TRX Test Summary
+        if: always()
+        run: |
+          if (-not (Test-Path -LiteralPath 'TestResults') -or [string]::IsNullOrWhiteSpace($env:GITHUB_STEP_SUMMARY)) { exit 0 }
+          $trxFiles = @(Get-ChildItem -Path 'TestResults' -Recurse -Filter '*.trx' -File -ErrorAction SilentlyContinue | Sort-Object Name)
+          if ($trxFiles.Count -eq 0) { exit 0 }
+
+          $lines = [System.Collections.Generic.List[string]]::new()
+          $lines.Add("### ${{ inputs.dialect }} TRX Results")
+          $lines.Add("")
+          $lines.Add("| Artifact | Passed | Failed | Skipped | Total | Outcome |")
+          $lines.Add("| :--- | ---: | ---: | ---: | ---: | :--- |")
+
+          foreach ($trx in $trxFiles) {
+              [xml]$doc = Get-Content -LiteralPath $trx.FullName -Raw
+              $summaryNode = $doc.TestRun.ResultSummary
+              $counters = $summaryNode.Counters
+              $total   = [int]($counters.total ?? 0)
+              $passed  = [int]($counters.passed ?? 0)
+              $failed  = [int]($counters.failed ?? 0) + [int]($counters.error ?? 0) + [int]($counters.timeout ?? 0) + [int]($counters.aborted ?? 0)
+              $skipped = [Math]::Max(0, $total - [int]($counters.executed ?? 0))
+              $outcome = [string]($summaryNode.outcome ?? 'Unknown')
+              $lines.Add("| ``$($trx.Name)`` | $passed | $failed | $skipped | $total | **$outcome** |")
+          }
+
+          $lines.Add("")
+          $lines | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
 
       - name: Dump Blame Sequence & Database Logs on Failure
         if: ${{ (failure() || cancelled()) && (inputs.dialect == 'SqLite' || steps.boot-db.outcome != 'skipped') }}
@@ -80,6 +108,17 @@ jobs:
           if ('${{ inputs.dialect }}' -ne 'SqLite') {
               docker compose -f docker-compose.e2e.yml logs --tail=200 ${{ inputs.dialect }}
           }
+
+      - name: Upload TRX & Blame Artifacts on Failure
+        if: ${{ failure() || cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-${{ inputs.dialect }}-trx
+          path: |
+            TestResults/**/*.trx
+            TestResults/**/*Sequence*.xml
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Teardown Database
         if: ${{ always() && inputs.dialect != 'SqLite' && steps.boot-db.outcome != 'skipped' }}

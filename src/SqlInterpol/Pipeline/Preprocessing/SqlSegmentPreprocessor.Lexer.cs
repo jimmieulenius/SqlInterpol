@@ -42,7 +42,7 @@ public partial class SqlSegmentPreprocessor
             // ====================================================================
             // NATIVE STRING CONCATENATION '||'
             // ====================================================================
-            if (c == '|' && j + 1 < text.Length && text[j + 1] == '|')
+            if (transpilation && c == '|' && j + 1 < text.Length && text[j + 1] == '|')
             {
                 if (j > lastSplitIdx) state.Refined.Add(new SqlSegment(SqlSegmentType.Literal, text[lastSplitIdx..j], segment.RenderMode, segment.Tags));
                 state.Refined.Add(new SqlSegment(SqlSegmentType.Literal, "||", null, SqlSegmentTag.Single(SqlSegmentTag.ConcatOperator)));
@@ -91,8 +91,8 @@ public partial class SqlSegmentPreprocessor
                 // ====================================================================
                 // NATIVE BOOLEAN TRANSPILATION
                 // ====================================================================
-                else if (MatchKeyword(span, "TRUE"))                      { matchedWord = "TRUE";                    targetTag = SqlSegmentTag.TrueKeyword; }
-                else if (MatchKeyword(span, "FALSE"))                     { matchedWord = "FALSE";                   targetTag = SqlSegmentTag.FalseKeyword; }
+                else if (transpilation && MatchKeyword(span, "TRUE"))     { matchedWord = "TRUE";                    targetTag = SqlSegmentTag.TrueKeyword; }
+                else if (transpilation && MatchKeyword(span, "FALSE"))    { matchedWord = "FALSE";                   targetTag = SqlSegmentTag.FalseKeyword; }
 
                 else if (transpilation && MatchKeyword(span, SqlKeyword.Limit.Value))      { matchedWord = SqlKeyword.Limit.Value;    targetTag = SqlSegmentTag.Paging; }
                 else if (transpilation && MatchKeyword(span, SqlKeyword.Returning.Value))  { matchedWord = SqlKeyword.Returning.Value;targetTag = SqlSegmentTag.ReturningKeyword; }

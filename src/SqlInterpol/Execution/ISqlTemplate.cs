@@ -10,7 +10,7 @@ public interface ISqlTemplate
 {
     /// <summary>
     /// Renders the template into a raw SQL string, injecting extracted arguments directly
-    /// into the provided SQL context's parameter dictionary.
+    /// into the provided SQL context's parameter collection.
     /// </summary>
     /// <param name="context">The active builder context to generate parameter keys for.</param>
     /// <param name="arguments">The input payload containing values to bind.</param>

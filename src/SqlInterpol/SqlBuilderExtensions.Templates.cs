@@ -9,7 +9,7 @@ public static partial class SqlBuilderExtensions
 {
     /// <summary>
     /// Appends a pre-compiled SQL template to the builder, rendering it immediately 
-    /// and binding its arguments natively into the global parameter dictionary.
+    /// and binding its arguments natively into the active parameter collection.
     /// </summary>
     /// <param name="builder">The builder instance.</param>
     /// <param name="template">The pre-compiled template to execute.</param>

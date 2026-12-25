@@ -1,4 +1,6 @@
 using System.Data;
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using SqlInterpol.AdoNet;
 using SqlInterpol.Infrastructure;
 
@@ -86,38 +88,81 @@ public static class SqlDialectFactory
     /// Attempts to resolve an <see cref="ISqlDialect"/> by walking the runtime type hierarchy of <paramref name="connection"/>
     /// so connection wrappers (MiniProfiler, OpenTelemetry, etc.) are handled transparently.
     /// </summary>
+    private static readonly string[] WrapperConnectionPropertyNames =
+    [
+        "InnerConnection",
+        "WrappedConnection",
+        "UnderlyingConnection"
+    ];
+
     public static ISqlDialect? TryResolveConnection(IDbConnection connection)
     {
         ArgumentNullException.ThrowIfNull(connection);
 
-        // 1. Check custom resolvers across the full type hierarchy first (lock-free snapshot)
         var factoryCustom = _connectionResolvers.Snapshot;
         var adoCustom = SqlInterpolAdoNetExtensions.ConnectionResolversSnapshot;
-        if (factoryCustom.Length > 0 || adoCustom.Length > 0)
-        {
-            for (var type = connection.GetType(); type != null && type != typeof(object); type = type.BaseType)
-            {
-                for (int i = 0; i < factoryCustom.Length; i++)
-                {
-                    if (factoryCustom[i](type) is { } customDialect)
-                        return customDialect;
-                }
 
-                for (int i = 0; i < adoCustom.Length; i++)
+        IDbConnection? current = connection;
+        for (int depth = 0; current is not null && depth < 8; depth++)
+        {
+            // 1. Check custom resolvers across the current connection's type hierarchy first
+            if (factoryCustom.Length > 0 || adoCustom.Length > 0)
+            {
+                for (var type = current.GetType(); type != null && type != typeof(object); type = type.BaseType)
                 {
-                    if (adoCustom[i](type) is { } customDialect)
-                        return customDialect;
+                    for (int i = 0; i < factoryCustom.Length; i++)
+                    {
+                        if (factoryCustom[i](type) is { } customDialect)
+                            return customDialect;
+                    }
+
+                    for (int i = 0; i < adoCustom.Length; i++)
+                    {
+                        if (adoCustom[i](type) is { } customDialect)
+                            return customDialect;
+                    }
                 }
             }
+
+            // 2. Check built-in connection type matchers across the current connection's type hierarchy
+            for (var type = current.GetType(); type != null && type != typeof(object); type = type.BaseType)
+            {
+                for (int i = 0; i < BuiltInDialects.Length; i++)
+                {
+                    if (BuiltInDialects[i].MatchesConnectionType(type))
+                        return BuiltInDialects[i].Dialect;
+                }
+            }
+
+            // 3. Unwrap decorator DbConnection wrappers (e.g. MiniProfiler / OpenTelemetry)
+            var next = TryGetWrappedConnection(current);
+            if (next is null || ReferenceEquals(next, current))
+                break;
+
+            current = next;
         }
 
-        // 2. Fall back to built-in connection type matchers
-        for (var type = connection.GetType(); type != null && type != typeof(object); type = type.BaseType)
+        return null;
+    }
+
+    [UnconditionalSuppressMessage(
+        "Trimming",
+        "IL2075",
+        Justification = "Best-effort reflection fallback for third-party DbConnection decorator wrappers; custom ConnectionResolvers remain AOT-safe.")]
+    private static IDbConnection? TryGetWrappedConnection(IDbConnection connection)
+    {
+        var type = connection.GetType();
+        for (int i = 0; i < WrapperConnectionPropertyNames.Length; i++)
         {
-            for (int i = 0; i < BuiltInDialects.Length; i++)
+            var prop = type.GetProperty(
+                WrapperConnectionPropertyNames[i],
+                BindingFlags.Public | BindingFlags.Instance);
+            if (prop is not null &&
+                prop.GetIndexParameters().Length == 0 &&
+                typeof(IDbConnection).IsAssignableFrom(prop.PropertyType) &&
+                prop.GetValue(connection) is IDbConnection inner)
             {
-                if (BuiltInDialects[i].MatchesConnectionType(type))
-                    return BuiltInDialects[i].Dialect;
+                return inner;
             }
         }
 

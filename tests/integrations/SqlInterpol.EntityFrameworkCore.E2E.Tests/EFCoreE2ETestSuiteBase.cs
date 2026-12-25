@@ -131,6 +131,29 @@ public abstract class EFCoreE2ETestSuiteBase
         Assert.Single(summaries);
         Assert.Equal(1, summaries[0].Id);
         Assert.Equal("EfItem", summaries[0].Label);
+
+        // 7. Unmapped scalar SqlQuery<int> + CancellationToken forwarding
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var scalarDb = context.CreateSqlBuilder();
+        scalarDb.Entity<SmokeItem>(out var sc);
+        var scalarQuery = scalarDb.Append($$"""
+            SELECT {{sc.Id}}
+            FROM {{sc}}
+            WHERE {{sc.Id}} = {{1}}
+            """).Build();
+        Assert.True(scalarDb.LastBuildWasAotIntercepted);
+
+        var scalarValues = await context.SqlQuery<int>(scalarQuery).ToListAsync(cts.Token);
+        Assert.Equal([1], scalarValues);
+
+        var noopUpdateDb = context.CreateSqlBuilder();
+        noopUpdateDb.Entity<SmokeItem>(out var su);
+        var noopUpdate = noopUpdateDb.Append($$"""
+            UPDATE {{su}}
+            SET {{su.Note:col}} = {{(string?)null}}
+            WHERE {{su.Id}} = {{1}}
+            """).Build();
+        Assert.Equal(1, await context.ExecuteSqlAsync(noopUpdate, cancellationToken: cts.Token));
     }
 
     [Fact]

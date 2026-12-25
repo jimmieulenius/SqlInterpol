@@ -55,6 +55,7 @@ public class SqlCoreSyntaxRewriter : ISqlSegmentRewriter
     /// <inheritdoc />
     public IReadOnlyList<SqlSegment> Rewrite(IReadOnlyList<SqlSegment> segments, ISqlContext context)
     {
+        bool transpile = context.Options.Value.CrossDialectSqlTranspilation;
         bool hasDelete = false, hasUpdate = false, hasDeleteAs = false, hasUpdateAs = false, hasFrom = false;
         bool needsRewrite = false;
 
@@ -77,8 +78,7 @@ public class SqlCoreSyntaxRewriter : ISqlSegmentRewriter
                     else if (tag == SqlSegmentTag.FromKeyword) hasFrom = true;
                     else if (tag == SqlSegmentTag.DeleteAsKeyword) { hasDeleteAs = true; needsRewrite = true; }
                     else if (tag == SqlSegmentTag.UpdateAsKeyword) { hasUpdateAs = true; needsRewrite = true; }
-                    else if (tag == SqlSegmentTag.OnConflictKeyword ||
-                             tag == SqlSegmentTag.DoUpdateSetKeyword ||
+                    else if ((transpile && (tag == SqlSegmentTag.OnConflictKeyword || tag == SqlSegmentTag.DoUpdateSetKeyword)) ||
                              tag == SqlSegmentTag.ForUpdateKeyword ||
                              tag == SqlSegmentTag.ForShareKeyword ||
                              tag == SqlSegmentTag.ExceptKeyword ||
@@ -91,7 +91,7 @@ public class SqlCoreSyntaxRewriter : ISqlSegmentRewriter
                 }
             }
 
-            if (!needsRewrite && s.Type == SqlSegmentType.Literal && s.Value is string lit &&
+            if (transpile && !needsRewrite && s.Type == SqlSegmentType.Literal && s.Value is string lit &&
                 (lit.Contains("ON CONFLICT", StringComparison.OrdinalIgnoreCase) ||
                  lit.Contains("DO UPDATE SET", StringComparison.OrdinalIgnoreCase)))
             {
@@ -153,7 +153,7 @@ public class SqlCoreSyntaxRewriter : ISqlSegmentRewriter
             var segment = segments[i];
             if (segment == null) continue;
             
-            if (segment.HasTag(SqlSegmentTag.OnConflictKeyword) || (segment.Type == SqlSegmentType.Literal && segment.Value is string s1 && s1.Contains("ON CONFLICT", StringComparison.OrdinalIgnoreCase)))
+            if (transpile && (segment.HasTag(SqlSegmentTag.OnConflictKeyword) || (segment.Type == SqlSegmentType.Literal && segment.Value is string s1 && s1.Contains("ON CONFLICT", StringComparison.OrdinalIgnoreCase))))
             {
                 if (segment.Value is string text)
                 {
@@ -163,7 +163,7 @@ public class SqlCoreSyntaxRewriter : ISqlSegmentRewriter
                     continue;
                 }
             }
-            else if (segment.HasTag(SqlSegmentTag.DoUpdateSetKeyword) || (segment.Type == SqlSegmentType.Literal && segment.Value is string s2 && s2.Contains("DO UPDATE SET", StringComparison.OrdinalIgnoreCase)))
+            else if (transpile && (segment.HasTag(SqlSegmentTag.DoUpdateSetKeyword) || (segment.Type == SqlSegmentType.Literal && segment.Value is string s2 && s2.Contains("DO UPDATE SET", StringComparison.OrdinalIgnoreCase))))
             {
                 if (segment.Value is string text)
                 {

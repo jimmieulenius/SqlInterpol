@@ -241,9 +241,21 @@ public partial class SqlBuilder : ISqlEntityRegistry
         var segments = new List<SqlSegment>();
         handler.TransferSegments(segments);
 
+        var capturedValues = new Queue<object?>(segments.Count);
+        for (int i = 0; i < segments.Count; i++)
+        {
+            var s = segments[i];
+            if (s.Type == SqlSegmentType.Unresolved &&
+                s.Value is not ISqlEntityBase and not ISqlDeclaration and not ISqlFragment)
+            {
+                capturedValues.Enqueue(s.Value);
+            }
+        }
+
+        int priorParamCount = Context.ParameterCount;
         var preprocessor = Context.Options.Preprocessor ?? SqlSegmentPreprocessor.Instance;
         var pipeline = new SqlPipeline(preprocessor, Context.Options.Rewriters);
-        
+
         var compiledSegments = pipeline.Process(segments, Context);
 
         var vsb = new ValueStringBuilder(stackalloc char[2048]);
@@ -255,16 +267,22 @@ public partial class SqlBuilder : ISqlEntityRegistry
             for (int i = 0; i < compiledSegments.Count; i++)
             {
                 var segment = compiledSegments[i];
-                
+
                 if (segment.Type == SqlSegmentType.Raw && segment.Value is SqlArgumentFragment argFrag)
                 {
                     vsb.Append($"{{{holeIndex++}}}");
                     templateArgs.Add(new SqlTemplateArgument(argFrag.Name));
                 }
-                else if (segment.Type == SqlSegmentType.Unresolved || segment.Type == SqlSegmentType.Parameter)
+                else if (segment.Type == SqlSegmentType.Unresolved)
                 {
                     vsb.Append($"{{{holeIndex++}}}");
                     templateArgs.Add(new SqlTemplateArgument(segment.Value));
+                }
+                else if (segment.Type == SqlSegmentType.Parameter)
+                {
+                    object? captured = capturedValues.Count > 0 ? capturedValues.Dequeue() : segment.Value;
+                    vsb.Append($"{{{holeIndex++}}}");
+                    templateArgs.Add(new SqlTemplateArgument(captured));
                 }
                 else
                 {
@@ -278,12 +296,14 @@ public partial class SqlBuilder : ISqlEntityRegistry
                 }
             }
 
-#pragma warning disable SQLIA10 
+#pragma warning disable SQLIA10
             return new SqlTemplate(vsb.ToString(), templateArgs.ToArray());
 #pragma warning restore SQLIA10
         }
         finally
         {
+            if (priorParamCount == 0 && Context.ParameterCount > 0)
+                Context.Reset();
             vsb.Dispose();
         }
     }

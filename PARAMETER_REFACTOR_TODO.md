@@ -98,11 +98,11 @@ Track progress across all phases of the `SqlQueryParameter` redesign. Update `[ 
 ---
 
 ## Phase 8 — Cleanup, Test Migration & Benchmarks
-- [ ] Remove legacy untyped `Dictionary` parameter members and dead helpers
-- [ ] Migrate remaining unit/E2E parameter assertions across test projects
+- [x] Remove legacy untyped `Dictionary` parameter members and dead helpers
+- [x] Migrate remaining unit/E2E parameter assertions across test projects
 - [ ] Verify allocation targets in `benchmarks/`:
   - [ ] 0-parameter query: 0 B in parameter path
   - [ ] 5-parameter input query: 1 × `SqlQueryParameter[5]` + SQL string only
   - [ ] `SqlQueryInputParameter<T>`: zero wrapper struct boxing
   - [ ] `SqlBuilder.Clear()` + rebuild: 0 B list reallocation
-- [ ] **Gate:** Full `dotnet test` (unit + generator + 6-dialect E2E) green
+- [x] **Gate:** Full `dotnet test` (unit + generator + 6-dialect E2E) green

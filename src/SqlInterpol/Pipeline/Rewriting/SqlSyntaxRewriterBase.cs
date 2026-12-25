@@ -14,6 +14,7 @@ public abstract class SqlSyntaxRewriterBase : ISqlSegmentRewriter
 
     public virtual IReadOnlyList<SqlSegment> Rewrite(IReadOnlyList<SqlSegment> segments, ISqlContext context)
     {
+        bool transpile = context.Options.Value.CrossDialectSqlTranspilation;
         var rewritten = new List<SqlSegment>(segments.Count);
         bool droppedAs = false; // Tracks dropped 'AS' keywords to clean up trailing spaces
         SqlLockMode? deferredLock = null;
@@ -55,11 +56,14 @@ public abstract class SqlSyntaxRewriterBase : ISqlSegmentRewriter
                     droppedAs = false;
                 }
 
-                if (segment.HasTag(SqlSegmentTag.TrueKeyword)) newValue = TranspileTrueKeyword(newValue);
-                else if (segment.HasTag(SqlSegmentTag.FalseKeyword)) newValue = TranspileFalseKeyword(newValue);
-                else if (segment.HasTag(SqlSegmentTag.ConcatOperator)) newValue = TranspileConcatOperator(newValue);
+                if (transpile)
+                {
+                    if (segment.HasTag(SqlSegmentTag.TrueKeyword)) newValue = TranspileTrueKeyword(newValue);
+                    else if (segment.HasTag(SqlSegmentTag.FalseKeyword)) newValue = TranspileFalseKeyword(newValue);
+                    else if (segment.HasTag(SqlSegmentTag.ConcatOperator)) newValue = TranspileConcatOperator(newValue);
 
-                newValue = ProcessLiteral(newValue);
+                    newValue = ProcessLiteral(newValue);
+                }
 
                 if (!ReferenceEquals(newValue, literalValue))
                 {
@@ -78,7 +82,7 @@ public abstract class SqlSyntaxRewriterBase : ISqlSegmentRewriter
             }
 
             // 5. Upsert (ON CONFLICT) Check
-            if (TryRewriteUpsert(segment, segments, rewritten, ref i, context)) continue;
+            if (transpile && TryRewriteUpsert(segment, segments, rewritten, ref i, context)) continue;
 
             // 6. Returning Check
             if (TryRewriteReturning(segment, segments, rewritten, ref i)) continue;

@@ -108,10 +108,22 @@ public abstract class DapperE2ETestSuiteBase
         var rawDapperItems = (await SqlMapper.QueryAsync<SmokeItem>(conn, inQuery.Sql, inQuery.ToDynamicParameters())).ToList();
         Assert.Equal([1, 3], rawDapperItems.Select(x => x.Id).ToArray());
 
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var countDb = conn.CreateSqlBuilder();
         countDb.Entity<SmokeItem>(out var sc);
-        var count = await conn.ExecuteScalarAsync<int>(countDb.Append($$"""SELECT COUNT(*) FROM {{sc}}""").Build());
+        var countQuery = countDb.Append($$"""SELECT COUNT(*) FROM {{sc}}""").Build();
+        Assert.Empty(countQuery.Parameters);
+
+        var count = await conn.ExecuteScalarAsync<int>(countQuery, cancellationToken: cts.Token);
         Assert.Equal(2, count);
+
+        var tokenItems = (await conn.QueryAsync<SmokeItem>(selectQuery, cancellationToken: cts.Token)).ToList();
+        Assert.Single(tokenItems);
+
+        using var preCanceled = new CancellationTokenSource();
+        preCanceled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            conn.QueryAsync<SmokeItem>(selectQuery, cancellationToken: preCanceled.Token));
     }
 
     [Fact]
