@@ -9,7 +9,7 @@ public partial class SqlSegmentPreprocessor
 {
     private bool ProcessUnresolved(SqlSegment segment, IReadOnlyList<SqlSegment> segments, SqlPreprocessorState state)
     {
-        // Wrapped parameters (db.In(...) / db.Out<T>()) carry explicit ClrType + Metadata and are guaranteed scalars.
+        // Wrapped parameters (db.Parameter(...) / db.ParameterOut<T>()) carry explicit ClrType + Metadata and are guaranteed scalars.
         if (segment.Type == SqlSegmentType.Parameter && segment.ClrType is not null)
         {
             string key = state.Context is ISqlContextInternal internalCtx

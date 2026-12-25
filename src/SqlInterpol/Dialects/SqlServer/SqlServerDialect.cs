@@ -193,14 +193,14 @@ public class SqlServerDialect : SqlDialectBase
             throw new InvalidOperationException(
                 $"Output parameter '{parameter.Name}' of type decimal requires explicit Precision and Scale. " +
                 "SQL Server defaults to decimal(18,0) which silently truncates decimal places. " +
-                "Use db.Out<decimal>(precision: 29, scale: 4) or appropriate values.");
+                "Use db.ParameterOut<decimal>(precision: 29, scale: 4) or appropriate values.");
         }
 
         if ((underlying == typeof(string) || underlying == typeof(byte[])) && !parameter.Size.HasValue)
         {
             throw new InvalidOperationException(
                 $"Output parameter '{parameter.Name}' of type {underlying.Name} requires an explicit Size. " +
-                "Use db.Out<string>(size: -1) for NVARCHAR(MAX) or a positive value.");
+                "Use db.ParameterOut<string>(size: -1) for NVARCHAR(MAX) or a positive value.");
         }
     }
 }

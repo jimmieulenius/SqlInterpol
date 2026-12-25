@@ -245,6 +245,13 @@ public partial class SqlBuilder : ISqlEntityRegistry
         for (int i = 0; i < segments.Count; i++)
         {
             var s = segments[i];
+            if (s.Metadata?.OutputTarget is not null)
+            {
+                throw new InvalidOperationException(
+                    "Output and InputOutput parameter handles cannot be captured inside a reusable SqlBuilder.Template(...). " +
+                    "Bind output handles per query execution using db.Append(...) instead.");
+            }
+
             if (s.Type == SqlSegmentType.Unresolved &&
                 s.Value is not ISqlEntityBase and not ISqlDeclaration and not ISqlFragment)
             {

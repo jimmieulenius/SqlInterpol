@@ -90,7 +90,7 @@ public class DapperBinderStrategyTests
             await using var conn = new CustomTrackedSqliteConnection(raw);
 
             var db = SqlBuilder.SqLite();
-            var outVal = db.Out<int>();
+            var outVal = db.ParameterOut<int>();
             var query = db.Append($"SELECT {outVal}").Build();
 
             await conn.ExecuteAsync(query);

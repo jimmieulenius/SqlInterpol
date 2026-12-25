@@ -88,10 +88,10 @@ When creating a builder against the custom dialect, pass it explicitly:
 
 ```csharp
 // Anywhere a builder is needed:
-using var db = new SqlBuilder(new LegacyDatabaseDialect(), options);
+var db = new SqlBuilder(new LegacyDatabaseDialect(), options);
 
 // Or via the generic factory shorthand:
-using var db = SqlBuilder.Dialect<LegacyDatabaseDialect>();
+var db = SqlBuilder.Dialect<LegacyDatabaseDialect>();
 ```
 
 ## Global Auto-Registration (`SqlExtensionRegistry`)

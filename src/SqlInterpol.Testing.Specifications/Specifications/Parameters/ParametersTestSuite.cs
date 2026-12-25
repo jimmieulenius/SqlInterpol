@@ -177,13 +177,13 @@ public abstract partial class ParametersTestSuite
     public void Parameters_InputAndOutputWrappers_CaptureMetadata(SqlTestCase testCase)
     {
         var db = CreateBuilder();
-        var outId = db.Out<int>();
-        var inOutTotal = db.InOut(12.34m, precision: 18, scale: 2);
+        var outId = db.ParameterOut<int>();
+        var inOutTotal = db.ParameterInOut(12.34m, precision: 18, scale: 2);
         SqlQueryResult? result = null;
 
         testCase.Act(() =>
         {
-            result = db.Append($"CALL CreateOrder({db.In("SKU-01", DbType.AnsiString, size: 32)}, {outId}, {inOutTotal})").Build();
+            result = db.Append($"CALL CreateOrder({db.Parameter("SKU-01", DbType.AnsiString, size: 32)}, {outId}, {inOutTotal})").Build();
             return result;
         });
 
@@ -235,14 +235,14 @@ public abstract partial class ParametersTestSuite
     public void Parameters_OutputConversion_HandlesNonIConvertibleTypesEnumsAndDbNull(SqlTestCase testCase)
     {
         var db = CreateBuilder();
-        var outGuidBytes = db.Out<Guid>(size: 16);
-        var outGuidStr = db.Out<Guid>(size: 36);
-        var outDateOnly = db.Out<DateOnly>();
-        var outTimeOnly = db.Out<TimeOnly>();
-        var outDto = db.Out<DateTimeOffset>();
-        var outEnumStr = db.Out<ParameterTestFlags>(size: 64);
-        var outEnumDecimal = db.Out<ParameterTestFlags>();
-        var outObj = db.Out<object>(size: -1);
+        var outGuidBytes = db.ParameterOut<Guid>(size: 16);
+        var outGuidStr = db.ParameterOut<Guid>(size: 36);
+        var outDateOnly = db.ParameterOut<DateOnly>();
+        var outTimeOnly = db.ParameterOut<TimeOnly>();
+        var outDto = db.ParameterOut<DateTimeOffset>();
+        var outEnumStr = db.ParameterOut<ParameterTestFlags>(size: 64);
+        var outEnumDecimal = db.ParameterOut<ParameterTestFlags>();
+        var outObj = db.ParameterOut<object>(size: -1);
         SqlQueryResult? result = null;
 
         testCase.Act(() =>
@@ -283,7 +283,7 @@ public abstract partial class ParametersTestSuite
         var db = CreateBuilder();
         var utcTimestamp = new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
         byte[]? nullBytes = null;
-        var outId = db.Out<long>();
+        var outId = db.ParameterOut<long>();
         SqlQueryResult? result = null;
 
         testCase.Act(() =>
@@ -327,9 +327,9 @@ public abstract partial class ParametersTestSuite
         {
             var result = outputType switch
             {
-                "decimal" => db.Append($"SELECT {db.Out<decimal>()}").Build(),
-                "string"  => db.Append($"SELECT {db.Out<string>()}").Build(),
-                "binary"  => db.Append($"SELECT {db.Out<byte[]>()}").Build(),
+                "decimal" => db.Append($"SELECT {db.ParameterOut<decimal>()}").Build(),
+                "string"  => db.Append($"SELECT {db.ParameterOut<string>()}").Build(),
+                "binary"  => db.Append($"SELECT {db.ParameterOut<byte[]>()}").Build(),
                 _ => throw new ArgumentOutOfRangeException(nameof(outputType))
             };
 
@@ -343,9 +343,9 @@ public abstract partial class ParametersTestSuite
         db.AssertAotIntercepted();
 
         var sizedDb = CreateBuilder();
-        var okDec = sizedDb.Out<decimal>(precision: 18, scale: 4);
-        var okStr = sizedDb.Out<string>(size: -1);
-        var okBin = sizedDb.Out<byte[]>(size: 256);
+        var okDec = sizedDb.ParameterOut<decimal>(precision: 18, scale: 4);
+        var okStr = sizedDb.ParameterOut<string>(size: -1);
+        var okBin = sizedDb.ParameterOut<byte[]>(size: 256);
         var sizedResult = sizedDb.Append($"SELECT {okDec}, {okStr}, {okBin}").Build();
         sizedDb.AssertAotIntercepted();
 
@@ -358,7 +358,7 @@ public abstract partial class ParametersTestSuite
     public void Parameters_ExecuteReader_ReadsOutputParametersOnlyAfterReaderDisposal(SqlTestCase testCase)
     {
         var db = CreateBuilder();
-        var outTotal = db.Out<int>();
+        var outTotal = db.ParameterOut<int>();
         SqlQueryResult? result = null;
 
         testCase.Act(() =>
@@ -389,7 +389,7 @@ public abstract partial class ParametersTestSuite
     public async Task Parameters_ExecuteReader_ForwardsExplicitBinderStrategy(SqlTestCase testCase)
     {
         var db = CreateBuilder();
-        var outTotal = db.Out<int>();
+        var outTotal = db.ParameterOut<int>();
         SqlQueryResult? result = null;
 
         testCase.Act(() =>
@@ -421,7 +421,7 @@ public abstract partial class ParametersTestSuite
 
         // 2. Async ExecuteReaderAsync + DisposeAsync()
         var asyncDb = CreateBuilder();
-        var asyncOutTotal = asyncDb.Out<int>();
+        var asyncOutTotal = asyncDb.ParameterOut<int>();
         var asyncResult = asyncDb.Append($"SELECT {asyncOutTotal}").Build();
         asyncDb.AssertAotIntercepted();
 
@@ -460,7 +460,7 @@ public abstract partial class ParametersTestSuite
     public void Parameters_ManualReturningInto_RespectsDialectSupport(SqlTestCase testCase)
     {
         var db = CreateBuilder();
-        var outId = db.Out<int>();
+        var outId = db.ParameterOut<int>();
         var dto = new { Name = "Widget", CategoryId = 5, Price = 14.50m };
         SqlQueryResult? result = null;
 
@@ -569,7 +569,7 @@ public abstract partial class ParametersTestSuite
         var db = CreateBuilder();
         int[] ids = [10, 20];
         string? note = null;
-        var outCount = db.Out<int>();
+        var outCount = db.ParameterOut<int>();
         SqlQueryResult? result = null;
 
         testCase.Act(() =>
@@ -577,7 +577,7 @@ public abstract partial class ParametersTestSuite
             result = db
                 .Append($"SELECT * FROM Users WHERE Active = {true}")
                 .Append($" AND Id IN ({ids})")
-                .Append($" AND Note = {note} AND Tag = {db.In("VIP", DbType.AnsiString, size: 16)} AND Count = {outCount}")
+                .Append($" AND Note = {note} AND Tag = {db.Parameter("VIP", DbType.AnsiString, size: 16)} AND Count = {outCount}")
                 .Build();
             return result;
         });

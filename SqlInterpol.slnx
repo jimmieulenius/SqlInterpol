@@ -15,6 +15,7 @@
     <Project Path="tests/core/SqlInterpol.E2E.Tests/SqlInterpol.E2E.Tests.csproj" />
     <Project Path="tests/core/SqlInterpol.Tests.Aot/SqlInterpol.Tests.Aot.csproj" />
     <Project Path="tests/core/SqlInterpol.Tests.Jit/SqlInterpol.Tests.Jit.csproj" />
+    <Project Path="tests/core/SqlInterpol.Analyzers.Tests/SqlInterpol.Analyzers.Tests.csproj" />
     <Project Path="tests/core/SqlInterpol.Tests.Shared.Abstractions/SqlInterpol.Tests.Shared.Abstractions.csproj" />
     <Project Path="tests/core/SqlInterpol.Tests.Shared/SqlInterpol.Tests.Shared.csproj" />
   </Folder>

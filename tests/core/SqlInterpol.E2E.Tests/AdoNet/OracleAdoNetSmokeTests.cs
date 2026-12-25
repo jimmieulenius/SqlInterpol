@@ -29,7 +29,7 @@ public sealed class OracleAdoNetSmokeTests(OracleFixture fixture) : AdoNetSmokeT
         // Sync ExecuteNonQuery with manual RETURNING ... INTO
         var syncDb = conn.CreateSqlBuilder();
         syncDb.Entity<SmokeItem>(out var s1);
-        var outSyncId = syncDb.Out<int>();
+        var outSyncId = syncDb.ParameterOut<int>();
 #pragma warning disable SQLIG10
         var syncInsert = syncDb.Append($$"""
             INSERT INTO {{s1}} ({{s1.Id:col}}, {{s1.Label:col}}, {{s1.Amount:col}}, {{s1.Note:col}})
@@ -44,7 +44,7 @@ public sealed class OracleAdoNetSmokeTests(OracleFixture fixture) : AdoNetSmokeT
         // Async ExecuteNonQueryAsync with manual RETURNING ... INTO
         var asyncDb = conn.CreateSqlBuilder();
         asyncDb.Entity<SmokeItem>(out var s2);
-        var outAsyncId = asyncDb.Out<int>();
+        var outAsyncId = asyncDb.ParameterOut<int>();
 #pragma warning disable SQLIG10
         var asyncInsert = asyncDb.Append($$"""
             INSERT INTO {{s2}} ({{s2.Id:col}}, {{s2.Label:col}}, {{s2.Amount:col}}, {{s2.Note:col}})

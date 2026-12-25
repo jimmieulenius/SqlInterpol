@@ -54,7 +54,7 @@ public class EFCoreBinderStrategyTests
 
         await using var context = new EfStrategyDbContext(options);
         var db = context.CreateSqlBuilder();
-        var outVal = db.Out<int>();
+        var outVal = db.ParameterOut<int>();
         var query = db.Append($"SELECT {outVal}").Build();
         var strategy = new ExplicitEfOutputStrategy(5150);
 

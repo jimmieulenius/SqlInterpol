@@ -49,7 +49,7 @@ var customOptions = baseOptions with
     QueryParametersMaxCount = 500
 };
 
-using var db = connection.CreateSqlBuilder(customOptions);
+var db = connection.CreateSqlBuilder(customOptions);
 ```
 
 ---
@@ -64,8 +64,8 @@ Controls how collections and arrays in interpolated parameters are formatted wit
 
 | Value | Description | Rendered SQL Example |
 | :--- | :--- | :--- |
-| `SqlCollectionLayout.Horizontal` | Renders elements on a single inline line. | `WHERE id IN ($1, $2, $3)` |
-| `SqlCollectionLayout.Vertical` | Formats elements vertically with indentations for readable logs. | `WHERE id IN (`<br>&nbsp;&nbsp;&nbsp;&nbsp;`$1,`<br>&nbsp;&nbsp;&nbsp;&nbsp;`$2`<br>`)` |
+| `SqlCollectionLayout.Horizontal` | Renders elements on a single inline line. | `WHERE id IN (@p0, @p1, @p2)` |
+| `SqlCollectionLayout.Vertical` | Formats elements vertically with indentations for readable logs. | `WHERE id IN (`<br>&nbsp;&nbsp;&nbsp;&nbsp;`@p0,`<br>&nbsp;&nbsp;&nbsp;&nbsp;`@p1`<br>`)` |
 
 ---
 

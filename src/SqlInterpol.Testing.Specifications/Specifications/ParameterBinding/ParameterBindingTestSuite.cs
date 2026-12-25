@@ -38,7 +38,7 @@ public abstract partial class ParameterBindingTestSuite
         testCase.Act(() =>
         {
             db.Entity<ParameterProbe>(out var p);
-            return db.Append($"INSERT INTO {p} ({p.Id}, {p.Label}, {p.Amount}) VALUES ({id}, {db.In("SKU-01", DbType.AnsiString, size: 32)}, {db.In(12.34m, precision: 18, scale: 2)})").Build();
+            return db.Append($"INSERT INTO {p} ({p.Id}, {p.Label}, {p.Amount}) VALUES ({id}, {db.Parameter("SKU-01", DbType.AnsiString, size: 32)}, {db.Parameter(12.34m, precision: 18, scale: 2)})").Build();
         });
 
         testCase.Assert();
@@ -117,8 +117,8 @@ public abstract partial class ParameterBindingTestSuite
             return db
                 .Append($"SELECT {p.Id}, {p.Label} FROM {p}")
                 .Append($" WHERE {p.Id} IN ({ids})")
-                .Append($" AND {p.Amount} >= {db.In(minAmount, precision: 18, scale: 2)}")
-                .Append($" AND {p.Label} <> {db.In("Gamma", DbType.AnsiString, size: 50)}")
+                .Append($" AND {p.Amount} >= {db.Parameter(minAmount, precision: 18, scale: 2)}")
+                .Append($" AND {p.Label} <> {db.Parameter("Gamma", DbType.AnsiString, size: 50)}")
                 .Append($" ORDER BY {p.Id}")
                 .Build();
         });

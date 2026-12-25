@@ -1,8 +1,8 @@
 # Roslyn Analyzers
 
-`SqlInterpol` ships a Roslyn Analyzer package (`SqlInterpol.Analyzers`) that provides real-time diagnostics in Visual Studio, Rider, and the `dotnet build` pipeline. The analyzers are included automatically when you install the core `SqlInterpol` package — no extra setup is needed.
+`SqlInterpol` ships a Roslyn Analyzer package (`SqlInterpol.Analyzers`) that provides real-time diagnostics in Visual Studio, Rider, VS Code, and `dotnet build`. The analyzers are bundled automatically when you install the core `SqlInterpol` package.
 
-Severities can be adjusted per-project via `.editorconfig` using standard Roslyn diagnostic suppression:
+Severities can be customized per-project via `.editorconfig`:
 ```ini
 [*.cs]
 dotnet_diagnostic.SQLIA01.severity = error
@@ -11,190 +11,74 @@ dotnet_diagnostic.SQLIA07.severity = none
 
 ---
 
+## Summary Table
+
+| ID | Default Severity | Category | Summary |
+| :--- | :--- | :--- | :--- |
+| **`SQLIA01`** | Warning | Security | Raw string or variable passed to `Append` instead of an interpolated string |
+| **`SQLIA02`** | Error | Correctness | DTO property passed to `Sql.BuildAssignments` does not exist on entity |
+| **`SQLIA03`** | Warning | Correctness | Hardcoded column name in `.Column(...)` / `.OrderBy(...)` does not exist on entity |
+| **`SQLIA04`** | Error | Usage | Unintentional `.ToString()` / `.GetHashCode()` / `.GetType()` call on a SQL object inside a query hole |
+| **`SQLIA05`** | Error | Usage | SQL feature (`RETURNING`, `FOR UPDATE`, `FOR SHARE`, etc.) unsupported by dialect |
+| **`SQLIA06`** | Error | Validation | Concrete `ISqlDialect` class is missing `[SqlDialect]` attribute |
+| **`SQLIA07`** | Warning | Performance | `db.Template(...)` initialized on a non-static execution path |
+| **`SQLIA08`** | Error | Correctness | `SqlQueryOutputParameter<T>` bound to multiple holes, reused across queries/loops, or captured in `db.Template(...)` |
+
+---
+
 ## Diagnostics Reference
 
 ### SQLIA01 — Require Interpolated String
-**Severity:** Warning  
-**Category:** Security
+**Severity:** Warning | **Category:** Security
 
-Passing a raw `string` variable, string literal, or string-concatenation expression directly to `Append()` or `AppendLine()` bypasses parameterization and may expose your application to SQL injection.
-
-**Incorrect**
-```csharp
-string filter = "IsActive = 1";
-db.Append(filter);
-```
-
-**Correct**
-```csharp
-db.Append($"WHERE {p.IsActive} = {true}");
-```
-
-When a raw SQL keyword or identifier is genuinely needed, use `Sql.Raw()` with a validated allowlist:
-
-```csharp
-string[] allowed = ["ASC", "DESC"];
-if (!allowed.Contains(direction)) throw new ArgumentException();
-db.Append($"ORDER BY {p.Name} {Sql.Raw(direction)}");
-```
-
----
+Passing a raw `string` variable, literal, or `+` concatenation directly to `Append()` or `AppendLine()` bypasses parameterization. Use an interpolated string (`$"..."`), and wrap validated SQL keywords in `Sql.Raw(...)` when needed.
 
 ### SQLIA02 — Build Assignments Mismatch
-**Severity:** Error  
-**Category:** Correctness
+**Severity:** Error | **Category:** Correctness
 
-Raised when a DTO passed to `Sql.BuildAssignments()` contains a property that does not exist on the target entity. This prevents silent column-not-found errors at runtime.
-
-**Incorrect**
-```csharp
-// ProductDto has "ShippingWeight" but Product does not
-Sql.BuildAssignments(entity, new ProductDto { ShippingWeight = 1.5 }, context);
-```
-
-**Correct**
-```csharp
-Sql.BuildAssignments(entity, new ProductDto { Name = "Widget", Price = 9.99m }, context);
-```
-
----
+Raised when a DTO passed to `Sql.BuildAssignments(entity, dto, db.Context)` contains a public non-`[SqlIgnore]` property that does not exist on the target entity.
 
 ### SQLIA03 — String Column Mismatch
-**Severity:** Warning  
-**Category:** Correctness
+**Severity:** Warning | **Category:** Correctness
 
-Raised when a string column selector (e.g., `p.Column("PropName")`) references a property name that does not exist on the entity type.
-
-**Incorrect**
-```csharp
-// "ShippingWeight" is not a property on Product
-db.Append($"SELECT {p.Column("ShippingWeight")} FROM {p}");
-```
-
-**Correct**
-```csharp
-db.Append($"SELECT {p.Column("Name")} FROM {p}");
-```
-
----
+Raised when a string literal passed to `p.Column("...")`, `p.OrderBy("...")`, or `p.OrderByDescending("...")` does not match any property or `[SqlColumn]` name on the entity.
 
 ### SQLIA04 — Unintentional System Method Call
-**Severity:** Warning  
-**Category:** Correctness
+**Severity:** Error | **Category:** Usage
 
-Raised when a .NET system method (`ToString()`, `GetHashCode()`, etc.) is called on an entity proxy inside an interpolated string. This usually indicates a mistyped column access.
-
-**Incorrect**
-```csharp
-// p.ToString() returns a C# string, not a column reference
-db.Append($"SELECT {p.ToString()}");
-```
-
-**Correct**
-```csharp
-// Access the property directly
-db.Append($"SELECT {p.Name}");
-```
-
----
+Raised when `.ToString()`, `.GetType()`, `.GetHashCode()`, or `.Equals()` is called on an entity proxy, `ISqlFragment`, `ISqlQuery`, or parameter wrapper inside a `SqlQueryInterpolatedStringHandler` hole.
 
 ### SQLIA05 — Unsupported Dialect Feature
-**Severity:** Error  
-**Category:** Usage
+**Severity:** Error | **Category:** Usage
 
-Raised when a SQL feature used in an interpolated string is not supported by the configured dialect. This prevents what would otherwise be a runtime `SqlDialectException` in production.
+Raised when a SQL feature used in an interpolated query is not supported by the statically known `SqlBuilder` dialect (for example, `RETURNING` on MySQL or `FOR UPDATE` on SQLite).
 
-**Incorrect**
-```csharp
-// Builder configured for MySQL
-using var db = SqlBuilder.MySql();
-db.Entity<Product>(out var p);
+### SQLIA06 — Missing `[SqlDialect]` Attribute
+**Severity:** Error | **Category:** Validation
 
-// RETURNING is not supported by MySQL
-db.Append($"INSERT INTO {p} ({p.Name}) VALUES ({name}) RETURNING {p.Id}");
-```
-
-**Correct**
-```csharp
-// Builder configured for PostgreSQL
-using var db = SqlBuilder.PostgreSql();
-db.Entity<Product>(out var p);
-
-db.Append($"INSERT INTO {p} ({p.Name}) VALUES ({name}) RETURNING {p.Id}");
-```
-
-Supported feature detection is based on the `SqlBuilder` factory method used at the call site (`SqlBuilder.MySql()`, `SqlBuilder.PostgreSql()`, etc.).
-
----
-
-### SQLIA06 — Missing `[SqlDialectAttribute]`
-**Severity:** Error  
-**Category:** AOT
-
-Raised when a class implementing `ISqlDialect` does not have a `[SqlDialect]` attribute. The AOT source generator requires this attribute to extract identifier-quoting rules at build time without executing runtime code.
-
-**Incorrect**
-```csharp
-public class MyDialect : SqlDialectBase 
-{ 
-    // Missing [SqlDialect] attribute
-}
-```
-
-**Correct**
-```csharp
-[SqlDialect(OpenQuote = "\"", CloseQuote = "\"")]
-public class MyDialect : SqlDialectBase 
-{ 
-    // Identifier quoting characters declared for AOT generator
-}
-```
-
----
+Raised when a concrete class implementing `ISqlDialect` omits `[SqlDialect(OpenQuote = "...", CloseQuote = "...")]`, which is required by the AOT source generator.
 
 ### SQLIA07 — Template Initialized on Execution Path
-**Severity:** Warning  
-**Category:** Performance
+**Severity:** Warning | **Category:** Performance
 
-Raised when `db.Template(...)` is invoked inside an instance method or request handler. Templates initialized on every call allocate memory and negate the purpose of pre-compilation.
+Raised when `db.Template(...)` is called inside a non-static method rather than cached in a `static readonly` field (or `[GlobalSetup]` benchmark method).
 
-**Incorrect**
+### SQLIA08 — Invalid Reuse of Output Parameter Handle
+**Severity:** Error | **Category:** Correctness
+
+Raised when a `SqlQueryOutputParameter<T>` handle created via `db.ParameterOut<T>(...)` or `db.ParameterInOut(...)` is bound to more than one hole on the same execution path, declared outside a loop and bound inside it, or captured inside `db.Template(...)`.
+
 ```csharp
-public IEnumerable<Order> GetOrders(int customerId)
-{
-    // Template re-compiled on every invocation
-    db.Template(out var template, $"SELECT {o.Id} FROM {o} WHERE {o.CustomerId} = {Sql.Arg("Id")}");
-    return db.Append(template, new { Id = customerId }).Build();
-}
+var db = SqlBuilder.PostgreSql();
+
+// Allowed: fresh output handle per call; pass stepOneStatus.Value as input to subsequent queries
+var stepOneStatus = db.ParameterOut<string>(size: 50);
+var q1 = db.Append($"CALL step_one({orderId}, {stepOneStatus})").Build();
+await connection.ExecuteAsync(q1);
+
+var stepTwoStatus = db.ParameterOut<string>(size: 50);
+var q2 = db.Append($"CALL step_two({orderId}, {stepOneStatus.Value}, {stepTwoStatus})").Build();
+await connection.ExecuteAsync(q2);
 ```
 
-**Correct**
-```csharp
-public static class Queries
-{
-    // Pre-compiled once as a static template
-    public static readonly ISqlTemplate GetOrders = CompileGetOrders();
-
-    private static ISqlTemplate CompileGetOrders()
-    {
-        using var db = SqlBuilder.PostgreSql();
-        db.Entity<Order>(out var o);
-        db.Template(out var t, $"SELECT {o.Id} FROM {o} WHERE {o.CustomerId} = {Sql.Arg("Id")}");
-        return t;
-    }
-}
-```
-
----
-
-## Severity Summary
-
-| Diagnostic ID | Description | Default Severity |
-| :--- | :--- | :--- |
-| `SQLIA01` | Raw string passed to `Append` / `AppendLine` | Warning |
-| `SQLIA02` | `BuildAssignments` DTO/entity property mismatch | Error |
-| `SQLIA03` | `entity.Column()` string references unknown property | Warning |
-| `SQLIA04` | System method call inside interpolated query | Warning |
-| `SQLIA05` | SQL feature not supported by the configured dialect | Error |
-| `SQLIA06` | Custom dialect missing `[SqlDialectAttribute]` | Error |
-| `SQLIA07` | `Template()` called on an instance execution path | Warning |
+Mutually exclusive `if` / `else` branches, `switch` arms, early-return guards, reassigning a fresh `db.ParameterOut<T>()` per loop iteration, and reusing input-only `db.Parameter(...)` structs are all allowed.

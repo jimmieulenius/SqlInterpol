@@ -92,7 +92,7 @@ Track progress across all phases of the `SqlQueryParameter` redesign. Update `[ 
 ---
 
 ## Phase 7 — Convenience API
-- [x] Add `SqlBuilderParameterExtensions` (`db.In(...)`, `db.Out<T>(...)`, `db.InOut<T>(...)`)
+- [x] Add `SqlBuilderParameterExtensions` (`db.Parameter(...)`, `db.ParameterOut<T>(...)`, `db.InOut<T>(...)`)
 - [x] Add unit tests covering `In`, `Out`, and `InOut` overloads
 
 ---

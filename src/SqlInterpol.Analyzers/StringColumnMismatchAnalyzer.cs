@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -33,73 +34,74 @@ public class StringColumnMismatchAnalyzer : DiagnosticAnalyzer
         var invocation = (InvocationExpressionSyntax)context.Node;
         if (invocation.Expression is not MemberAccessExpressionSyntax memberAccess) return;
 
-        // Only target specific dynamic lookup methods
         var methodName = memberAccess.Name.Identifier.Text;
         if (methodName != "Column" && methodName != "OrderBy" && methodName != "OrderByDescending") return;
 
         if (invocation.ArgumentList.Arguments.Count == 0) return;
         var argExpr = invocation.ArgumentList.Arguments[0].Expression;
-        
-        // We only care if they hardcoded a string. If they pass a variable, we assume they know what they are doing.
         if (!argExpr.IsKind(SyntaxKind.StringLiteralExpression)) return;
 
         var symbolInfo = context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken);
         if (symbolInfo.Symbol is not IMethodSymbol methodSymbol) return;
 
-        // Make sure it's being called on an ISqlEntityBase
-        if (!methodSymbol.ContainingType.AllInterfaces.Any(i => i.Name == "ISqlEntityBase")) return;
+        var ns = methodSymbol.ContainingNamespace?.ToDisplayString() ?? string.Empty;
+        if (ns != "SqlInterpol" && !ns.StartsWith("SqlInterpol.", StringComparison.Ordinal))
+            return;
 
-        // Extract T from ISqlEntityBase<T> on the receiver's type
         var receiverType = context.SemanticModel.GetTypeInfo(memberAccess.Expression, context.CancellationToken).Type;
         if (receiverType == null) return;
 
         ITypeSymbol? modelType = null;
-        foreach (var iface in receiverType.AllInterfaces)
+        if (receiverType is INamedTypeSymbol { Name: "ISqlEntityBase", TypeArguments.Length: 1 } directIface)
         {
-            if (iface.Name == "ISqlEntityBase" && iface.TypeArguments.Length == 1)
+            modelType = directIface.TypeArguments[0];
+        }
+        else
+        {
+            foreach (var iface in receiverType.AllInterfaces)
             {
-                modelType = iface.TypeArguments[0];
-                break;
+                if (iface.Name == "ISqlEntityBase" && iface.TypeArguments.Length == 1)
+                {
+                    modelType = iface.TypeArguments[0];
+                    break;
+                }
             }
         }
-        if (modelType == null) return;
 
-        var validColumnNames = new HashSet<string>(System.StringComparer.Ordinal);
+        if (modelType == null && (methodSymbol.IsExtensionMethod || methodSymbol.ReducedFrom != null))
+        {
+            modelType = receiverType;
+        }
+
+        if (modelType == null || modelType.TypeKind == TypeKind.TypeParameter) return;
+
+        var validColumnNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var member in modelType.GetMembers())
         {
             if (member is not IPropertySymbol prop) continue;
             if (prop.DeclaredAccessibility != Accessibility.Public || prop.IsStatic) continue;
             if (HasAttribute(prop, "SqlIgnoreAttribute")) continue;
 
-            string columnName = prop.Name;
+            validColumnNames.Add(prop.Name);
             foreach (var attr in prop.GetAttributes())
             {
                 if (attr.AttributeClass?.Name == "SqlColumnAttribute" &&
-                    attr.ConstructorArguments.Length == 1 &&
+                    attr.ConstructorArguments.Length >= 1 &&
                     attr.ConstructorArguments[0].Value is string attrName)
                 {
-                    columnName = attrName;
+                    validColumnNames.Add(attrName);
                     break;
                 }
             }
-            validColumnNames.Add(columnName);
         }
 
         var requestedName = (string)((LiteralExpressionSyntax)argExpr).Token.Value!;
-
         if (!validColumnNames.Contains(requestedName))
         {
             context.ReportDiagnostic(Diagnostic.Create(Rule, argExpr.GetLocation(), requestedName, modelType.Name));
         }
     }
 
-    private static bool HasAttribute(ISymbol symbol, string attributeName)
-    {
-        foreach (var attr in symbol.GetAttributes())
-        {
-            if (attr.AttributeClass?.Name == attributeName)
-                return true;
-        }
-        return false;
-    }
+    private static bool HasAttribute(ISymbol symbol, string attributeName) =>
+        symbol.GetAttributes().Any(a => a.AttributeClass?.Name == attributeName);
 }

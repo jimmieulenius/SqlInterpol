@@ -48,13 +48,13 @@ public class OrderQueryTests
                 """
                 SELECT "o"."Id"
                 FROM "Orders" AS "o"
-                WHERE "o"."order_status" = $1
+                WHERE "Orders"."order_status" = @p0
                 """
             ],
             expectedParameters: ["Active"]
         );
 
-        using var db = SqlBuilder.PostgreSql();
+        var db = SqlBuilder.PostgreSql();
 
         testCase.Act(() =>
         {
@@ -76,13 +76,13 @@ public class OrderQueryTests
 
 ```csharp
 [Fact]
-public void Upsert_OnMySql_ThrowsWhenUnsupported()
+public void Returning_OnMySql_ThrowsWhenUnsupported()
 {
     var testCase = new SqlTestCase(
         expectedExceptionType: typeof(SqlDialectException)
     );
 
-    using var db = SqlBuilder.MySql();
+    var db = SqlBuilder.MySql();
 
     testCase.Act(() =>
     {
@@ -116,7 +116,7 @@ testCase.Act(() =>
 SqlAssert.MatchesSql(expectedSql, result.Sql);
 
 // Asserts equal length and sequence; treats null and DBNull as identical
-SqlAssert.MatchesParameters(expectedParams, result.Parameters.Values.ToArray());
+SqlAssert.MatchesParameters(expectedParams, result.Parameters.Select(p => p.Value).ToArray());
 ```
 
 ---
@@ -146,7 +146,7 @@ The attribute is injected automatically by the package's MSBuild targets when yo
 These extension methods expose the builder's internal state under `[InternalsVisibleTo]`, enabling white-box testing of custom preprocessor rules and rewriters without making internals globally public.
 
 ```csharp
-using var db = SqlBuilder.PostgreSql();
+var db = SqlBuilder.PostgreSql();
 db.Entity<Product>(out var p);
 db.Append($"SELECT {p.Id} FROM {p} WHERE {p.Price} > {50m}");
 
@@ -173,7 +173,7 @@ db.InspectScopedVariables(vars =>
 ```csharp
 using SqlInterpol.Testing.Xunit.Dialects;
 
-using var db = new SqlBuilder(new MockDialect());
+var db = new SqlBuilder(new MockDialect());
 db.Entity<Product>(out var p);
 
 var result = db.Append($"""

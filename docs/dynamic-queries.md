@@ -13,7 +13,7 @@ public async Task<IEnumerable<Product>> SearchProductsAsync(
     int? categoryId, 
     decimal? maxPrice)
 {
-    using var db = connection.CreateSqlBuilder();
+    var db = connection.CreateSqlBuilder();
     db.Entity<Product>(out var p);
 
     // 1. Define the base query
@@ -63,8 +63,8 @@ public void ApplyCategoryFilter(SqlBuilder db, Product p, int[]? categoryIds)
 {
     if (categoryIds is { Length: > 0 })
     {
-        // Expands to: AND p."CategoryId" IN ($1, $2, $3)
-        db.AppendLine($"AND {p.CategoryId} IN {categoryIds}");
+        // Expands to: AND p."CategoryId" IN (@p0, @p1, @p2)
+        db.AppendLine($"AND {p.CategoryId} IN ({categoryIds})");
     }
 }
 ```
@@ -117,7 +117,7 @@ You can chain entity registration and subquery capture directly in your query se
 ```csharp
 var activeStatus = 100;
 var minPrice = 101;
-var db = new SqlBuilder();
+var db = SqlBuilder.PostgreSql();
 
 // Register outer entity, inner entity, and capture the correlated subquery
 db.Entity<Product>(out var p)
@@ -169,7 +169,7 @@ public static class QueryHelpers
 You can then interpolate the result of this function directly into any outer query:
 
 ```csharp
-var db = new SqlBuilder();     
+var db = SqlBuilder.PostgreSql();     
 db.Entity<Product>(out var prod);
 
 var result = db.Append($$"""

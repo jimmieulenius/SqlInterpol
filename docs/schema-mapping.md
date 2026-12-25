@@ -379,7 +379,7 @@ var result = db.Append($"""
 ```sql
 SELECT "products_archive"."Id", "products_archive"."prod_name"
 FROM "history"."products_archive"
-WHERE "products_archive"."Price" < $1
+WHERE "products_archive"."Price" < @p0
 ```
 
 The `alias` parameter can be combined with name/schema overrides:

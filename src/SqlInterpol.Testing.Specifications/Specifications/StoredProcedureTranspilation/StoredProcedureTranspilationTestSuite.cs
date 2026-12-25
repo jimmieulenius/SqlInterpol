@@ -28,8 +28,8 @@ public abstract partial class StoredProcedureTranspilationTestSuite
     public void StoredProcedure_Call_Output(SqlTestCase testCase)
     {
         var db = CreateBuilder();
-        var outStatus = db.Out<string>(size: 50);
-        var outTotal = db.Out<decimal>(precision: 18, scale: 2);
+        var outStatus = db.ParameterOut<string>(size: 50);
+        var outTotal = db.ParameterOut<decimal>(precision: 18, scale: 2);
 
         testCase.Act(() =>
             db.Append($"CALL get_order_summary({1}, {outStatus}, {outTotal})").Build());
@@ -48,7 +48,7 @@ public abstract partial class StoredProcedureTranspilationTestSuite
     public void StoredProcedure_Call_InputOutput(SqlTestCase testCase)
     {
         var db = CreateBuilder();
-        var inOutTotal = db.InOut(100.00m, precision: 18, scale: 2);
+        var inOutTotal = db.ParameterInOut(100.00m, precision: 18, scale: 2);
 
         testCase.Act(() =>
             db.Append($"CALL apply_discount({1}, {inOutTotal})").Build());

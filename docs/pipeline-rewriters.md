@@ -42,7 +42,7 @@ public class TenantFilterFragment(ISqlReference tableReference, int tenantId) : 
 }
 ```
 
-To insert this fragment into the query timeline, you wrap it in a `SqlSegment` with the type `SqlSegmentType.Raw` (or `SqlSegmentType.Fragment`) so the pipeline knows to invoke its `ToSql()` method during rendering. In this example, `42` represents the dynamic `tenantId` pulled from the application's security or request context:
+To insert this fragment into the query timeline, you wrap it in a `SqlSegment` with the type `SqlSegmentType.Raw` so the pipeline knows to invoke its `ToSql()` method during rendering. In this example, `42` represents the dynamic `tenantId` pulled from the application's security or request context:
 
 ```csharp
 // Example of wrapping the fragment into a pipeline segment

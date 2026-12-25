@@ -45,7 +45,7 @@ Transpilation can be toggled globally or per-instance via the `CrossDialectSqlTr
 | **GenericBracket** | Named `@p` | `@p0, @p1, @p2` |
 | **MySQL** | Named `@p` | `@p0, @p1, @p2` |
 | **Oracle** | Named `:` | `:p0, :p1, :p2` |
-| **PostgreSQL** | Positional `$` | `$1, $2, $3` |
+| **PostgreSQL** | Named `@p` | `@p0, @p1, @p2` |
 | **SQL Server** | Named `@p` | `@p0, @p1, @p2` |
 | **SQLite** | Named `@p` (1-based) | `@p1, @p2, @p3` |
 
@@ -73,7 +73,7 @@ db.Append($"""
     SELECT "p"."Id", "p"."Name"
     FROM "Products" "p"
     ORDER BY "p"."CreatedAt" DESC
-    FIRST @p0 SKIP @p1
+    OFFSET @p1 ROWS FETCH NEXT @p0 ROWS ONLY
     ```
 
 *   **MySQL:**
@@ -97,7 +97,7 @@ db.Append($"""
     SELECT p."Id", p."Name"
     FROM "Products" p
     ORDER BY p."CreatedAt" DESC
-    LIMIT $1 OFFSET $2
+    LIMIT @p0 OFFSET @p1
     ```
 
 *   **SQL Server:**
@@ -181,7 +181,7 @@ db.Append($"""
 *   **PostgreSQL:**
     ```sql
     INSERT INTO "Products" ("Name", "Price")
-    VALUES ($1, $2)
+    VALUES (@p0, @p1)
     RETURNING "Id"
     ```
 
@@ -215,46 +215,59 @@ db.Append($"""
 
 #### Transpiled Outputs
 
-*   **Firebird:**
-    ```sql
-    UPDATE OR INSERT INTO "Products" ("Id", "Name")
-    VALUES (@p0, @p1)
-    MATCHING ("Id")
-    ```
+- **Firebird:**
+  ```sql
+  MERGE INTO "Products" AS "t"
+  USING (SELECT CAST(@p0 AS INTEGER) AS "Id", CAST(@p1 AS VARCHAR(8191)) AS "Name" FROM RDB$DATABASE) AS "s"
+  ON ("t"."Id" = "s"."Id")
+  WHEN MATCHED THEN
+      UPDATE SET "Name" = "s"."Name"
+  WHEN NOT MATCHED THEN
+      INSERT ("Id", "Name") VALUES ("s"."Id", "s"."Name")
+  ```
 
-*   **MySQL:**
-    ```sql
-    INSERT INTO `Products` (`Id`, `Name`)
-    VALUES (@p0, @p1)
-    ON DUPLICATE KEY UPDATE `Name` = VALUES(`Name`)
-    ```
+- **MySQL:**
+  ```sql
+  INSERT INTO `Products` (`Id`, `Name`)
+  VALUES (@p0, @p1)
+  ON DUPLICATE KEY UPDATE `Name` = VALUES(`Name`)
+  ```
 
-*   **Oracle:** *(not supported — triggers `UnsupportedDialectFeatureAnalyzer` warning)*
+- **Oracle:**
+  ```sql
+  MERGE INTO "Products" "t"
+  USING (SELECT :p0 AS "Id", :p1 AS "Name" FROM DUAL) "s"
+  ON ("t"."Id" = "s"."Id")
+  WHEN MATCHED THEN
+      UPDATE SET "t"."Name" = "s"."Name"
+  WHEN NOT MATCHED THEN
+      INSERT ("Id", "Name") VALUES ("s"."Id", "s"."Name")
+  ```
 
-*   **PostgreSQL:**
-    ```sql
-    INSERT INTO "Products" ("Id", "Name")
-    VALUES ($1, $2)
-    ON CONFLICT ("Id") DO UPDATE SET "Name" = EXCLUDED."Name"
-    ```
+- **PostgreSQL:**
+  ```sql
+  INSERT INTO "Products" ("Id", "Name")
+  VALUES (@p0, @p1)
+  ON CONFLICT ("Id") DO UPDATE SET "Name" = EXCLUDED."Name"
+  ```
 
-*   **SQL Server:**
-    ```sql
-    MERGE INTO [Products] [target]
-    USING (VALUES (@p0, @p1)) [source] ([Id], [Name])
-    ON [target].[Id] = [source].[Id]
-    WHEN MATCHED THEN
-        UPDATE SET [Name] = [source].[Name]
-    WHEN NOT MATCHED THEN
-        INSERT ([Id], [Name]) VALUES ([source].[Id], [source].[Name]);
-    ```
+- **SQL Server:**
+  ```sql
+  MERGE INTO [Products] [target]
+  USING (VALUES (@p0, @p1)) [source] ([Id], [Name])
+  ON [target].[Id] = [source].[Id]
+  WHEN MATCHED THEN
+      UPDATE SET [Name] = [source].[Name]
+  WHEN NOT MATCHED THEN
+      INSERT ([Id], [Name]) VALUES ([source].[Id], [source].[Name]);
+  ```
 
-*   **SQLite:**
-    ```sql
-    INSERT INTO "Products" ("Id", "Name")
-    VALUES (@p1, @p2)
-    ON CONFLICT ("Id") DO UPDATE SET "Name" = EXCLUDED."Name"
-    ```
+- **SQLite:**
+  ```sql
+  INSERT INTO "Products" ("Id", "Name")
+  VALUES (@p1, @p2)
+  ON CONFLICT ("Id") DO UPDATE SET "Name" = EXCLUDED."Name"
+  ```
 
 ---
 
@@ -297,7 +310,7 @@ db.Append($"""
     ```sql
     SELECT p."Id" FROM "Products" p
     EXCEPT
-    SELECT p."Id" FROM "Products" p WHERE p."CategoryId" = $1
+    SELECT p."Id" FROM "Products" p WHERE p."CategoryId" = @p0
     ```
 
 *   **SQL Server:**
@@ -362,7 +375,7 @@ db.Append($"""
     ```sql
     DELETE FROM "Products" p
     USING "Categories" c
-    WHERE p."CategoryId" = c."Id" AND c."IsArchived" = $1
+    WHERE p."CategoryId" = c."Id" AND c."IsArchived" = @p0
     ```
 
 *   **SQL Server:**
@@ -431,9 +444,9 @@ db.Append($"""
 *   **PostgreSQL:**
     ```sql
     UPDATE "Products" p
-    SET "Price" = $1
+    SET "Price" = @p0
     FROM "Categories" c
-    WHERE p."CategoryId" = c."Id" AND c."IsArchived" = $2
+    WHERE p."CategoryId" = c."Id" AND c."IsArchived" = @p1
     ```
 
 *   **SQL Server:**
@@ -476,7 +489,7 @@ db.Append($"""
     SELECT "Products"."Id", "Products"."Name"
     INTO #TempProducts
     FROM "Products"
-    WHERE "Products"."CategoryId" = $1
+    WHERE "Products"."CategoryId" = @p0
     ```
 
 *   **SQL Server:**
@@ -555,48 +568,24 @@ db.Append($"""
 
 ---
 
-### 11. Stored Procedure `CALL`
+### 11. Stored Procedure `CALL` (Including `ParameterOut` & `ParameterInOut`)
 
-Write using ANSI-standard `CALL` syntax. The engine automatically transpiles to the target dialect's native invocation form.
+Write using ANSI-standard `CALL` syntax with standard inputs, `db.Parameter(...)`, `db.ParameterOut<T>(...)`, or `db.ParameterInOut(...)`:
 
 ```csharp
 int orderId = 1;
-string status = "Active";
+var outStatus = db.ParameterOut<string>(size: 50);
 
-db.Append($"CALL process_order({orderId}, {status})");
+var query = db.Append($"CALL process_order({orderId}, {outStatus})").Build();
 ```
 
 #### Transpiled Outputs
 
-*   **PostgreSQL (pass-through):**
-    ```sql
-    CALL process_order($1, $2)
-    ```
-
-*   **MySQL (pass-through):**
-    ```sql
-    CALL process_order(@p0, @p1)
-    ```
-
-*   **SQLite (pass-through):**
-    ```sql
-    CALL process_order(@p0, @p1)
-    ```
-
-*   **SQL Server:**
-    ```sql
-    EXEC process_order @p0, @p1
-    ```
-    The `(` and `)` delimiters are removed and `CALL` is replaced with `EXEC`.
-
-*   **Oracle:**
-    ```sql
-    BEGIN CALL process_order(:p0, :p1); END;
-    ```
-    The call is wrapped in an anonymous PL/SQL block.
-
-> ℹ️ **Zero Allocations for Native Dialects**  
-> PostgreSQL, MySQL, and SQLite natively support the `CALL` keyword. The rewriter's `IsApplicable` check short-circuits immediately, and those three dialects return the original segment list reference unchanged — no heap allocation occurs.
+- **PostgreSQL / MySQL:** `CALL process_order(@p0, @p1)`
+- **SQL Server:** `EXEC process_order @p0, @p1 OUTPUT`
+- **Oracle:** `BEGIN process_order(:p0, :p1); END;`
+- **Firebird:** `EXECUTE PROCEDURE process_order(@p0)`
+- **SQLite:** *(not supported - throws `SqlDialectException`)*
 
 ---
 
@@ -604,19 +593,14 @@ db.Append($"CALL process_order({orderId}, {status})");
 
 | Feature | Firebird | MySQL | Oracle | PostgreSQL | SQL Server | SQLite |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`LIMIT / OFFSET` Transpilation** | ✔️ | ✔️ | ✔️ | ✔️ | ✔️ | ✔️ |
-| **`SELECT INTO`** | ✔️ | ✔️ | ✔️ | ✔️ | ✔️ | ✔️ |
-| **Multi-Table DML** | ✔️ | ✔️ | ✔️ | ✔️ | ✔️ | ✔️ |
-| **`FOR UPDATE`** | ✔️ | ✔️ | ✔️ | ✔️ | ✔️ | ❌ |
-| **`FOR SHARE`** | ❌ | ✔️ | ❌ | ✔️ | ✔️ | ❌ |
-| **`RETURNING` / `OUTPUT`** | ✔️ | ❌ | ✔️ | ✔️ | ✔️ | ✔️ |
-| **`ON CONFLICT` (Upsert)** | ✔️ | ✔️ | ❌ | ✔️ | ✔️ | ✔️ |
-| **`CALL` (Stored Procedure)** | ➖ | ✔️ | ✔️ | ✔️ | ✔️ | ✔️ |
-
-> **Legend**  
-> ✔️ **Supported:** Native database syntax or fully emulated by the rewriter pipeline.  
-> ➖ **Not Tested:** Feature may work but is not verified for this dialect.  
-> ❌ **Not Supported:** Throws `SqlDialectException` or triggers an `SQLIA05` analyzer error at build time.
+| **`LIMIT / OFFSET` Transpilation** | Yes | Yes | Yes | Yes | Yes | Yes |
+| **`SELECT INTO`** | No | Yes | Yes | Yes | Yes | Yes |
+| **Multi-Table DML** | Yes | Yes | Yes | Yes | Yes | Yes |
+| **`FOR UPDATE`** | Yes | Yes | Yes | Yes | Yes | No |
+| **`FOR SHARE`** | No | Yes | No | Yes | Yes | No |
+| **`RETURNING` / `OUTPUT`** | Yes | No | Yes | Yes | Yes | Yes |
+| **`ON CONFLICT` (Upsert)** | Yes | Yes | Yes | Yes | Yes | Yes |
+| **`CALL` (Stored Procedure)** | Yes | Yes | Yes | Yes | Yes | No |
 
 ---
 
@@ -630,5 +614,5 @@ var options = new SqlInterpolOptions
     CrossDialectSqlTranspilation = false
 };
 
-using var db = connection.CreateSqlBuilder(options);
+var db = connection.CreateSqlBuilder(options);
 ```

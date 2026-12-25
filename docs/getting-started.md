@@ -1,23 +1,19 @@
 # Getting Started
 
-`SqlInterpol` translates type-safe C# interpolated strings into dialect-specific SQL and heavily optimized native database parameters.
+`SqlInterpol` translates type-safe C# interpolated strings into dialect-specific SQL and strongly-typed database parameters.
 
 ## 1. Installation
 
-Install the core package and the specific integration package for your preferred data access strategy via the .NET CLI:
+- **Core Engine & Pure ADO.NET:** `dotnet add package SqlInterpol`
+- **Dapper Integration:** `dotnet add package SqlInterpol.Dapper`
+- **EF Core Integration:** `dotnet add package SqlInterpol.EntityFrameworkCore`
 
-*   **Core Engine:** `dotnet add package SqlInterpol`
-*   **Dapper Integration:** `dotnet add package SqlInterpol.Dapper`
-*   **EF Core Integration:** `dotnet add package SqlInterpol.EntityFrameworkCore`
-
-The core package bundles the Roslyn Analyzer package automatically. See the full **[Analyzer Reference](analyzers.md)** for diagnostics, severity levels, and `.editorconfig` overrides.
+The core package bundles the Roslyn Analyzers (`SQLIA01`-`SQLIA08`) and AOT Interceptor source generator automatically.
 
 ## 2. Global Configuration (Optional)
 
-If you need to configure global options (like vertical collection layouts or default enum formatting), register the engine in your dependency injection container at startup.
-
 ```csharp
-services.AddSqlInterpol(options => 
+services.AddSqlInterpol(options =>
 {
     options.CollectionLayout = SqlCollectionLayout.Vertical;
     options.EnumFormat = SqlEnumFormat.String;
@@ -26,76 +22,56 @@ services.AddSqlInterpol(options =>
 
 ## 3. Quick Start Examples
 
-`SqlInterpol` integrates seamlessly with your existing data access layer. Choose your preferred framework below.
-
 ### Dapper
 
-The Dapper integration automatically detects your database provider from the active `IDbConnection` and routes the generated SQL and `DynamicParameters` to Dapper's native execution methods.
-
 ```csharp
+using System.Data;
+using SqlInterpol;
 using SqlInterpol.Dapper;
 
 public async Task<Product> GetProductAsync(IDbConnection connection, int id)
 {
-    using var db = connection.CreateSqlBuilder();
+    var db = connection.CreateSqlBuilder();
     db.Entity<Product>(out var p);
 
-    var query = db.Append($"""
-        SELECT * FROM {p} 
-        WHERE {p.Id} = {id}
-        """);
-
+    var query = db.Append($"SELECT {p} FROM {p} WHERE {p.Id} = {id}").Build();
     return await connection.QuerySingleAsync<Product>(query);
 }
 ```
-👉 **Read the full [Dapper Integration Guide](integration-dapper.md)**
-
----
+Read the **[Dapper Integration Guide](integration-dapper.md)**.
 
 ### Entity Framework Core
 
-The EF Core integration inspects the `DbContext` provider to resolve the active SQL dialect, allowing you to use `FromSql` and `ExecuteSql` safely across different providers (like SQL Server, PostgreSQL, or SQLite InMemory).
-
 ```csharp
+using Microsoft.EntityFrameworkCore;
+using SqlInterpol;
 using SqlInterpol.EFCore;
 
 public async Task<List<Product>> GetActiveProductsAsync(AppDbContext context)
 {
-    using var db = context.CreateSqlBuilder();
+    var db = context.CreateSqlBuilder();
     db.Entity<Product>(out var p);
 
-    var query = db.Append($"""
-        SELECT * FROM {p} 
-        WHERE {p.IsActive} = {true}
-        """).Build();
-
+    var query = db.Append($"SELECT {p} FROM {p} WHERE {p.IsActive} = {true}").Build();
     return await context.FromSql<Product>(query).ToListAsync();
 }
 ```
-👉 **Read the full [EF Core Integration Guide](integration-entityframeworkcore.md)**
-
----
+Read the **[EF Core Integration Guide](integration-entityframeworkcore.md)**.
 
 ### Pure ADO.NET
 
-For developers who prefer zero external ORM dependencies, the ADO.NET extensions automatically handle command creation, dialect detection, and native `DbParameter` mapping under the hood.
-
 ```csharp
+using System.Data.Common;
+using SqlInterpol;
 using SqlInterpol.AdoNet;
 
 public async Task UpdatePriceAsync(DbConnection connection, int id, decimal newPrice)
 {
-    using var db = connection.CreateSqlBuilder();
+    var db = connection.CreateSqlBuilder();
     db.Entity<Product>(out var p);
 
-    var query = db.Append($"""
-        UPDATE {p} 
-        SET {p.Price} = {newPrice} 
-        WHERE {p.Id} = {id}
-        """).Build();
-
-    // No manual DbCommand creation or parameter binding required!
+    var query = db.Append($"UPDATE {p} SET {p.Price:col} = {newPrice} WHERE {p.Id} = {id}").Build();
     await connection.ExecuteNonQueryAsync(query);
 }
 ```
-👉 **Read the full [ADO.NET Integration Guide](integration-adonet.md)**
+Read the **[ADO.NET Integration Guide](integration-adonet.md)**.

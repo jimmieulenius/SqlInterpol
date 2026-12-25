@@ -34,7 +34,7 @@ public abstract class DapperE2ETestSuiteBase
 
         var insertQuery = db.Append($$"""
             INSERT INTO {{s}} ({{s.Id:col}}, {{s.Label:col}}, {{s.Amount:col}}, {{s.Note:col}})
-            VALUES ({{1}}, {{db.In("DapperItem", DbType.String, size: 100)}}, {{75.50m}}, {{(string?)null}})
+            VALUES ({{1}}, {{db.Parameter("DapperItem", DbType.String, size: 100)}}, {{75.50m}}, {{(string?)null}})
             """).Build();
 
         Assert.Equal(1, await conn.ExecuteAsync(insertQuery));
@@ -138,8 +138,8 @@ public abstract class DapperE2ETestSuiteBase
         if (!SupportsStoredProcedures)
         {
             var errDb = conn.CreateSqlBuilder();
-            var outS = errDb.Out<string>(size: 50);
-            var outT = errDb.Out<decimal>(precision: 18, scale: 2);
+            var outS = errDb.ParameterOut<string>(size: 50);
+            var outT = errDb.ParameterOut<decimal>(precision: 18, scale: 2);
             Assert.Throws<SqlDialectException>(() =>
                 errDb.Append($"CALL get_order_summary({1}, {outS}, {outT})").Build());
             return;
@@ -147,8 +147,8 @@ public abstract class DapperE2ETestSuiteBase
 
         // OUT parameters
         var outDb = conn.CreateSqlBuilder();
-        var outStatus = outDb.Out<string>(size: 50);
-        var outTotal = outDb.Out<decimal>(precision: 18, scale: 2);
+        var outStatus = outDb.ParameterOut<string>(size: 50);
+        var outTotal = outDb.ParameterOut<decimal>(precision: 18, scale: 2);
         var callOut = outDb.Append($"CALL get_order_summary({1}, {outStatus}, {outTotal})").Build();
 
         await conn.ExecuteAsync(callOut);
@@ -159,7 +159,7 @@ public abstract class DapperE2ETestSuiteBase
         if (SupportsInputOutputProcedures)
         {
             var inOutDb = conn.CreateSqlBuilder();
-            var inOutTotal = inOutDb.InOut(100.00m, precision: 18, scale: 2);
+            var inOutTotal = inOutDb.ParameterInOut(100.00m, precision: 18, scale: 2);
             var callInOut = inOutDb.Append($"CALL apply_discount({1}, {inOutTotal})").Build();
 
             await conn.ExecuteAsync(callInOut);
@@ -168,7 +168,7 @@ public abstract class DapperE2ETestSuiteBase
         else
         {
             var inOutDb = conn.CreateSqlBuilder();
-            var inOutTotal = inOutDb.InOut(100.00m, precision: 18, scale: 2);
+            var inOutTotal = inOutDb.ParameterInOut(100.00m, precision: 18, scale: 2);
             Assert.Throws<SqlDialectException>(() =>
                 inOutDb.Append($"CALL apply_discount({1}, {inOutTotal})").Build());
         }

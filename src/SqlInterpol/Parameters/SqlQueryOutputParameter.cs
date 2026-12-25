@@ -1,15 +1,31 @@
 using System.Data;
+using System.Threading;
 
 namespace SqlInterpol;
 
+internal interface ISqlClaimableOutputParameter : ISqlQueryOutputTarget
+{
+    ParameterDirection Direction { get; }
+    DbType? DbType { get; }
+    int? Size { get; }
+    byte? Precision { get; }
+    byte? Scale { get; }
+    Type ValueClrType { get; }
+    object? InitialInputValue { get; }
+    void ClaimForQueryHole();
+}
+
 /// <summary>
-/// A mutable single-execution handle for <see cref="ParameterDirection.Output"/>,
+/// A mutable single-binding handle for <see cref="ParameterDirection.Output"/>,
 /// <see cref="ParameterDirection.InputOutput"/>, and <see cref="ParameterDirection.ReturnValue"/> parameters.
-/// Create a fresh instance per execution; do not cache across executions or concurrent threads.
+/// Create a fresh instance per query hole; once bound into a built <see cref="SqlQueryResult"/>, that result
+/// remains safe to re-execute on transient database retries.
 /// </summary>
 /// <typeparam name="T">The expected CLR type of the returned value.</typeparam>
-public sealed class SqlQueryOutputParameter<T> : ISqlQueryOutputTarget
+public sealed class SqlQueryOutputParameter<T> : ISqlClaimableOutputParameter
 {
+    private int _isBoundToHole;
+
     /// <summary>Gets the current or database-returned value.</summary>
     public T? Value { get; private set; }
 
@@ -61,6 +77,20 @@ public sealed class SqlQueryOutputParameter<T> : ISqlQueryOutputTarget
         Scale = scale;
         Value = initialValue;
     }
+
+    internal void ClaimForQueryHole()
+    {
+        if (Interlocked.Exchange(ref _isBoundToHole, 1) != 0)
+        {
+            throw new InvalidOperationException(
+                $"This SqlQueryOutputParameter<{typeof(T).Name}> ({Direction}) instance has already been bound to a query hole. " +
+                "Create a fresh handle via db.ParameterOut<T>() or db.ParameterInOut<T>() for each parameter hole or query.");
+        }
+    }
+
+    Type ISqlClaimableOutputParameter.ValueClrType => typeof(T);
+    object? ISqlClaimableOutputParameter.InitialInputValue => Direction == ParameterDirection.InputOutput ? Value : null;
+    void ISqlClaimableOutputParameter.ClaimForQueryHole() => ClaimForQueryHole();
 
     void ISqlQueryOutputTarget.SetDatabaseValue(object? raw)
     {

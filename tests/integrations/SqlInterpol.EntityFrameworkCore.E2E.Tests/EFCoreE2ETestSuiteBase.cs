@@ -168,8 +168,8 @@ public abstract class EFCoreE2ETestSuiteBase
         if (!SupportsStoredProcedures)
         {
             var errDb = context.CreateSqlBuilder();
-            var outS = errDb.Out<string>(size: 50);
-            var outT = errDb.Out<decimal>(precision: 18, scale: 2);
+            var outS = errDb.ParameterOut<string>(size: 50);
+            var outT = errDb.ParameterOut<decimal>(precision: 18, scale: 2);
             Assert.Throws<SqlDialectException>(() =>
                 errDb.Append($"CALL get_order_summary({1}, {outS}, {outT})").Build());
             return;
@@ -177,8 +177,8 @@ public abstract class EFCoreE2ETestSuiteBase
 
         // 1. OUT parameters without an ambient transaction (also exercises closed-connection auto-open on MySQL)
         var outDb = context.CreateSqlBuilder();
-        var outStatus = outDb.Out<string>(size: 50);
-        var outTotal = outDb.Out<decimal>(precision: 18, scale: 2);
+        var outStatus = outDb.ParameterOut<string>(size: 50);
+        var outTotal = outDb.ParameterOut<decimal>(precision: 18, scale: 2);
         var callOut = outDb.Append($"CALL get_order_summary({1}, {outStatus}, {outTotal})").Build();
 
         await context.ExecuteSqlAsync(callOut);
@@ -189,8 +189,8 @@ public abstract class EFCoreE2ETestSuiteBase
         await using (var tx = await context.Database.BeginTransactionAsync())
         {
             var txOutDb = context.CreateSqlBuilder();
-            var txOutStatus = txOutDb.Out<string>(size: 50);
-            var txOutTotal = txOutDb.Out<decimal>(precision: 18, scale: 2);
+            var txOutStatus = txOutDb.ParameterOut<string>(size: 50);
+            var txOutTotal = txOutDb.ParameterOut<decimal>(precision: 18, scale: 2);
             var txCallOut = txOutDb.Append($"CALL get_order_summary({1}, {txOutStatus}, {txOutTotal})").Build();
 
             await context.ExecuteSqlAsync(txCallOut);
@@ -204,7 +204,7 @@ public abstract class EFCoreE2ETestSuiteBase
         if (SupportsInputOutputProcedures)
         {
             var inOutDb = context.CreateSqlBuilder();
-            var inOutTotal = inOutDb.InOut(100.00m, precision: 18, scale: 2);
+            var inOutTotal = inOutDb.ParameterInOut(100.00m, precision: 18, scale: 2);
             var callInOut = inOutDb.Append($"CALL apply_discount({1}, {inOutTotal})").Build();
 
             await context.ExecuteSqlAsync(callInOut);
@@ -213,7 +213,7 @@ public abstract class EFCoreE2ETestSuiteBase
         else
         {
             var inOutDb = context.CreateSqlBuilder();
-            var inOutTotal = inOutDb.InOut(100.00m, precision: 18, scale: 2);
+            var inOutTotal = inOutDb.ParameterInOut(100.00m, precision: 18, scale: 2);
             Assert.Throws<SqlDialectException>(() =>
                 inOutDb.Append($"CALL apply_discount({1}, {inOutTotal})").Build());
         }

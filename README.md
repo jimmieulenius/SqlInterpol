@@ -50,7 +50,7 @@ using SqlInterpol.Dapper;
 public async Task<IEnumerable<ProductDto>> GetActiveProductsAsync(IDbConnection dbConnection, int minPrice)
 {
     // 1. Automatically maps the correct SQL dialect (PostgreSQL, SQL Server, etc.) based on the connection!
-    using var db = dbConnection.CreateSqlBuilder();
+    var db = dbConnection.CreateSqlBuilder();
 
     // 2. Register scoped entities for type-safe property access
     db.Entity<Product>(out var p)
@@ -91,8 +91,8 @@ SELECT
 FROM "Products" AS prod
 JOIN "Categories" AS cat
     ON prod."CategoryId" = cat."Id"
-WHERE prod."IsActive" = $1
-    AND prod."Price" > $2 /* minPrice is parameterized */
+WHERE "prod"."IsActive" = @p0
+    AND "prod"."Price" > @p1 /* minPrice is parameterized */
 ORDER BY prod."Name"
 ```
 
@@ -101,7 +101,7 @@ ORDER BY prod."Name"
 No more mapping parameters one-by-one. Use the built-in, globally cached CRUD helpers to generate dialect-optimized statements instantly:
 
 ```csharp
-using var db = dbConnection.CreateSqlBuilder();
+var db = dbConnection.CreateSqlBuilder();
 db.Entity<Product>(out var p);
 
 var newProduct = new Product { Name = "Mechanical Keyboard", Price = 120m };
@@ -113,7 +113,7 @@ var query = db.AppendInsert(p, newProduct).Build();
 **Generated SQL (PostgreSQL):**
 ```sql
 INSERT INTO "Products" ("Name", "Price")
-VALUES ($1, $2)
+VALUES (@p0, @p1)
 ```
 
 The same pattern works for bulk `INSERT`, `AppendUpdate`, `AppendDelete`, and cross-dialect `AppendUpsert` — all with zero parameter wiring.
@@ -133,7 +133,7 @@ The same pattern works for bulk `INSERT`, `AppendUpdate`, `AppendDelete`, and cr
 | **Extensibility & Dialects** | Building custom dialects, fragments, and pipeline extensions | [`docs/extensibility-dialects.md`](docs/extensibility-dialects.md) |
 | **Compiler Pipeline** | Preprocessors, semantic tags, rewriters, and rendering mechanics | [`docs/pipeline-rewriters.md`](docs/pipeline-rewriters.md) |
 | **Configuration** | Global options, formatters, and telemetry (`SqlInterpolOptions`) | [`docs/configuration-options.md`](docs/configuration-options.md) |
-| **Roslyn Analyzers** | Compile-time diagnostics (`SQLIA01`–`SQLIA07`), severity, and safety | [`docs/analyzers.md`](docs/analyzers.md) |
+| **Roslyn Analyzers** | Compile-time diagnostics (`SQLIA01`–`SQLIA08`), severity, and safety | [`docs/analyzers.md`](docs/analyzers.md) |
 | **Dapper Integration** | Seamless multi-mapping and execution with Dapper | [`docs/integration-dapper.md`](docs/integration-dapper.md) |
 | **EF Core Integration** | Using `FromSql`, `ExecuteSql`, and sharing schema mappings | [`docs/integration-entityframeworkcore.md`](docs/integration-entityframeworkcore.md) |
 | **ADO.NET Integration** | Pure zero-boilerplate `DbCommand` and parameter execution | [`docs/integration-adonet.md`](docs/integration-adonet.md) |

@@ -42,7 +42,7 @@ public class SqlQueryParameterTests
     {
         var dialect = new AnsiDialect();
         var db = new SqlBuilder(dialect);
-        var outCount = db.Out<int>();
+        var outCount = db.ParameterOut<int>();
         var segFrag = (SqlSegmentCollectionFragment)db.Fragment($"SELECT {10}, {outCount}");
         var result = db.Build(new SqlQuery(segFrag.Segments));
 

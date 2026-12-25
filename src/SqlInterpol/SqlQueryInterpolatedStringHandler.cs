@@ -82,6 +82,30 @@ public ref struct SqlQueryInterpolatedStringHandler
 
     public void AppendFormatted<T>(T value, string? format = null, [CallerArgumentExpression("value")] string? expression = null)
     {
+        if (value is ISqlClaimableOutputParameter claimable)
+        {
+            claimable.ClaimForQueryHole();
+            if (_count >= _holes.Length) GrowBuffer();
+            _holes[_count++] = new PendingHole
+            {
+                IsLiteral = false,
+                ObjectValue = claimable.InitialInputValue,
+                ClrType = claimable.ValueClrType,
+                Metadata = new SqlQueryParameterMetadata
+                {
+                    Direction = claimable.Direction,
+                    DbType = claimable.DbType,
+                    Size = claimable.Size,
+                    Precision = claimable.Precision,
+                    Scale = claimable.Scale,
+                    OutputTarget = claimable
+                },
+                StringValue = format,
+                Expression = expression
+            };
+            return;
+        }
+
         if (_count >= _holes.Length) GrowBuffer();
         _holes[_count++] = new PendingHole
         {
@@ -129,6 +153,7 @@ public ref struct SqlQueryInterpolatedStringHandler
     public void AppendFormatted<T>(SqlQueryOutputParameter<T> param, string? format = null, [CallerArgumentExpression("param")] string? expression = null)
     {
         ArgumentNullException.ThrowIfNull(param);
+        param.ClaimForQueryHole();
         if (_count >= _holes.Length) GrowBuffer();
 
         _holes[_count++] = new PendingHole
@@ -462,7 +487,7 @@ public ref struct SqlQueryInterpolatedStringHandler
 
     private SqlSegment EvaluateHole(ref PendingHole hole)
     {
-        // Fast path: db.In(...) / db.Out<T>() holes carry explicit metadata and are guaranteed scalars.
+        // Fast path: db.Parameter(...) / db.ParameterOut<T>() holes carry explicit metadata and are guaranteed scalars.
         if (hole.Metadata is not null)
         {
             var metaClrType = hole.ClrType ?? hole.ObjectValue?.GetType() ?? typeof(object);

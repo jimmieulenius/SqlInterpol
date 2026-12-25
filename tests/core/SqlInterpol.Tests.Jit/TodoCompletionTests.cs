@@ -248,4 +248,34 @@ public class TodoCompletionTests
         Assert.Throws<SqlDialectException>(() =>
             db.AppendUpsert(o, o.Id, new TodoOrder { Id = 1, TenantId = 10, Name = "Unsupported" }).Build());
     }
+
+    private static SqlQueryResult HelperBindOutputOnce(SqlBuilder db, SqlQueryOutputParameter<int> handle) =>
+        db.Append($"SELECT {handle}").Build();
+
+    [Fact]
+    public void OutputParameter_RuntimeGuard_FailsFastOnCrossMethodReuse_AndAllowsTransientRetryOfBuiltQuery()
+    {
+        var db = SqlBuilder.PostgreSql();
+        var outHandle = db.ParameterOut<int>();
+
+        _ = HelperBindOutputOnce(db, outHandle);
+        Assert.Throws<InvalidOperationException>(() => HelperBindOutputOnce(db, outHandle));
+
+        var tplOut = db.ParameterOut<int>();
+#pragma warning disable SQLIA07, SQLIA08
+        Assert.Throws<InvalidOperationException>(() => db.Template($"SELECT {tplOut}"));
+#pragma warning restore SQLIA07, SQLIA08
+
+        // Already-built SqlQueryResult remains safe to re-execute on transient database retries
+        var retryDb = SqlBuilder.SqlServer();
+        var inOutAmount = retryDb.ParameterInOut(100.00m, precision: 18, scale: 2);
+        var retryQuery = retryDb.Append($"CALL adjust_balance({inOutAmount})").Build();
+
+        Assert.Single(retryQuery.Parameters);
+        Assert.Equal(100.00m, retryQuery.Parameters[0].Value);
+
+        retryQuery.Parameters[0].SetOutputValue(125.50m);
+        Assert.Equal(125.50m, inOutAmount.Value);
+        Assert.Equal(100.00m, retryQuery.Parameters[0].Value);
+    }
 }

@@ -29,7 +29,7 @@ public class ParameterAllocationBenchmarks
         // Warm up internal List<SqlSegment> and List<SqlQueryParameter> capacities once
         _zeroParamBuilder.Append($"SELECT 1").Build();
         _fiveParamBuilder.Append($"SELECT {_id}, {_status}, {_minTotal}, {_isVerified}, {_tenantId}").Build();
-        _inputWrapperBuilder.Append($"SELECT {_inputWrapperBuilder.In(_status)}, {_inputWrapperBuilder.In(_id)}").Build();
+        _inputWrapperBuilder.Append($"SELECT {_inputWrapperBuilder.Parameter(_status)}, {_inputWrapperBuilder.Parameter(_id)}").Build();
         _clearRebuildBuilder.Append($"SELECT {_id}, {_status}, {_minTotal}, {_isVerified}, {_tenantId}").Build();
     }
 
@@ -75,14 +75,14 @@ public class ParameterAllocationBenchmarks
     public SqlQueryResult InputWrapper_NoOverrides_AotBuild()
     {
         var db = _inputWrapperBuilder;
-        return db.Append($"SELECT {db.In(_status)}, {db.In(_id)}").Build();
+        return db.Append($"SELECT {db.Parameter(_status)}, {db.Parameter(_id)}").Build();
     }
 
     [Benchmark]
     public SqlQueryResult InputWrapper_WithDbTypeAndSize_AotBuild()
     {
         var db = _inputWrapperBuilder;
-        return db.Append($"SELECT {db.In(_status, DbType.AnsiString, size: 32)}, {db.In(_id)}").Build();
+        return db.Append($"SELECT {db.Parameter(_status, DbType.AnsiString, size: 32)}, {db.Parameter(_id)}").Build();
     }
 
     // 4. SqlBuilder.Clear() + rebuild: 0 B list reallocation on _segments / _params
