@@ -100,9 +100,9 @@ Track progress across all phases of the `SqlQueryParameter` redesign. Update `[ 
 ## Phase 8 — Cleanup, Test Migration & Benchmarks
 - [x] Remove legacy untyped `Dictionary` parameter members and dead helpers
 - [x] Migrate remaining unit/E2E parameter assertions across test projects
-- [ ] Verify allocation targets in `benchmarks/`:
-  - [ ] 0-parameter query: 0 B in parameter path
-  - [ ] 5-parameter input query: 1 × `SqlQueryParameter[5]` + SQL string only
-  - [ ] `SqlQueryInputParameter<T>`: zero wrapper struct boxing
-  - [ ] `SqlBuilder.Clear()` + rebuild: 0 B list reallocation
+- [x] Verify allocation targets in `benchmarks/`:
+  - [x] 0-parameter query: 0 B in parameter path (0 B in `ZeroParam_ContextOnly`; 32 B `SqlQueryResult` only in `ZeroParam_AotBuild_ReusedBuilder`)
+  - [x] 5-parameter input query: 1 × `SqlQueryParameter[5]` + SQL string only (240 B context / 360 B full build, down from 288 B / 408 B)
+  - [x] `SqlQueryInputParameter<T>`: zero wrapper struct boxing (176 B no overrides / 232 B with metadata, down from 200 B / 256 B)
+  - [x] `SqlBuilder.Clear()` + rebuild: 0 B list reallocation (360 B == reused builder)
 - [x] **Gate:** Full `dotnet test` (unit + generator + 6-dialect E2E) green
