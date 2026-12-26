@@ -75,3 +75,12 @@ public async Task UpdatePriceAsync(DbConnection connection, int id, decimal newP
 }
 ```
 Read the **[ADO.NET Integration Guide](integration-adonet.md)**.
+
+## 4. Next Steps
+
+Browse the [full documentation index](README.md) or jump directly to a topic:
+
+- **Core Usage:** [Core Query Building](core-query-building.md) · [Schema & Entity Mapping](schema-mapping.md) · [Dynamic Queries](dynamic-queries.md) · [Query Templates & CRUD Caching](templates-caching.md) · [Configuration & Options](configuration-options.md)
+- **Integrations:** [Dapper](integration-dapper.md) · [Entity Framework Core](integration-entityframeworkcore.md) · [Pure ADO.NET](integration-adonet.md)
+- **Transpilation & Extensibility:** [Cross-Dialect Transpilation](cross-dialect-transpilation.md) · [Extensibility & Dialects](extensibility-dialects.md) · [Compiler Pipeline & Rewriters](pipeline-rewriters.md)
+- **Diagnostics, AOT & Testing:** [Roslyn Analyzers](analyzers.md) · [Performance & AOT](performance-aot.md) · [Testing & Mocking](testing-mocking.md)
