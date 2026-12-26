@@ -241,8 +241,8 @@ var query = db.Append($"""
 
 *   **PostgreSQL:**
     ```sql
-    SELECT prod."Id"
-    FROM "Products" AS prod
+    SELECT "prod"."Id"
+    FROM "Products" AS "prod"
     ```
 *   **SQL Server:**
     ```sql
