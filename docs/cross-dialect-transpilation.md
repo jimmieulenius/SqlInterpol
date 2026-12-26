@@ -286,47 +286,42 @@ db.Append($"""
 
 #### Transpiled Outputs
 
-*   **Firebird:**
-    ```sql
-    SELECT "p"."Id" FROM "Products" "p"
-    EXCEPT
-    SELECT "p"."Id" FROM "Products" "p" WHERE "p"."CategoryId" = @p0
-    ```
+- **Firebird:** *(not supported - throws `SqlDialectException`; `INTERSECT` behaves the same)*
 
-*   **MySQL:**
-    ```sql
-    SELECT p.`Id` FROM `Products` p
-    EXCEPT
-    SELECT p.`Id` FROM `Products` p WHERE p.`CategoryId` = @p0
-    ```
+- **MySQL:**
+  ```sql
+  SELECT p.`Id` FROM `Products` p
+  EXCEPT
+  SELECT p.`Id` FROM `Products` p WHERE p.`CategoryId` = @p0
+  ```
 
-*   **Oracle:**
-    ```sql
-    SELECT "p"."Id" FROM "Products" "p"
-    MINUS
-    SELECT "p"."Id" FROM "Products" "p" WHERE "p"."CategoryId" = :p0
-    ```
+- **Oracle:**
+  ```sql
+  SELECT "p"."Id" FROM "Products" "p"
+  MINUS
+  SELECT "p"."Id" FROM "Products" "p" WHERE "p"."CategoryId" = :p0
+  ```
 
-*   **PostgreSQL:**
-    ```sql
-    SELECT p."Id" FROM "Products" p
-    EXCEPT
-    SELECT p."Id" FROM "Products" p WHERE p."CategoryId" = @p0
-    ```
+- **PostgreSQL:**
+  ```sql
+  SELECT p."Id" FROM "Products" p
+  EXCEPT
+  SELECT p."Id" FROM "Products" p WHERE p."CategoryId" = @p0
+  ```
 
-*   **SQL Server:**
-    ```sql
-    SELECT [p].[Id] FROM [Products] [p]
-    EXCEPT
-    SELECT [p].[Id] FROM [Products] [p] WHERE [p].[CategoryId] = @p0
-    ```
+- **SQL Server:**
+  ```sql
+  SELECT [p].[Id] FROM [Products] [p]
+  EXCEPT
+  SELECT [p].[Id] FROM [Products] [p] WHERE [p].[CategoryId] = @p0
+  ```
 
-*   **SQLite:**
-    ```sql
-    SELECT p."Id" FROM "Products" p
-    EXCEPT
-    SELECT p."Id" FROM "Products" p WHERE p."CategoryId" = @p1
-    ```
+- **SQLite:**
+  ```sql
+  SELECT p."Id" FROM "Products" p
+  EXCEPT
+  SELECT p."Id" FROM "Products" p WHERE p."CategoryId" = @p1
+  ```
 
 ---
 
@@ -417,57 +412,49 @@ db.Append($"""
 
 #### Transpiled Outputs
 
-*   **Firebird:**
-    ```sql
-    MERGE INTO "Products" "p"
-    USING "Categories" "c"
-    ON ("p"."CategoryId" = "c"."Id")
-    WHEN MATCHED THEN
-        UPDATE SET "p"."Price" = @p0
-        WHERE "c"."IsArchived" = @p1
-    ```
+- **Firebird:** *(not supported - throws `SqlDialectException`)*
 
-*   **MySQL:**
-    ```sql
-    UPDATE `Products` `p`, `Categories` `c`
-    SET `p`.`Price` = @p0
-    WHERE `p`.`CategoryId` = `c`.`Id` AND `c`.`IsArchived` = @p1
-    ```
+- **MySQL:**
+  ```sql
+  UPDATE `Products` `p`, `Categories` `c`
+  SET `p`.`Price` = @p0
+  WHERE `p`.`CategoryId` = `c`.`Id` AND `c`.`IsArchived` = @p1
+  ```
 
-*   **Oracle:**
-    ```sql
-    MERGE INTO "Products" "p"
-    USING "Categories" "c"
-    ON ("p"."CategoryId" = "c"."Id")
-    WHEN MATCHED THEN
-        UPDATE SET "p"."Price" = :p0
-        WHERE "c"."IsArchived" = :p1
-    ```
+- **Oracle:**
+  ```sql
+  MERGE INTO "Products" "p"
+  USING "Categories" "c"
+  ON ("p"."CategoryId" = "c"."Id")
+  WHEN MATCHED THEN
+      UPDATE SET "p"."Price" = :p0
+      WHERE "c"."IsArchived" = :p1
+  ```
 
-*   **PostgreSQL:**
-    ```sql
-    UPDATE "Products" p
-    SET "Price" = @p0
-    FROM "Categories" c
-    WHERE p."CategoryId" = c."Id" AND c."IsArchived" = @p1
-    ```
+- **PostgreSQL:**
+  ```sql
+  UPDATE "Products" p
+  SET "Price" = @p0
+  FROM "Categories" c
+  WHERE p."CategoryId" = c."Id" AND c."IsArchived" = @p1
+  ```
 
-*   **SQL Server:**
-    ```sql
-    UPDATE [p]
-    SET [p].[Price] = @p0
-    FROM [Products] [p]
-    INNER JOIN [Categories] [c] ON [p].[CategoryId] = [c].[Id]
-    WHERE [c].[IsArchived] = @p1
-    ```
+- **SQL Server:**
+  ```sql
+  UPDATE [p]
+  SET [p].[Price] = @p0
+  FROM [Products] [p]
+  INNER JOIN [Categories] [c] ON [p].[CategoryId] = [c].[Id]
+  WHERE [c].[IsArchived] = @p1
+  ```
 
-*   **SQLite:**
-    ```sql
-    UPDATE "Products"
-    SET "Price" = @p1
-    FROM "Categories" AS "c1"
-    WHERE "Products"."CategoryId" = "c1"."Id" AND "c1"."IsArchived" = @p2
-    ```
+- **SQLite:**
+  ```sql
+  UPDATE "Products"
+  SET "Price" = @p1
+  FROM "Categories" AS "c1"
+  WHERE "Products"."CategoryId" = "c1"."Id" AND "c1"."IsArchived" = @p2
+  ```
 
 ---
 
@@ -534,19 +521,21 @@ db.Append($"""
 
 ### 9. Native Operators & Boolean Literals
 
-The lexical preprocessor automatically normalises boolean literals and string-concatenation operators so you can write ANSI SQL and the engine adapts:
+The lexical preprocessor automatically normalizes ANSI SQL boolean keywords (`TRUE` / `FALSE`) and string-concatenation operators (`||`) so you can write portable SQL literals and the engine adapts them per dialect:
 
 ```csharp
 db.Entity<User>(out var u);
 db.Append($"""
     SELECT {u.FirstName} || ' ' || {u.LastName} AS FullName
     FROM {u}
-    WHERE {u.IsActive} = {true} AND {u.IsDeleted} = {false}
+    WHERE {u.IsActive} = TRUE AND {u.IsDeleted} = FALSE
     """);
 ```
 
-*   **PostgreSQL / Firebird / SQLite:** `TRUE` / `FALSE` passed through unchanged; `||` preserved.
-*   **Oracle / SQL Server:** `TRUE` → `1`, `FALSE` → `0`; SQL Server renders `+` instead of `||` for string concatenation.
+- **PostgreSQL / Firebird / SQLite:** `TRUE` / `FALSE` passed through unchanged; `||` preserved.
+- **Oracle / SQL Server:** `TRUE` -> `1`, `FALSE` -> `0`; SQL Server renders `+` instead of `||` for string concatenation.
+
+> **SQL Literals vs. C# Boolean Parameters:** Only raw SQL `TRUE` / `FALSE` keywords are rewritten by the lexical preprocessor. Interpolating C# boolean values (e.g., `= {true}` or `= {isActive}`) binds them as normal typed query parameters (`@p0` / `:p0`).
 
 ---
 
@@ -577,7 +566,9 @@ var query = db.Append($"CALL process_order({orderId}, {outStatus})").Build();
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **`LIMIT / OFFSET` Transpilation** | Yes | Yes | Yes | Yes | Yes | Yes |
 | **`SELECT INTO`** | No | Yes | Yes | Yes | Yes | Yes |
-| **Multi-Table DML** | Yes | Yes | Yes | Yes | Yes | Yes |
+| **`EXCEPT` / `INTERSECT`** | No | Yes | Yes | Yes | Yes | Yes |
+| **Multi-Table `DELETE`** | Yes | Yes | Yes | Yes | Yes | Yes |
+| **Multi-Table `UPDATE`** | No | Yes | Yes | Yes | Yes | Yes |
 | **`FOR UPDATE`** | Yes | Yes | Yes | Yes | Yes | No |
 | **`FOR SHARE`** | No | Yes | No | Yes | Yes | No |
 | **`RETURNING` / `OUTPUT`** | Yes | No | Yes | Yes | Yes | Yes |
