@@ -129,7 +129,7 @@ The same pattern works for bulk `INSERT`, `AppendUpdate`, `AppendDelete`, and cr
 | **Cross-Dialect Transpilation** | Auto-translating Paging, Upserts, Locks, and SET operations | [`docs/cross-dialect-transpilation.md`](docs/cross-dialect-transpilation.md) |
 | **Query Templates & Caching** | Pre-compiled queries and `SqlCrudTemplateCache` | [`docs/templates-caching.md`](docs/templates-caching.md) |
 | **Performance & AOT** | Compile-time routing, source generators, and benchmarks | [`docs/performance-aot.md`](docs/performance-aot.md) |
-| **Testing & Mocking** | Unit testing, `SqlTestCase`, and specification-driven testing | [`docs/testing-mocking.md`](docs/testing-mocking.md) |
+| **Testing & Mocking** | Unit testing, `SqlTestCase`, specification suites, and live E2E validation | [`docs/testing-mocking.md`](docs/testing-mocking.md) |
 | **Extensibility & Dialects** | Building custom dialects, fragments, and pipeline extensions | [`docs/extensibility-dialects.md`](docs/extensibility-dialects.md) |
 | **Compiler Pipeline** | Preprocessors, semantic tags, rewriters, and rendering mechanics | [`docs/pipeline-rewriters.md`](docs/pipeline-rewriters.md) |
 | **Configuration** | Global options, formatters, and telemetry (`SqlInterpolOptions`) | [`docs/configuration-options.md`](docs/configuration-options.md) |
@@ -139,7 +139,7 @@ The same pattern works for bulk `INSERT`, `AppendUpdate`, `AppendDelete`, and cr
 | **ADO.NET Integration** | Pure zero-boilerplate `DbCommand` and parameter execution | [`docs/integration-adonet.md`](docs/integration-adonet.md) |
 
 ## Contributing
-Contributions are welcome! Please open an issue before submitting large pull requests to discuss proposed changes.
+Contributions are welcome! Please open an issue before submitting large pull requests to discuss proposed changes. See [CONTRIBUTING.md](CONTRIBUTING.md) for local build, benchmark, and live E2E (`RUN_E2E=true`) test instructions.
 
 ## License
 MIT License. See [LICENSE](LICENSE) for details.
