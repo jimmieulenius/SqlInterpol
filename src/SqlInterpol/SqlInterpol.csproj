@@ -1,11 +1,15 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
     <InterceptorsNamespaces>$(InterceptorsNamespaces);SqlInterpol.Generators.Generated</InterceptorsNamespaces>
+    <Description>Type-safe, AOT-accelerated interpolated SQL query builder for .NET with cross-dialect transpilation (PostgreSQL, SQL Server, MySQL, SQLite, Oracle, Firebird), pure ADO.NET extensions, and bundled Roslyn analyzers.</Description>
+    <PackageTags>sql;interpolated-string;query-builder;aot;roslyn;adonet;postgresql;sqlserver;mysql;sqlite;oracle;firebird</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
@@ -14,15 +18,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\SqlInterpol.Analyzers\SqlInterpol.Analyzers.csproj" 
-      ReferenceOutputAssembly="false" 
-      OutputItemType="Analyzer" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="..\SqlInterpol.Generators\SqlInterpol.Generators.csproj" 
-      ReferenceOutputAssembly="false"  
-      OutputItemType="Analyzer" />
+    <ProjectReference Include="..\SqlInterpol.Analyzers\SqlInterpol.Analyzers.csproj"
+                      ReferenceOutputAssembly="false"
+                      OutputItemType="Analyzer" />
+    <ProjectReference Include="..\SqlInterpol.Generators\SqlInterpol.Generators.csproj"
+                      ReferenceOutputAssembly="false"
+                      OutputItemType="Analyzer" />
   </ItemGroup>
 
   <ItemGroup>
@@ -31,15 +32,14 @@
 
   <ItemGroup>
     <None Include="SqlInterpol.targets" Pack="true" PackagePath="build\;buildTransitive\" />
-  </ItemGroup>
-
-  <PropertyGroup>
-    <PackageIcon>sqlinterpol_128x128.png</PackageIcon>
-    <PackageIconUrl>https://raw.githubusercontent.com/jimmieulenius/SqlInterpol/main/assets/sqlinterpol_128x128.png</PackageIconUrl>
-  </PropertyGroup>
-
-  <ItemGroup>
-    <None Include="..\..\assets\sqlinterpol_128x128.png" Pack="true" PackagePath="\" />
+    <None Include="..\SqlInterpol.Analyzers\bin\$(Configuration)\netstandard2.0\SqlInterpol.Analyzers.dll"
+          Pack="true"
+          PackagePath="analyzers/dotnet/cs"
+          Visible="false" />
+    <None Include="..\SqlInterpol.Generators\bin\$(Configuration)\netstandard2.0\SqlInterpol.Generators.dll"
+          Pack="true"
+          PackagePath="analyzers/dotnet/cs"
+          Visible="false" />
   </ItemGroup>
 
 </Project>

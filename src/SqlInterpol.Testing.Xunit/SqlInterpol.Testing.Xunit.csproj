@@ -1,9 +1,13 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <Description>xUnit testing primitives for SqlInterpol including SqlTestCase snapshot and live E2E database assertions, SqlAssert, MockDialect, and AOT pipeline verification.</Description>
+    <PackageTags>sql;sqlinterpol;testing;xunit;e2e;mocking</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
@@ -16,15 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="SqlInterpol.Testing.Xunit.targets" PackagePath="build\$(PackageId).targets" Pack="true" />
+    <None Include="SqlInterpol.Testing.Xunit.targets" PackagePath="build\$(PackageId).targets;buildTransitive\$(PackageId).targets" Pack="true" />
   </ItemGroup>
 
-  <PropertyGroup>
-    <PackageIcon>sqlinterpol_128x128.png</PackageIcon>
-    <PackageIconUrl>https://raw.githubusercontent.com/jimmieulenius/SqlInterpol/main/assets/sqlinterpol_128x128.png</PackageIconUrl>
-  </PropertyGroup>
-
-  <ItemGroup>
-    <None Include="..\..\assets\sqlinterpol_128x128.png" Pack="true" PackagePath="\" />
-  </ItemGroup>
 </Project>

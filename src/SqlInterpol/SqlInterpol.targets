@@ -1,4 +1,10 @@
 <Project>
+  <!-- Expose SqlInterpol MSBuild configuration properties to bundled Roslyn generators -->
+  <ItemGroup>
+    <CompilerVisibleProperty Include="SqlInterpolDialects" />
+    <CompilerVisibleProperty Include="SqlInterpolDisableAot" />
+  </ItemGroup>
+
   <!-- .NET 8 Interceptor Opt-In -->
   <PropertyGroup Condition="'$(TargetFramework)' == 'net8.0'">
     <InterceptorsPreviewNamespaces>$(InterceptorsPreviewNamespaces);SqlInterpol.Generators.Generated</InterceptorsPreviewNamespaces>

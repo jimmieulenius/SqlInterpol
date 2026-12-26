@@ -1,10 +1,14 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <Description>Entity Framework Core integration for SqlInterpol providing FromSql, SqlQuery, ExecuteSqlAsync, dialect auto-detection, output parameter binding, and shared entity schema mapping.</Description>
+    <PackageTags>sql;sqlinterpol;efcore;entity-framework-core;interpolated-string;query-builder</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
@@ -21,15 +25,6 @@
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.0" />
-  </ItemGroup>
-
-  <PropertyGroup>
-    <PackageIcon>sqlinterpol_128x128.png</PackageIcon>
-    <PackageIconUrl>https://raw.githubusercontent.com/jimmieulenius/SqlInterpol/main/assets/sqlinterpol_128x128.png</PackageIconUrl>
-  </PropertyGroup>
-
-  <ItemGroup>
-    <None Include="..\..\assets\sqlinterpol_128x128.png" Pack="true" PackagePath="\" />
   </ItemGroup>
 
 </Project>

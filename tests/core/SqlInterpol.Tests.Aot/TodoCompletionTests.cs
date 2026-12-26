@@ -321,4 +321,74 @@ public class TodoCompletionTests
         var fluentUpdate = db.Append($"UPDATE {p} SET {p.Price.AsColumn()} = {29.99m} WHERE {p.Id} = {1}").Build();
         Assert.Contains("SET \"Price\" = @p0", fluentUpdate.Sql, StringComparison.Ordinal);
     }
+
+    // --- BEGIN README EXAMPLES TEST ---
+    [SqlInterpol.Schema.SqlTable("Products")]
+    private sealed class ReadmeProduct
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public decimal Price { get; set; }
+        public int CategoryId { get; set; }
+        public bool IsActive { get; set; }
+    }
+
+    [SqlInterpol.Schema.SqlTable("Categories")]
+    private sealed class ReadmeCategory
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+    }
+
+    private sealed class ReadmeProductDto
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public decimal Price { get; set; }
+        public string CategoryName { get; set; } = string.Empty;
+    }
+
+    private sealed class CreateProductDto
+    {
+        public string Name { get; set; } = string.Empty;
+        public decimal Price { get; set; }
+    }
+
+    [Fact]
+    public void ReadmeExamples_RenderExpectedPostgreSql()
+    {
+        decimal minPrice = 50m;
+        var db = SqlBuilder.PostgreSql();
+
+        db.Entity<ReadmeProduct>(out var p)
+          .Entity<ReadmeCategory>(out var c)
+          .Entity<ReadmeProductDto>(out var dto);
+
+        var quickStart = db.Append($"""
+            -- We can use standard SQL comments anywhere!
+            SELECT
+                {p.Id},
+                {p.Name},
+                {p.Price},
+                {c.Name} AS {dto.CategoryName}
+            FROM {p} AS prod
+            JOIN {c} AS cat
+                ON {p.CategoryId} = {c.Id}
+            WHERE {p.IsActive} = {true}
+                AND {p.Price} > {minPrice} /* minPrice is parameterized */
+            ORDER BY {p.Name}
+            """).Build();
+
+        Assert.Equal("-- We can use standard SQL comments anywhere!\nSELECT\n    \"prod\".\"Id\",\n    \"prod\".\"Name\",\n    \"prod\".\"Price\",\n    \"cat\".\"Name\" AS \"CategoryName\"\nFROM \"Products\" AS \"prod\"\nJOIN \"Categories\" AS \"cat\"\n    ON \"prod\".\"CategoryId\" = \"cat\".\"Id\"\nWHERE \"prod\".\"IsActive\" = @p0\n    AND \"prod\".\"Price\" > @p1 /* minPrice is parameterized */\nORDER BY \"prod\".\"Name\"", quickStart.Sql.Replace("\r\n", "\n").Trim());
+        Assert.Equal(2, quickStart.Parameters.Count);
+
+        var insertDb = SqlBuilder.PostgreSql();
+        insertDb.Entity<ReadmeProduct>(out var pIns);
+        var newProduct = new CreateProductDto { Name = "Mechanical Keyboard", Price = 120m };
+        var insertQuery = insertDb.AppendInsert(pIns, newProduct).Build();
+
+        Assert.Equal("INSERT INTO \"Products\" (\"Name\", \"Price\")\nVALUES (@p0, @p1)", insertQuery.Sql.Replace("\r\n", "\n").Trim());
+        Assert.Equal(2, insertQuery.Parameters.Count);
+    }
+    // --- END README EXAMPLES TEST ---
 }

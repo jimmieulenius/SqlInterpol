@@ -1,10 +1,14 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <Description>Source-generator-backed, multi-dialect SQL test specifications for validating built-in and custom SqlInterpol dialects offline and end-to-end.</Description>
+    <PackageTags>sql;sqlinterpol;testing;xunit;specifications;source-generator</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,17 +17,19 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\SqlInterpol.Testing.Generators\SqlInterpol.Testing.Generators.csproj" 
-                      OutputItemType="Analyzer" 
+    <ProjectReference Include="..\SqlInterpol.Testing.Generators\SqlInterpol.Testing.Generators.csproj"
+                      OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false" />
 
-    <ProjectReference Include="..\SqlInterpol.Generators\SqlInterpol.Generators.csproj" OutputItemType="Analyzer"/>
-    
+    <ProjectReference Include="..\SqlInterpol.Generators\SqlInterpol.Generators.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
+
     <ProjectReference Include="..\SqlInterpol.Testing.Xunit\SqlInterpol.Testing.Xunit.csproj" />
-                      
+
     <None Include="..\SqlInterpol.Testing.Generators\bin\$(Configuration)\netstandard2.0\SqlInterpol.Testing.Generators.dll"
-          Pack="true" 
-          PackagePath="analyzers/dotnet/cs" 
+          Pack="true"
+          PackagePath="analyzers/dotnet/cs"
           Visible="false" />
   </ItemGroup>
 
@@ -34,35 +40,16 @@
 
   <PropertyGroup Condition="'$(TargetFramework)' == 'net8.0'">
     <LangVersion>preview</LangVersion>
-    <InterceptorsPreviewNamespaces>$(InterceptorsPreviewNamespaces);SqlInterpol.Testing.Generators.Generated</InterceptorsPreviewNamespaces>
-  </PropertyGroup>
-
-  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
-    <Features>InterceptorsPreview</Features>
-    <InterceptorsNamespaces>$(InterceptorsNamespaces);SqlInterpol.Testing.Generators.Generated</InterceptorsNamespaces>
-  </PropertyGroup>
-
-  <PropertyGroup Condition="'$(TargetFramework)' == 'net8.0'">
-    <LangVersion>preview</LangVersion>
     <InterceptorsPreviewNamespaces>$(InterceptorsPreviewNamespaces);SqlInterpol.Testing.Generators.Generated;SqlInterpol.Generators.Generated</InterceptorsPreviewNamespaces>
-  </PropertyGroup>
-
-  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
-    <Features>InterceptorsPreview</Features>
-    <InterceptorsNamespaces>$(InterceptorsNamespaces);SqlInterpol.Testing.Generators.Generated;SqlInterpol.Generators.Generated</InterceptorsNamespaces>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(TargetFramework)' == 'net9.0'">
     <InterceptorsNamespaces>$(InterceptorsNamespaces);SqlInterpol.Testing.Generators.Generated;SqlInterpol.Generators.Generated</InterceptorsNamespaces>
   </PropertyGroup>
 
-  <PropertyGroup>
-    <PackageIcon>sqlinterpol_128x128.png</PackageIcon>
-    <PackageIconUrl>https://raw.githubusercontent.com/jimmieulenius/SqlInterpol/main/assets/sqlinterpol_128x128.png</PackageIconUrl>
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <Features>InterceptorsPreview</Features>
+    <InterceptorsNamespaces>$(InterceptorsNamespaces);SqlInterpol.Testing.Generators.Generated;SqlInterpol.Generators.Generated</InterceptorsNamespaces>
   </PropertyGroup>
-
-  <ItemGroup>
-    <None Include="..\..\assets\sqlinterpol_128x128.png" Pack="true" PackagePath="\" />
-  </ItemGroup>
 
 </Project>

@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup>
+    <Authors>jimmieulenius</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/jimmieulenius/SqlInterpol</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/jimmieulenius/SqlInterpol.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageIcon>sqlinterpol_128x128.png</PackageIcon>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+</Project>

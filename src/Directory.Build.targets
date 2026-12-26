@@ -1,0 +1,6 @@
+<Project>
+  <ItemGroup Condition="'$(IsPackable)' != 'false'">
+    <None Include="$(MSBuildThisFileDirectory)..\README.md" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)..\assets\sqlinterpol_128x128.png" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
+</Project>

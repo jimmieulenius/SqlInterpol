@@ -1,10 +1,14 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <Description>Dapper integration for SqlInterpol providing direct IDbConnection query and command execution extensions with typed input/output parameter binding and entity column mapping.</Description>
+    <PackageTags>sql;sqlinterpol;dapper;interpolated-string;query-builder;micro-orm</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
@@ -14,15 +18,6 @@
   <ItemGroup>
     <!-- Minimum version; consumers' higher 2.x resolves upward automatically -->
     <PackageReference Include="Dapper" Version="2.0.4" />
-  </ItemGroup>
-
-  <PropertyGroup>
-    <PackageIcon>sqlinterpol_128x128.png</PackageIcon>
-    <PackageIconUrl>https://raw.githubusercontent.com/jimmieulenius/SqlInterpol/main/assets/sqlinterpol_128x128.png</PackageIconUrl>
-  </PropertyGroup>
-
-  <ItemGroup>
-    <None Include="..\..\assets\sqlinterpol_128x128.png" Pack="true" PackagePath="\" />
   </ItemGroup>
 
 </Project>

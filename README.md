@@ -18,11 +18,11 @@ Stop writing clumsy `SelectBuilder` chains. Write real SQL, and let C# do the he
 * **Type-Safe Schema:** Strongly-typed table and column references via C# property access (e.g., `{p.Price}`). Renamed a property? The compiler catches every broken reference instantly.
 * **Full DML Support:** INSERT, UPDATE, DELETE, and UPSERT (`ON CONFLICT` / `ON DUPLICATE KEY UPDATE` / SQL Server `MERGE`) all work through the same interpolation model.
 * **Dialect Agnostic:** Write once, run on SQL Server, PostgreSQL, MySQL, SQLite, Oracle, or Firebird. Dialect-specific syntax differences are rewritten at render time.
-* **Pre-Compiled Templates & CRUD Caching:** Compile hot queries into `ISqlTemplate` instances once for O(1) parameter binding and zero-allocation execution paths.
+* **Pre-Compiled Templates & CRUD Caching:** Compile hot queries into `ISqlTemplate` instances once for O(1) parameter binding and minimal-allocation execution paths.
 * **Composable Subqueries:** A captured `ISqlQuery` can be interpolated directly into another query as a subquery — compose complex nested SQL from typed, reusable query variables.
 * **Compile-Time Safety:** Bundled Roslyn Analyzers catch injection attempts, unsupported dialect features, and invalid selectors *while you type*.
 * **Native Integrations:** Drop-in support for **Dapper**, **Entity Framework Core**, and pure **ADO.NET**.
-* **High-Performance, Zero-Allocation Parsing:** Built on `Span<char>`, `ArrayPool<T>`, and Roslyn Interceptors for full Native AOT compatibility.
+* **High-Performance, Minimal-Allocation AOT Pipeline:** Built on `Span<char>`, `ArrayPool<T>`, and Roslyn Interceptors for Native AOT compatibility — sub-microsecond typical AOT query builds (`587–872 ns`) and **5.1x–7.6x faster than SqlKata** with **85%–89% less memory** ([benchmarks](docs/performance-aot.md)).
 
 ## Installation
 
@@ -42,28 +42,31 @@ Install-Package SqlInterpol.EntityFrameworkCore
 
 ## Quick Start (with Dapper)
 
-The syntax is entirely driven by standard C# string interpolation. Native SQL comments are fully supported and safely ignored by the parameterization engine!
+The syntax is driven by standard C# string interpolation. Native SQL comments are preserved and ignored by the parameterization engine:
 
 ```csharp
+using System.Data;
+using SqlInterpol;
 using SqlInterpol.Dapper;
 
-public async Task<IEnumerable<ProductDto>> GetActiveProductsAsync(IDbConnection dbConnection, int minPrice)
+public async Task<IEnumerable<ProductDto>> GetActiveProductsAsync(IDbConnection dbConnection, decimal minPrice)
 {
     // 1. Automatically maps the correct SQL dialect (PostgreSQL, SQL Server, etc.) based on the connection!
     var db = dbConnection.CreateSqlBuilder();
 
-    // 2. Register scoped entities for type-safe property access
+    // 2. Register scoped entities (and projection DTOs) for type-safe property & alias access
     db.Entity<Product>(out var p)
-      .Entity<Category>(out var c);
+      .Entity<Category>(out var c)
+      .Entity<ProductDto>(out var dto);
 
-    // 3. Write highly readable, type-safe SQL — joins, aliases, parameters, all in one place
+    // 3. Write readable, type-safe SQL — joins, refactoring-safe aliases, and parameters in one place
     var query = db.Append($"""
         -- We can use standard SQL comments anywhere!
-        SELECT 
-            {p.Id}, 
+        SELECT
+            {p.Id},
             {p.Name},
             {p.Price},
-            {c.Name} AS CategoryName
+            {c.Name} AS {dto.CategoryName}
         FROM {p} AS prod
         JOIN {c} AS cat
             ON {p.CategoryId} = {c.Id}
@@ -78,35 +81,36 @@ public async Task<IEnumerable<ProductDto>> GetActiveProductsAsync(IDbConnection 
 ```
 
 ### What actually happens under the hood?
-Because SqlInterpol builds a typed segment pipeline, the query above is rendered into perfectly formatted, dialect-specific SQL, and `minPrice` is safely extracted as a parameter.
+Because SqlInterpol builds a typed segment pipeline, the query above is rendered into dialect-specific SQL, `{c.Name} AS {dto.CategoryName}` emits the quoted CLR property alias, and `minPrice` is extracted as a typed parameter.
 
 **Generated SQL (PostgreSQL):**
 ```sql
 -- We can use standard SQL comments anywhere!
-SELECT 
-    prod."Id", 
-    prod."Name",
-    prod."Price",
-    cat."Name" AS CategoryName
-FROM "Products" AS prod
-JOIN "Categories" AS cat
-    ON prod."CategoryId" = cat."Id"
+SELECT
+    "prod"."Id",
+    "prod"."Name",
+    "prod"."Price",
+    "cat"."Name" AS "CategoryName"
+FROM "Products" AS "prod"
+JOIN "Categories" AS "cat"
+    ON "prod"."CategoryId" = "cat"."Id"
 WHERE "prod"."IsActive" = @p0
     AND "prod"."Price" > @p1 /* minPrice is parameterized */
-ORDER BY prod."Name"
+ORDER BY "prod"."Name"
 ```
 
 ### Effortless Inserts
 
-No more mapping parameters one-by-one. Use the built-in, globally cached CRUD helpers to generate dialect-optimized statements instantly:
+Use the globally cached CRUD helpers to generate dialect-optimized statements from focused DTOs (or anonymous payloads) without manual parameter wiring:
 
 ```csharp
 var db = dbConnection.CreateSqlBuilder();
 db.Entity<Product>(out var p);
 
-var newProduct = new Product { Name = "Mechanical Keyboard", Price = 120m };
+// Only the properties present on CreateProductDto are included in the INSERT
+var newProduct = new CreateProductDto { Name = "Mechanical Keyboard", Price = 120m };
 
-// Fetches a cached INSERT template and binds parameters with zero allocation
+// Fetches a cached INSERT template with zero-boxing parameter binding
 var query = db.AppendInsert(p, newProduct).Build();
 ```
 
