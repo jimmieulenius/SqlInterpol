@@ -276,12 +276,12 @@ var query = db.Append($"""
 
 ### 4. Auto-Aliasing via `EntityAutoAliasing`
 
-When `EntityAutoAliasing` is enabled in `SqlInterpolOptions`, the C# variable name used in `out var` (e.g., `prod`) is automatically captured via `[CallerArgumentExpression]` and used as the SQL alias. 
+When `EntityAutoAliasing` is enabled in `SqlInterpolOptions`, the C# variable name used in `out var` (e.g., `prod`) is automatically captured via `[CallerArgumentExpression]` and used as the SQL alias.
 
 When auto-aliasing resolves the name, it automatically injects the `AS` keyword into the `FROM` clause if the underlying dialect permits it.
 
 ```csharp
-db.Context.Options.EntityAutoAliasing = true;
+var db = SqlBuilder.PostgreSql(new SqlInterpolOptions { EntityAutoAliasing = true });
 
 db.Entity<Product>(out var prod);
 
@@ -293,8 +293,8 @@ var query = db.Append($"""
 
 *   **PostgreSQL:**
     ```sql
-    SELECT prod."Id"
-    FROM "Products" AS prod
+    SELECT "prod"."Id"
+    FROM "Products" AS "prod"
     ```
 *   **SQL Server:**
     ```sql
@@ -415,19 +415,22 @@ db.AppendLine($"ORDER BY {p.OrderBy("Price", SqlOrderDirection.Descending)}");
 
 ## `[SqlQueryAttribute]` — Subquery Helper Methods
 
-Apply `[SqlQuery]` to a `static` method that returns `ISqlQuery<T>`. This signals the Roslyn analyzer that the method builds a correlated subquery and should be held to the same safety constraints (like strict parameterization) as standard inline query construction.
+Apply `[SqlQuery]` to a `static` method inside a `static partial` class that accepts `SqlBuilder` as its first parameter (without `this`) and returns `ISqlQuery<T>`. The `SqlQueryGenerator` source generator emits the corresponding public extension-method wrapper automatically (`SQLIG01` / `SQLIG02`), and `SQLIA09` ensures outer entity parameters use `p.Column(...)`.
 
 ```csharp
-[SqlQuery]
-public static ISqlQuery<Category> GetCategorySubquery(this SqlBuilder db, Product p, int activeStatus)
+public static partial class QueryHelpers
 {
-    return db
-        .Entity<Category>(out var c)
-        .Query(c, () => db.Append($"""
-            SELECT {c.Name}
-            FROM {c}
-            WHERE {c.Id} = {p.Column(p.CategoryId)} AND {c.IsActive} = {activeStatus}
-            """));
+    [SqlQuery]
+    public static ISqlQuery<Category> GetCategorySubquery(SqlBuilder db, Product p, int activeStatus)
+    {
+        return db
+            .Entity<Category>(out var c)
+            .Query(c, () => db.Append($"""
+                SELECT {c.Name}
+                FROM {c}
+                WHERE {c.Id} = {p.Column(p.CategoryId)} AND {c.IsActive} = {activeStatus}
+                """));
+    }
 }
 ```
 

@@ -84,7 +84,7 @@ await connection.ExecuteAsync(q2);
 
 Mutually exclusive `if` / `else` branches, `switch` arms, early-return guards, reassigning a fresh `db.ParameterOut<T>()` per loop iteration, and reusing input-only `db.Parameter(...)` structs are all allowed.
 
-### SQLIA09 - Unregistered Entity or Detached Column Reference
+### SQLIA09 — Unregistered Entity or Detached Column Reference
 **Severity:** Error | **Category:** Correctness
 
 Raised when an entity proxy property is detached into a local variable (such as a switch expression assigned to `object sortRef`) or when a member of an entity parameter passed across a method boundary is interpolated directly inside a SQL string without `p.Column(p.Property)`. Because `[CallerArgumentExpression]` only sees the local identifier name, those holes would otherwise silently parameterize a default CLR value (`0` or `null`).
@@ -98,3 +98,15 @@ Raised when an entity proxy property is detached into a local variable (such as 
 ISqlFragment sortCol = byPrice ? p.Column(p.Price) : p.Column(p.CreatedAt);
 db.Append($"ORDER BY {sortCol} DESC");
 ```
+
+---
+
+## Source Generator Diagnostics
+
+The bundled AOT and `[SqlQuery]` source generators emit the following build diagnostics:
+
+| ID | Default Severity | Category | Summary |
+| :--- | :--- | :--- | :--- |
+| **`SQLIG01`** | Error | Usage | Class containing a `[SqlQuery]` method must be declared `static` |
+| **`SQLIG02`** | Error | Usage | `[SqlQuery]` method must not declare `this` on its `SqlBuilder` parameter (the generator emits the extension wrapper) |
+| **`SQLIG03`** | Warning | Performance | AOT interceptor generation disabled via `<SqlInterpolDisableAot>`; falling back to runtime JIT compilation |

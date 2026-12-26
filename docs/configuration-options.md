@@ -160,7 +160,7 @@ Sets a global ceiling on the maximum number of parameters permitted in a single 
 
 | Property | Type | Description |
 | :--- | :--- | :--- |
-| `Rewriters` | `SqlSegmentRewriterCollection` | List of structural rewriter passes (`SqlCoreSyntaxRewriter`, `SqlSelectIntoRewriter`, `SqlMultiTableDmlRewriter`). |
+| `Rewriters` | `SqlSegmentRewriterCollection` | List of structural rewriter passes (`SqlCoreSyntaxRewriter`, `SqlSelectIntoRewriter`, `SqlMultiTableDmlRewriter`, `SqlProcedureCallRewriter`). |
 | `PreprocessorRules` | `List<ISqlPreprocessorRule>` | Pipeline of custom lexical rules executed prior to core preprocessing. |
 | `KeywordTags` | `Dictionary<string, string[]>` | Registry mapping custom SQL keywords to lexical tags for syntax identification. |
 | `Preprocessor` | `ISqlSegmentPreprocessor?` | Overrides the default preprocessor instance. |

@@ -25,9 +25,9 @@ public static class OrderQueries
     }
 }
 
-// Execute with db.Append or db.AppendLine:
+// Execute with db.Append or db.AppendLine (use the same alias "o1" as the template):
 var db = conn.CreateSqlBuilder();
-db.Entity<OrderModel>(out var o);
+db.Entity<OrderModel>(out var o, alias: "o1");
 var query = db.AppendLine(OrderQueries.ActiveOrders, new { CustId = customerId })
               .Append($"ORDER BY {o.Id} DESC")
               .Build();

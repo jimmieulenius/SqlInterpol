@@ -46,8 +46,8 @@ public class OrderQueryTests
         var testCase = new SqlTestCase(
             expectedSql: [
                 """
-                SELECT "o"."Id"
-                FROM "Orders" AS "o"
+                SELECT "Orders"."Id"
+                FROM "Orders"
                 WHERE "Orders"."order_status" = @p0
                 """
             ],
@@ -87,7 +87,9 @@ public void Returning_OnMySql_ThrowsWhenUnsupported()
     testCase.Act(() =>
     {
         db.Entity<OrderModel>(out var o);
-        return db.Append($"SELECT {o.Id} FROM {o} RETURNING {o.Id}").Build();
+#pragma warning disable SQLIA05 // Suppress compile-time check to verify runtime SqlDialectException
+        return db.Append($"INSERT INTO {o} ({o.Status}) VALUES ({"Active"}) RETURNING {o.Id}").Build();
+#pragma warning restore SQLIA05
     });
 
     testCase.Assert();
@@ -292,7 +294,7 @@ public partial class PostgreSqlSelectAsTestSuite : ISelectAsTestSuite
             expectedSql: [
                 """
                 SELECT
-                    "Products"."Id" AS ProductId
+                    "Products"."Id" AS "ProductId"
                 FROM "Products"
                 """
             ]
@@ -301,7 +303,13 @@ public partial class PostgreSqlSelectAsTestSuite : ISelectAsTestSuite
 
     public static TheoryData<SqlTestCase> RawColumnAsProjectionData => [
         new SqlTestCase(
-            expectedSql: ["""SELECT "Products"."Id" FROM "Products\""""]
+            expectedSql: [
+                """
+                SELECT
+                    "Products"."Id" AS "ProductId"
+                FROM "Products"
+                """
+            ]
         )
     ];
 }
