@@ -107,6 +107,7 @@ The bundled AOT and `[SqlQuery]` source generators emit the following build diag
 
 | ID | Default Severity | Category | Summary |
 | :--- | :--- | :--- | :--- |
-| **`SQLIG01`** | Error | Usage | Class containing a `[SqlQuery]` method must be declared `static` |
+| **`SQLIG01`** | Error | Usage | Class containing a `[SqlQuery]` method must be declared `static` (C# `CS0260` also requires `partial` so the generated wrapper can merge) |
 | **`SQLIG02`** | Error | Usage | `[SqlQuery]` method must not declare `this` on its `SqlBuilder` parameter (the generator emits the extension wrapper) |
-| **`SQLIG03`** | Warning | Performance | AOT interceptor generation disabled via `<SqlInterpolDisableAot>`; falling back to runtime JIT compilation |
+| **`SQLIG03`** | Warning | Configuration | AOT interceptor generation disabled via `<SqlInterpolDisableAot>`; falling back to runtime JIT compilation |
+| **`SQLIG10`** | Warning | Performance | `Append` / `AppendLine` call contains a dynamic construct that cannot be AOT-intercepted and falls back to the runtime JIT pipeline |

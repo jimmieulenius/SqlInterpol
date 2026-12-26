@@ -415,7 +415,7 @@ db.AppendLine($"ORDER BY {p.OrderBy("Price", SqlOrderDirection.Descending)}");
 
 ## `[SqlQueryAttribute]` — Subquery Helper Methods
 
-Apply `[SqlQuery]` to a `static` method inside a `static partial` class that accepts `SqlBuilder` as its first parameter (without `this`) and returns `ISqlQuery<T>`. The `SqlQueryGenerator` source generator emits the corresponding public extension-method wrapper automatically (`SQLIG01` / `SQLIG02`), and `SQLIA09` ensures outer entity parameters use `p.Column(...)`.
+Apply `[SqlQuery]` to a `static` method inside a `static partial` class that accepts `SqlBuilder` as its first parameter (without `this`) and returns `ISqlQuery<T>`. The `SqlQueryGenerator` source generator emits the corresponding public extension-method wrapper automatically (`SQLIG01` enforces `static`, C# `CS0260` enforces `partial`, and `SQLIG02` forbids manual `this`), and `SQLIA09` ensures outer entity parameters use `p.Column(...)`.
 
 ```csharp
 public static partial class QueryHelpers

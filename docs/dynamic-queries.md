@@ -188,7 +188,7 @@ var result = db.Append($$"""
 ```
 
 > **Method Requirements (`SQLIG01` / `SQLIG02`)**
-> To compile a reusable `[SqlQuery]` helper, the containing class must be `static partial`, and the first parameter must be `SqlBuilder` **without** the `this` modifier - the source generator automatically emits the public extension method wrapper.
+> To compile a reusable `[SqlQuery]` helper, the containing class must be `static` (`SQLIG01`) and `partial` (C# `CS0260`, so the generated partial class can merge), and the first parameter must be `SqlBuilder` **without** the `this` modifier (`SQLIG02`) - the source generator automatically emits the public extension method wrapper.
 
 > ℹ️ **Why use `p.Column(p.CategoryId)` instead of `{p.CategoryId}`?**  
 > `SqlInterpol` achieves zero-allocation performance by capturing the exact variable text of your interpolated holes using C# 10's `[CallerArgumentExpression]`. 
