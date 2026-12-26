@@ -89,7 +89,7 @@ public class LegacyTimeMacroRule : ISqlPreprocessorRule
 
 ### 2. Segment Rewriters
 
-**`ISqlSegmentRewriter`** instances perform fast, discrete transformations on the segment timeline. Rewriters use a read-only `ISqlPipelineState` to check their applicability in $O(1)$ time by checking for tags. If applicable, the rewriter applies structural transformations.
+**`ISqlSegmentRewriter`** instances perform fast, discrete transformations on the segment timeline. Rewriters use a read-only `ISqlPipelineState` to check their applicability in O(1) time by checking for tags. If applicable, the rewriter applies structural transformations.
 
 For example, this rewriter guarantees that every `FROM` clause gets a `WITH (NOLOCK)` hint appended to the table reference:
 
@@ -113,11 +113,19 @@ public class LegacyNoLockRewriter : ISqlSegmentRewriter
             var segment = segments[i];
             rewritten.Add(segment);
 
-            // If we detect a table declaration following a FROM keyword, inject the lock hint
-            if (segment.Type == SqlSegmentType.Reference && i > 0)
+            // If we detect a table declaration following a FROM/JOIN keyword, inject the lock hint.
+            // Note: if your queries include inline literal aliases (e.g. FROM {p} AS prod),
+            // advance past the alias tokens before appending WITH (NOLOCK) so it follows the alias.
+            if (segment.Type == SqlSegmentType.Reference && i > 0 &&
+                (segments[i - 1].HasTag(SqlSegmentTag.FromKeyword) ||
+                 segments[i - 1].HasTag(SqlSegmentTag.JoinKeyword)))
             {
-                if (segments[i - 1].HasTag(SqlSegmentTag.FromKeyword) || 
-                    segments[i - 1].HasTag(SqlSegmentTag.JoinKeyword))
+                bool hasInlineAlias = i + 1 < segments.Count &&
+                    segments[i + 1].Type == SqlSegmentType.Literal &&
+                    segments[i + 1].Value is string nextLit &&
+                    nextLit.TrimStart().StartsWith("AS ", StringComparison.OrdinalIgnoreCase);
+
+                if (!hasInlineAlias)
                 {
                     rewritten.Add(new SqlSegment(SqlSegmentType.Literal, " WITH (NOLOCK)"));
                 }

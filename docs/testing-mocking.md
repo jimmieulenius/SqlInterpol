@@ -179,8 +179,8 @@ var db = new SqlBuilder(new MockDialect());
 db.Entity<Product>(out var p);
 
 var result = db.Append($"""
-    SELECT {p.Id} FROM {p}
-    ON CONFLICT {p.Id} DO UPDATE SET {p.Name} = {"New"}
+    INSERT INTO {p} ({p.Id}, {p.Name}) VALUES ({1}, {"New"})
+    ON CONFLICT {p.Id} DO UPDATE SET {p.Name} = {"Updated"}
     """).Build();
 
 // MockDialect never throws SqlDialectException — safe to assert structure only

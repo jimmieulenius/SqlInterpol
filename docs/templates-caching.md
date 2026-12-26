@@ -33,6 +33,8 @@ var query = db.AppendLine(OrderQueries.ActiveOrders, new { CustId = customerId }
               .Build();
 ```
 
+> **Dialect Affinity:** An `ISqlTemplate` is compiled for the dialect of the builder that created it (identifier quoting, parameter prefix, and dialect rewrites are baked in). In multi-dialect applications, cache one template instance per `SqlDialectKind` rather than sharing a PostgreSQL-compiled template with a SQL Server or Oracle builder.
+
 ## Template Macros (`Sql.Arg` & `Sql.Expand<T>`)
 
 - **`Sql.Arg("PropName")`:** Binds a named property from the runtime arguments object passed to `db.Append(template, args)`. Inline scalar values captured during `db.Template(...)` are also preserved and bound automatically.

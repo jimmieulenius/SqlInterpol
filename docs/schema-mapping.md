@@ -91,7 +91,7 @@ Apply these directly to your C# models to govern how the builder resolves physic
 | Attribute | Target | Description | Example |
 | :--- | :--- | :--- | :--- |
 | `[SqlTable("name", "schema")]` | Class | Maps the class to a specific database table. | `[SqlTable("products", Schema = "catalog")]` |
-| `[SqlView("name", "schema")]` | Class | Maps the class to a specific database view. | `[SqlView("v_active_orders")]` |
+| `[SqlView("name", "schema")]` | Class | Maps the class to a specific database view (optional schema). | `[SqlView("v_active_orders", "analytics")]` |
 | `[SqlColumn("name")]` | Property | Overrides the physical column name for a specific property. | `[SqlColumn("product_name")]` |
 | `[SqlEnumFormat(SqlEnumFormat)]` | Property | Overrides the global enum formatting rule (String vs Integer) for a specific property. | `[SqlEnumFormat(SqlEnumFormat.String)]` |
 | `[SqlIgnore]` | Property | Instructs the mapper and expansion macros to completely ignore the property. | `[SqlIgnore]` |
@@ -151,7 +151,7 @@ public class Order
 To query database views, decorate your model with `[SqlView]`:
 
 ```csharp
-[SqlView("v_order_summaries", Schema = "analytics")]
+[SqlView("v_order_summaries", "analytics")]
 public class OrderSummaryView
 {
     [SqlColumn("order_id")]

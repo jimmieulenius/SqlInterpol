@@ -46,8 +46,10 @@ dotnet run --project benchmarks/SqlInterpol.Benchmarks -c Release
 | **Dynamic `IN` (10)** | 79 ns / 792 B | 6,364 ns / 21.9 KB | **842 ns / 2.73 KB** | - |
 | **Aliased `JOIN`** | ~0.00 ns / 0 B | 6,273 ns / 26.8 KB | **1,241 ns / 2.94 KB** | **483 ns / 2.02 KB** |
 
+*`Raw String` represents compile-time constant string literals (~0.00 ns) and manual `string.Join` concatenation (`Dynamic IN`), rather than dynamic `StringBuilder` + `DynamicParameters` construction.*
+
 ### 4. Dynamic `IN (...)`, Metadata & Multi-Dialect Pipeline
 
-- **`CollectionBenchmarks` (`IN` clause):** `~650 ns / 1.97 KB` (5 items), `~1.02 us / 3.67 KB` (25 items), `~2.63 us / 10.12 KB` (100 items) across PostgreSQL, SQL Server, and MySQL.
+- **`CollectionBenchmarks` (`IN` clause):** `~650 ns / 1.97 KB` (5 items), `~1.02 µs / 3.67 KB` (25 items), `~2.63 µs / 10.12 KB` (100 items) across PostgreSQL, SQL Server, and MySQL.
 - **`EntityMetadataBenchmarks`:** `12.2 ns` generic lookup, `10.7 ns` runtime lookup, `491 ns` (`1.70 KB`) `AddEntityAndBuild`.
-- **`MultiDialectBenchmarks` (full runtime rewriter pipeline):** `12.8-17.7 us` (`5.33-5.38 KB`) across SQL Server, Oracle, SQLite, PostgreSQL, and MySQL.
+- **`MultiDialectBenchmarks` (full runtime rewriter pipeline):** `12.8–17.7 µs` (`5.33-5.38 KB`) across SQL Server, Oracle, SQLite, PostgreSQL, and MySQL.
