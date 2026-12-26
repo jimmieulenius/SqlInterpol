@@ -94,11 +94,15 @@ public void ApplySorting(SqlBuilder db, Product p, string sortColumn, bool desce
 }
 ```
 
-For cases where you need to combine a strongly-typed column reference with a direction string (e.g., a switch-mapped property), `Sql.Raw()` is the correct tool for the keyword itself:
+For cases where you need to combine a strongly-typed column reference with a direction keyword (e.g., a switch-mapped property), wrap each arm in `p.Column(...)` so the column metadata survives outside the interpolation hole, and use `Sql.Raw()` for the validated direction keyword:
 
 ```csharp
-object sortRef = sortColumn switch { "price" => p.Price, _ => p.CreatedAt };
-db.AppendLine($"ORDER BY {sortRef} {Sql.Raw(descending ? "DESC" : "ASC")}");
+ISqlFragment sortCol = sortColumn switch
+{
+    "price" => p.Column(p.Price),
+    _ => p.Column(p.CreatedAt)
+};
+db.AppendLine($"ORDER BY {sortCol} {Sql.Raw(descending ? "DESC" : "ASC")}");
 ```
 
 ## Composable Subqueries
@@ -148,11 +152,11 @@ If a specific subquery is used across multiple reports or endpoints, you can ext
 When passing entities across method boundaries like this, you should use the **strongly-typed `.Column(p.Property)` extension method** to reference outer variables:
 
 ```csharp
-public static class QueryHelpers
+public static partial class QueryHelpers
 {
     // Helper function returning a strongly-typed subquery
     [SqlQuery]
-    public static ISqlQuery<Category> BuildCategorySubquery(this SqlBuilder db, Product p, int activeStatus)
+    public static ISqlQuery<Category> BuildCategorySubquery(SqlBuilder db, Product p, int activeStatus)
     {
         return db
             .Entity<Category>(out var c)
@@ -183,12 +187,12 @@ var result = db.Append($$"""
     """).Build();
 ```
 
-> ℹ️ **Method Requirements**  
-> To successfully compile a reusable subquery helper, the method **must be `static`**, and the very first parameter must be a `SqlBuilder` (acting as the `this` extension receiver).
+> **Method Requirements (`SQLIG01` / `SQLIG02`)**
+> To compile a reusable `[SqlQuery]` helper, the containing class must be `static partial`, and the first parameter must be `SqlBuilder` **without** the `this` modifier - the source generator automatically emits the public extension method wrapper.
 
 > ℹ️ **Why use `p.Column(p.CategoryId)` instead of `{p.CategoryId}`?**  
 > `SqlInterpol` achieves zero-allocation performance by capturing the exact variable text of your interpolated holes using C# 10's `[CallerArgumentExpression]`. 
 > 
 > In the example above, the caller registered the entity as `"prod"` (`out var prod`), but inside the helper method, the parameter is named `"p"`. If you just interpolated `{p.CategoryId}`, the compiler would capture the string literal `"p.CategoryId"`. The parent query builder would then search its local scope for an entity named `"p"`, fail to find it, and likely parameterize the value instead of rendering a column.
 > 
-> By using `p.Column(p.CategoryId)`, you bypass the string-based variable text capture entirely. The `.Column()` extension method executes directly on the entity proxy object, which inherently knows its mapped table alias and schema, guaranteeing a perfectly rendered SQL column (e.g., `"prod"."CategoryId"`) regardless of the local variable name.
+> By using `p.Column(p.CategoryId)`, you bypass the string-based variable text capture entirely. The `.Column()` extension method executes directly on the entity proxy object, which inherently knows its mapped table alias and schema, guaranteeing a perfectly rendered SQL column (e.g., `"prod"."CategoryId"`) regardless of the local variable name. Roslyn analyzer **`SQLIA09`** also flags detached column locals and unregistered cross-method entity member accesses at compile time so this mistake cannot fail silently.

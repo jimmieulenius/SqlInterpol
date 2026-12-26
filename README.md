@@ -133,7 +133,7 @@ The same pattern works for bulk `INSERT`, `AppendUpdate`, `AppendDelete`, and cr
 | **Extensibility & Dialects** | Building custom dialects, fragments, and pipeline extensions | [`docs/extensibility-dialects.md`](docs/extensibility-dialects.md) |
 | **Compiler Pipeline** | Preprocessors, semantic tags, rewriters, and rendering mechanics | [`docs/pipeline-rewriters.md`](docs/pipeline-rewriters.md) |
 | **Configuration** | Global options, formatters, and telemetry (`SqlInterpolOptions`) | [`docs/configuration-options.md`](docs/configuration-options.md) |
-| **Roslyn Analyzers** | Compile-time diagnostics (`SQLIA01`–`SQLIA08`), severity, and safety | [`docs/analyzers.md`](docs/analyzers.md) |
+| **Roslyn Analyzers** | Compile-time diagnostics (`SQLIA01`-`SQLIA09`), severity, and safety | [`docs/analyzers.md`](docs/analyzers.md) |
 | **Dapper Integration** | Seamless multi-mapping and execution with Dapper | [`docs/integration-dapper.md`](docs/integration-dapper.md) |
 | **EF Core Integration** | Using `FromSql`, `ExecuteSql`, and sharing schema mappings | [`docs/integration-entityframeworkcore.md`](docs/integration-entityframeworkcore.md) |
 | **ADO.NET Integration** | Pure zero-boilerplate `DbCommand` and parameter execution | [`docs/integration-adonet.md`](docs/integration-adonet.md) |

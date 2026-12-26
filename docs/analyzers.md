@@ -23,6 +23,7 @@ dotnet_diagnostic.SQLIA07.severity = none
 | **`SQLIA06`** | Error | Validation | Concrete `ISqlDialect` class is missing `[SqlDialect]` attribute |
 | **`SQLIA07`** | Warning | Performance | `db.Template(...)` initialized on a non-static execution path |
 | **`SQLIA08`** | Error | Correctness | `SqlQueryOutputParameter<T>` bound to multiple holes, reused across queries/loops, or captured in `db.Template(...)` |
+| **`SQLIA09`** | Error | Correctness | Detached column/proxy local or unregistered cross-method entity member interpolated without `p.Column(...)` |
 
 ---
 
@@ -82,3 +83,18 @@ await connection.ExecuteAsync(q2);
 ```
 
 Mutually exclusive `if` / `else` branches, `switch` arms, early-return guards, reassigning a fresh `db.ParameterOut<T>()` per loop iteration, and reusing input-only `db.Parameter(...)` structs are all allowed.
+
+### SQLIA09 - Unregistered Entity or Detached Column Reference
+**Severity:** Error | **Category:** Correctness
+
+Raised when an entity proxy property is detached into a local variable (such as a switch expression assigned to `object sortRef`) or when a member of an entity parameter passed across a method boundary is interpolated directly inside a SQL string without `p.Column(p.Property)`. Because `[CallerArgumentExpression]` only sees the local identifier name, those holes would otherwise silently parameterize a default CLR value (`0` or `null`).
+
+```csharp
+// Avoid (triggers SQLIA09 - captures "sortRef", parameterizes 0m):
+// object sortRef = byPrice ? p.Price : p.CreatedAt;
+// db.Append($"ORDER BY {sortRef}");
+
+// Fix: wrap in p.Column(...) so column metadata is preserved
+ISqlFragment sortCol = byPrice ? p.Column(p.Price) : p.Column(p.CreatedAt);
+db.Append($"ORDER BY {sortCol} DESC");
+```

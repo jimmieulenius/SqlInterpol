@@ -43,7 +43,8 @@ public class AotGeneratorAnalyzerCoexistenceTests
         new UnsupportedDialectFeatureAnalyzer(),
         new SqlDialectAttributeAnalyzer(),
         new SqlTemplateMisuseAnalyzer(),
-        new OutputParameterReuseAnalyzer()
+        new OutputParameterReuseAnalyzer(),
+        new UnregisteredEntityInterpolationAnalyzer()
     ];
 
     private static ISourceGenerator CreateAotSourceGenerator()

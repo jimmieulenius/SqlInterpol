@@ -38,5 +38,5 @@ public async Task<(string? Status, decimal Total)> ProcessOrderAsync(
 
 ## Entity Column Mapping & Wrapped Connections
 
-- **`SqlInterpolDapperExtensions.MapSqlEntity<T>()`:** Registers `[SqlColumn]` mappings with Dapper at startup (uses reflection; in trimmed Native AOT apps, alias columns explicitly via `SELECT {p.Name} AS {p.Name}`).
+- **`SqlInterpolDapperExtensions.MapSqlEntity<T>()`:** Registers `[SqlColumn]` mappings with Dapper at startup (uses reflection; in trimmed Native AOT apps, alias columns explicitly via `SELECT {p.Name} AS {p.Name}` - the `AS` preprocessor automatically switches the right-hand side to `AliasOnly` mode, emitting `"Products"."PROD_NAME" AS "Name"` - or project to a registered DTO via `AS {dto.ProductName}`).
 - **Wrapped Connections:** `connection.CreateSqlBuilder()` automatically unwraps decorator `DbConnection` wrappers (`InnerConnection`, `WrappedConnection`, `UnderlyingConnection`), or uses custom `SqlInterpolDapperExtensions.ConnectionResolvers`.

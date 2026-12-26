@@ -96,6 +96,54 @@ decimal updatedTotal = runningTotal.Value;
 
 ---
 
+## Render Modifiers & Context-Aware `AS` Projections
+
+### Format Specifiers & Fluent Modifiers
+
+When a SQL clause requires a specific identifier form (for example, an unqualified column name in an `UPDATE ... SET` clause or an explicit alias), use either a format specifier or its IntelliSense-discoverable extension method:
+
+| Format Specifier | Fluent Method | Rendered Output | Typical Use |
+| :--- | :--- | :--- | :--- |
+| `{p.Price:col}` | `{p.Price.AsColumn()}` | `"Price"` *(unqualified physical column)* | `UPDATE ... SET` targets, `INSERT` column lists |
+| `{p:base}` | `{p.AsBase()}` | `"Products"` *(base table/column name)* | Unaliased table/column references |
+| `{p.Name:alias}` | `{p.Name.AsAlias()}` | `"Name"` *(CLR property or table alias)* | Column aliases, `ORDER BY` output aliases |
+| `{p:decl}` | `{p.AsDeclaration()}` | `"dbo"."Products" AS "p"` | Explicit `FROM` / `JOIN` table declarations |
+
+```csharp
+var db = SqlBuilder.PostgreSql();
+db.Entity<Product>(out var p);
+
+var update = db.Append($"""
+    UPDATE {p}
+    SET {p.Price:col} = {newPrice}
+    WHERE {p.Id} = {id}
+    """).Build();
+```
+
+### Type-Safe `AS` Projection Aliasing
+
+When an interpolated property immediately follows the SQL `AS` keyword, `SqlInterpol` automatically switches that hole to `AliasOnly` mode and emits the quoted **CLR property name** (not a table-qualified physical column name):
+
+```csharp
+var db = SqlBuilder.PostgreSql();
+db.Entity<Product>(out var p)
+  .Entity<OrderSummaryDto>(out var dto);
+
+// [SqlColumn("PROD_NAME")] on Product.Name:
+// -> SELECT "Products"."Id" AS "OrderId", "Products"."PROD_NAME" AS "Name", "Products"."PROD_NAME" AS "CustomerName"
+var query = db.Append($"""
+    SELECT
+        {p.Id} AS {dto.OrderId},
+        {p.Name} AS {p.Name},
+        {p.Name} AS {dto.CustomerName}
+    FROM {p}
+    """).Build();
+```
+
+This keeps column aliases refactoring-safe across Dapper, EF Core `SqlQuery<T>`, and trimmed Native AOT deployments without relying on reflection-based column mappers.
+
+---
+
 ## The `Sql` Helper Class
 
 The static `Sql` class provides explicit rendering instructions and macros for edge cases where standard interpolation is insufficient.

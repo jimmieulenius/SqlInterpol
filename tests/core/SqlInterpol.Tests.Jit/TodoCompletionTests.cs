@@ -278,4 +278,47 @@ public class TodoCompletionTests
         Assert.Equal(125.50m, inOutAmount.Value);
         Assert.Equal(100.00m, retryQuery.Parameters[0].Value);
     }
+
+    [SqlInterpol.Schema.SqlTable("Products")]
+    private sealed class ProjectionProduct
+    {
+        public int Id { get; set; }
+
+        [SqlInterpol.Schema.SqlColumn("PROD_NAME")]
+        public string Name { get; set; } = string.Empty;
+
+        public decimal Price { get; set; }
+    }
+
+    private sealed class ProjectionSummaryDto
+    {
+        public int ProductId { get; set; }
+        public string DisplayName { get; set; } = string.Empty;
+    }
+
+    [Fact]
+    public void ContextAwareAsAliasing_AndRenderModifiers_RenderValidSql()
+    {
+        var db = SqlBuilder.PostgreSql();
+        db.Entity<ProjectionProduct>(out var p)
+          .Entity<ProjectionSummaryDto>(out var dto);
+
+        var query = db.Append($"""
+            SELECT {p.Id} AS {dto.ProductId}, {p.Name} AS {p.Name}, {p.Name} AS {dto.DisplayName}
+            FROM {p}
+            """).Build();
+
+        Assert.Contains("\"Products\".\"Id\" AS \"ProductId\"", query.Sql, StringComparison.Ordinal);
+        Assert.Contains("\"Products\".\"PROD_NAME\" AS \"Name\"", query.Sql, StringComparison.Ordinal);
+        Assert.Contains("\"Products\".\"PROD_NAME\" AS \"DisplayName\"", query.Sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("AS \"Products\".", query.Sql, StringComparison.Ordinal);
+
+        db.Clear();
+        var update = db.Append($"UPDATE {p} SET {p.Price:col} = {19.99m} WHERE {p.Id} = {1}").Build();
+        Assert.Contains("SET \"Price\" = @p0", update.Sql, StringComparison.Ordinal);
+
+        db.Clear();
+        var fluentUpdate = db.Append($"UPDATE {p} SET {p.Price.AsColumn()} = {29.99m} WHERE {p.Id} = {1}").Build();
+        Assert.Contains("SET \"Price\" = @p0", fluentUpdate.Sql, StringComparison.Ordinal);
+    }
 }

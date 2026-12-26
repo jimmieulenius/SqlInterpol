@@ -8,7 +8,7 @@
 - **Dapper Integration:** `dotnet add package SqlInterpol.Dapper`
 - **EF Core Integration:** `dotnet add package SqlInterpol.EntityFrameworkCore`
 
-The core package bundles the Roslyn Analyzers (`SQLIA01`-`SQLIA08`) and AOT Interceptor source generator automatically.
+The core package bundles the Roslyn Analyzers (`SQLIA01`-`SQLIA09`) and AOT Interceptor source generator automatically.
 
 ## 2. Global Configuration (Optional)
 

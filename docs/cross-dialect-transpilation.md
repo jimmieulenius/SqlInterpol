@@ -143,8 +143,8 @@ db.Append($"""
 | **SQL Server** | `WITH (UPDLOCK)` *(inline table hint)* | `WITH (ROWLOCK, HOLDLOCK)` |
 | **SQLite** | *(throws `SqlDialectException`)* | *(throws `SqlDialectException`)* |
 
-> ℹ️ **SQL Server Placement**  
-> SQL Server lock hints are placed inline directly on the `FROM` clause (`FROM [Products] [p] WITH (UPDLOCK)`), which the compiler handles automatically during rendering.
+> ℹ️ **SQL Server Placement & Dirty Reads**  
+> SQL Server lock hints are placed inline directly on the `FROM` clause (`FROM [Products] [p] WITH (UPDLOCK)`), which the compiler handles automatically during rendering. Dirty-read / `NOLOCK` hints are SQL Server-specific and are not transpiled cross-dialect; configure transaction isolation levels on your connection when read-uncommitted semantics are needed.
 
 ---
 
@@ -162,42 +162,43 @@ db.Append($"""
 
 #### Transpiled Outputs
 
-*   **Firebird:**
-    ```sql
-    INSERT INTO "Products" ("Name", "Price")
-    VALUES (@p0, @p1)
-    RETURNING "Id"
-    ```
+- **Firebird:**
+  ```sql
+  INSERT INTO "Products" ("Name", "Price")
+  VALUES (@p0, @p1)
+  RETURNING "Id"
+  ```
 
-*   **MySQL:** *(not supported — triggers `UnsupportedDialectFeatureAnalyzer` warning)*
+- **MySQL:** *(not supported - triggers `SQLIA05` compile-time error and throws `SqlDialectException` at runtime)*
 
-*   **Oracle:**
-    ```sql
-    INSERT INTO "Products" ("Name", "Price")
-    VALUES (:p0, :p1)
-    RETURNING "Id" INTO :p2
-    ```
+- **Oracle:**
+  ```sql
+  INSERT INTO "Products" ("Name", "Price")
+  VALUES (:p0, :p1)
+  RETURNING "Id" INTO :p2
+  ```
+  *(An `Output` parameter `:p2` is automatically appended to `SqlQueryResult.Parameters` so ADO.NET, Dapper, and EF Core bind and read back the returned column value.)*
 
-*   **PostgreSQL:**
-    ```sql
-    INSERT INTO "Products" ("Name", "Price")
-    VALUES (@p0, @p1)
-    RETURNING "Id"
-    ```
+- **PostgreSQL:**
+  ```sql
+  INSERT INTO "Products" ("Name", "Price")
+  VALUES (@p0, @p1)
+  RETURNING "Id"
+  ```
 
-*   **SQL Server:**
-    ```sql
-    INSERT INTO [Products] ([Name], [Price])
-    OUTPUT inserted.[Id]
-    VALUES (@p0, @p1)
-    ```
+- **SQL Server:**
+  ```sql
+  INSERT INTO [Products] ([Name], [Price])
+  OUTPUT inserted.[Id]
+  VALUES (@p0, @p1)
+  ```
 
-*   **SQLite:**
-    ```sql
-    INSERT INTO "Products" ("Name", "Price")
-    VALUES (@p1, @p2)
-    RETURNING "Id"
-    ```
+- **SQLite:**
+  ```sql
+  INSERT INTO "Products" ("Name", "Price")
+  VALUES (@p1, @p2)
+  RETURNING "Id"
+  ```
 
 ---
 
@@ -230,7 +231,7 @@ db.Append($"""
   ```sql
   INSERT INTO `Products` (`Id`, `Name`)
   VALUES (@p0, @p1)
-  ON DUPLICATE KEY UPDATE `Name` = VALUES(`Name`)
+  ON DUPLICATE KEY UPDATE `Name` = @p2
   ```
 
 - **Oracle:**
@@ -380,18 +381,12 @@ db.Append($"""
 
 *   **SQL Server:**
     ```sql
-    DELETE [p]
-    FROM [Products] [p]
-    INNER JOIN [Categories] [c] ON [p].[CategoryId] = [c].[Id]
-    WHERE [c].[IsArchived] = @p0
-    ```
-
-*   **SQLite:**
-    ```sql
-    DELETE [p]
-    FROM "Products" "p"
-    INNER JOIN "Categories" "c" ON "p"."CategoryId" = "c"."Id"
-    WHERE "c"."IsArchived" = @p1
+    DELETE FROM "Products"
+    WHERE EXISTS (
+        SELECT 1
+        FROM "Categories" AS "c1"
+        WHERE "Products"."CategoryId" = "c1"."Id" AND "c1"."IsArchived" = @p1
+    )
     ```
 
 ---
@@ -460,16 +455,15 @@ db.Append($"""
 
 *   **SQLite:**
     ```sql
-    UPDATE "p"
-    SET "p"."Price" = @p1
-    FROM "Products" "p"
-    INNER JOIN "Categories" "c" ON "p"."CategoryId" = "c"."Id"
-    WHERE "c"."IsArchived" = @p2
+    UPDATE "Products"
+    SET "Price" = @p1
+    FROM "Categories" AS "c1"
+    WHERE "Products"."CategoryId" = "c1"."Id" AND "c1"."IsArchived" = @p2
     ```
 
 ---
 
-### 8. `SELECT INTO` — Rapid Table Creation
+### 8. `SELECT INTO` - Rapid Table Creation
 
 Write using SQL Server / PostgreSQL-style canonical syntax:
 
@@ -478,79 +472,59 @@ db.Entity<Product>(out var p);
 
 db.Append($"""
     SELECT {p.Id}, {p.Name}
-    INTO #TempProducts
+    INTO TempProducts
     FROM {p}
     WHERE {p.CategoryId} = {catId}
     """);
 ```
 
-*   **PostgreSQL:**
-    ```sql
-    SELECT "Products"."Id", "Products"."Name"
-    INTO #TempProducts
-    FROM "Products"
-    WHERE "Products"."CategoryId" = @p0
-    ```
+- **PostgreSQL:**
+  ```sql
+  SELECT "Products"."Id", "Products"."Name"
+  INTO TempProducts
+  FROM "Products"
+  WHERE "Products"."CategoryId" = @p0
+  ```
 
-*   **SQL Server:**
-    ```sql
-    SELECT [Products].[Id], [Products].[Name]
-    INTO #TempProducts
-    FROM [Products]
-    WHERE [Products].[CategoryId] = @p0
-    ```
+- **SQL Server:**
+  ```sql
+  SELECT [Products].[Id], [Products].[Name]
+  INTO TempProducts
+  FROM [Products]
+  WHERE [Products].[CategoryId] = @p0
+  ```
 
-*   **MySQL:**
-    ```sql
-    CREATE TABLE `#TempProducts` AS
-    SELECT `Products`.`Id`, `Products`.`Name`
-    FROM `Products`
-    WHERE `Products`.`CategoryId` = @p0
-    ```
+- **MySQL:**
+  ```sql
+  CREATE TABLE `TempProducts` AS
+  SELECT `Products`.`Id`, `Products`.`Name`
+  FROM `Products`
+  WHERE `Products`.`CategoryId` = @p0
+  ```
 
-*   **Oracle:**
-    ```sql
-    CREATE TABLE "#TempProducts" AS
-    SELECT "Products"."Id", "Products"."Name"
-    FROM "Products"
-    WHERE "Products"."CategoryId" = :p0
-    ```
+- **Oracle:**
+  ```sql
+  CREATE TABLE "TempProducts" AS
+  SELECT "Products"."Id", "Products"."Name"
+  FROM "Products"
+  WHERE "Products"."CategoryId" = :p0
+  ```
 
-*   **SQLite:**
-    ```sql
-    CREATE TABLE "#TempProducts" AS
-    SELECT "Products"."Id", "Products"."Name"
-    FROM "Products"
-    WHERE "Products"."CategoryId" = @p1
-    ```
+- **SQLite:**
+  ```sql
+  CREATE TABLE "TempProducts" AS
+  SELECT "Products"."Id", "Products"."Name"
+  FROM "Products"
+  WHERE "Products"."CategoryId" = @p1
+  ```
 
-*   **Firebird:** *(not supported — throws `SqlDialectException`)*
+- **Firebird:** *(not supported - throws `SqlDialectException`)*
 
----
-
-### 9. Row Lock Mode — `SqlLockMode.NoLock`
-
-In addition to `FOR UPDATE` and `FOR SHARE`, the `SqlLockMode.NoLock` value allows dirty reads. It renders as `WITH (NOLOCK)` on SQL Server, `READ UNCOMMITTED` isolation on MySQL, and is silently ignored on dialects that do not support lock hints (SQLite).
-
-```csharp
-db.Append($"""
-    SELECT {p.Id}, {p.Price}
-    FROM {p}
-    WHERE {p.CategoryId} = {catId}
-    FOR UPDATE {SqlLockMode.NoLock}
-    """);
-```
-
-| Dialect | `NoLock` Rendering |
-| :--- | :--- |
-| **SQL Server** | `WITH (NOLOCK)` *(inline table hint)* |
-| **MySQL** | `LOCK IN SHARE MODE` *(read-only scan)* |
-| **PostgreSQL** | *(silently ignored — use transaction isolation instead)* |
-| **SQLite** | *(silently ignored)* |
+> **Permanent vs. Session-Temporary Tables:** `SELECT INTO` transpiles to standard `CREATE TABLE ... AS SELECT` on MySQL, Oracle, and SQLite. Because temporary-table syntax varies significantly across engines (SQL Server `#Temp` vs. `CREATE TEMPORARY TABLE` vs. Oracle `GLOBAL TEMPORARY TABLE`), use dialect-specific DDL when session-scoped temporary tables are required.
 
 ---
 
-### 10. Native Operators & Boolean Literals
+### 9. Native Operators & Boolean Literals
 
 The lexical preprocessor automatically normalises boolean literals and string-concatenation operators so you can write ANSI SQL and the engine adapts:
 
@@ -568,7 +542,7 @@ db.Append($"""
 
 ---
 
-### 11. Stored Procedure `CALL` (Including `ParameterOut` & `ParameterInOut`)
+### 10. Stored Procedure `CALL` (Including `ParameterOut` & `ParameterInOut`)
 
 Write using ANSI-standard `CALL` syntax with standard inputs, `db.Parameter(...)`, `db.ParameterOut<T>(...)`, or `db.ParameterInOut(...)`:
 
@@ -584,7 +558,7 @@ var query = db.Append($"CALL process_order({orderId}, {outStatus})").Build();
 - **PostgreSQL / MySQL:** `CALL process_order(@p0, @p1)`
 - **SQL Server:** `EXEC process_order @p0, @p1 OUTPUT`
 - **Oracle:** `BEGIN process_order(:p0, :p1); END;`
-- **Firebird:** `EXECUTE PROCEDURE process_order(@p0)`
+- **Firebird:** `EXECUTE PROCEDURE process_order(@p0)` *(Firebird omits output placeholders from the SQL argument list; `db.ParameterOut<T>()` parameters are still registered in `SqlQueryResult.Parameters` with `ParameterDirection.Output` and read back automatically after execution. `db.ParameterInOut(...)` throws `SqlDialectException` on Firebird.)*
 - **SQLite:** *(not supported - throws `SqlDialectException`)*
 
 ---

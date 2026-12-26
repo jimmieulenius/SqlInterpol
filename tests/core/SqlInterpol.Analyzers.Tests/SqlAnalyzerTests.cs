@@ -67,7 +67,8 @@ public class SqlAnalyzerTests
         new UnsupportedDialectFeatureAnalyzer(),
         new SqlDialectAttributeAnalyzer(),
         new SqlTemplateMisuseAnalyzer(),
-        new OutputParameterReuseAnalyzer()
+        new OutputParameterReuseAnalyzer(),
+        new UnregisteredEntityInterpolationAnalyzer()
     ];
 
     private static async Task<ImmutableArray<Diagnostic>> AnalyzeAsync(
@@ -427,6 +428,71 @@ public class SqlAnalyzerTests
             }
             _ = db.Append($"CALL normal_flow({guardOut})").Build();
             """);
+
+        Assert.Empty(allowed);
+    }
+
+    [Fact]
+    public async Task SQLIA09_CannotDetachProxyOrInterpolateCrossMethodEntity_CanUseColumnAndDataDtos()
+    {
+        var forbidden = await AnalyzeAsync("""
+            public static void BrokenHelper(SqlBuilder db, AnalyzerProduct p, string sortColumn, decimal minPrice)
+            {
+                db.AppendLine($"AND {p.Price} >= {minPrice}");
+                db.AppendLine($"ORDER BY {p.Name} DESC");
+            }
+
+            [SqlQuery]
+            public static void BrokenSqlQueryHelper(SqlBuilder db, AnalyzerProduct p)
+            {
+                db.Entity<AnalyzerProduct>(out var other);
+                db.Append($"SELECT {other.Id} FROM {other} WHERE {other.Id} = {p.Id}");
+            }
+
+            public static void DetachedLocalTrap(string sortColumn)
+            {
+                var db = SqlBuilder.PostgreSql();
+                db.Entity<AnalyzerProduct>(out var p);
+                object sortRef = sortColumn switch { "price" => p.Price, _ => p.Name };
+                var aliasCopy = p;
+                db.Append($"SELECT {aliasCopy.Id} FROM {p} ORDER BY {sortRef}");
+            }
+            """, isTypeLevel: true);
+
+        Assert.Equal(
+            ["SQLIA09", "SQLIA09", "SQLIA09", "SQLIA09", "SQLIA09"],
+            forbidden.Select(static d => d.Id));
+
+        var allowed = await AnalyzeAsync("""
+            public static void ValidHelper(SqlBuilder db, AnalyzerProduct p, string sortColumn, decimal minPrice)
+            {
+                db.AppendLine($"AND {p.Column(p.Price)} >= {minPrice}");
+                ISqlFragment sortCol = sortColumn switch
+                {
+                    "price" => p.Column(p.Price),
+                    _ => p.Column(p.Name)
+                };
+                db.AppendLine($"ORDER BY {sortCol} DESC");
+            }
+
+            [SqlQuery]
+            public static void ValidSqlQueryHelper(SqlBuilder db, AnalyzerProduct p)
+            {
+                db.Entity<AnalyzerProduct>(out var other);
+                db.Append($"SELECT {other.Id} FROM {other} WHERE {other.Id} = {p.Column(p.Id)}");
+            }
+
+            public static void ValidInsertDataEntity(SqlBuilder db, AnalyzerProduct dataToSave)
+            {
+                db.Entity<AnalyzerProduct>(out var p);
+                db.Append($"INSERT INTO {p} ({p.Name}, {p.Price}) VALUES ({dataToSave.Name}, {dataToSave.Price})");
+            }
+
+            public static void ValidValueComparisonOnDataDto(SqlBuilder db, AnalyzerProduct filterDto)
+            {
+                db.Append($"AND \"Price\" >= {filterDto.Price}");
+            }
+            """, isTypeLevel: true);
 
         Assert.Empty(allowed);
     }
