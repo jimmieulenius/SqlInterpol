@@ -1,3 +1,40 @@
+# [1.8.0](https://github.com/jimmieulenius/SqlInterpol/compare/v1.7.0...v1.8.0) (2026-12-26)
+
+
+### Bug Fixes
+
+* Correct table names in SQLite E2E test scripts for consistency ([178c9ab](https://github.com/jimmieulenius/SqlInterpol/commit/178c9abcbff7e383579685edb785b8179f3b78ab))
+* Enhance E2E test matrix generation and add dialect runner workflow ([e3948e8](https://github.com/jimmieulenius/SqlInterpol/commit/e3948e83daebdfde0fa47f07a80241cdcd62b606))
+* Enhance error handling in E2E database connection initialization ([c4c0bd7](https://github.com/jimmieulenius/SqlInterpol/commit/c4c0bd75b47dfa7d5616324124001f27c97f1dd3))
+* Improve foreign key, view, table, and generator cleanup in Firebird database reset ([de79402](https://github.com/jimmieulenius/SqlInterpol/commit/de7940211e03b26c7a2270842ed11df601c6c43a))
+* Simplify status messages in E2E test matrix summary ([66d89e7](https://github.com/jimmieulenius/SqlInterpol/commit/66d89e7f72e8f2ba92c4a5bc7df16a60e874b507))
+* Update .NET SDK version in E2E workflow from 8.0.x to 10.0.x ([abd72f6](https://github.com/jimmieulenius/SqlInterpol/commit/abd72f657fce0c98cc80762d1e494b97d4f29898))
+* Update E2E job name format for clarity in dialect testing ([5a7c779](https://github.com/jimmieulenius/SqlInterpol/commit/5a7c7791d2712dba36d74a3fccb35458ecc725a2))
+* Update E2E workflow to use .NET SDK version 10.0.x and enhance test matrix discovery ([4c4214d](https://github.com/jimmieulenius/SqlInterpol/commit/4c4214d0e7a0e3ec018a02020f136d66acdf2891))
+* Update Firebird database connection string and enhance connection handling in tests ([6f13fa8](https://github.com/jimmieulenius/SqlInterpol/commit/6f13fa8b54164051493ddfa53edda326d1c942ca))
+* Update privileges granted to SQLINTERPOL_USER for improved security ([655afd5](https://github.com/jimmieulenius/SqlInterpol/commit/655afd57222be9cd1436f19f33b1be44afdac455))
+* Update test data in From_Entity_WithSqlTableNameOnly.sql to use value 1 ([20e04bb](https://github.com/jimmieulenius/SqlInterpol/commit/20e04bb416e74d6261584cec8b188818419c071a))
+* Update test data in From_Entity_WithSqlTableNameOnly.sql to use value 2 ([9e7390b](https://github.com/jimmieulenius/SqlInterpol/commit/9e7390bd99e16e936efde13eef68842f0e0313b8))
+* Update test data in From_Entity_WithSqlTableNameOnly.sql to use value 2 ([2a959c8](https://github.com/jimmieulenius/SqlInterpol/commit/2a959c81b0488451cd86522b7ba57a40ad687137))
+
+
+### Features
+
+* Add E2E test suites and data for various SQL dialects including Firebird, MySQL, Oracle, PostgreSQL, SQLite, and SQL Server ([65e7cff](https://github.com/jimmieulenius/SqlInterpol/commit/65e7cff630b6814a10b4c8c6a02ab6ef3d5cfda9))
+* Add Oracle E2E test suite with database setup and teardown logic ([2d433ea](https://github.com/jimmieulenius/SqlInterpol/commit/2d433ea0eae0919f3ca2755fd2a176ec70d62945))
+* Add SQL Server E2E test suite with schema and table creation scripts ([089f843](https://github.com/jimmieulenius/SqlInterpol/commit/089f8432c6fbd20ce72ea5452e1f406ed45200b1))
+* Enhance E2E test fixtures with improved connection string handling and SQL execution support ([f625a46](https://github.com/jimmieulenius/SqlInterpol/commit/f625a464d05880b03add5778557b46bbe60cf324))
+* Enhance E2E testing framework for SQLite with new test cases and fixtures ([fe293d2](https://github.com/jimmieulenius/SqlInterpol/commit/fe293d29356ac61193d3b2d9789a74c598615bc5))
+* Enhance Oracle syntax rewriter to support RETURNING clause with eligibility checks ([3955ed4](https://github.com/jimmieulenius/SqlInterpol/commit/3955ed4118cd489a11ceaa749869ae95aebfbc63))
+* Enhance SQL AOT analysis and processing ([591d707](https://github.com/jimmieulenius/SqlInterpol/commit/591d707dd964d1ef2de0dedd06fb256ca383f833))
+* Enhance SQL Interpolation with Collection Handling and Parameter Caching ([e43e9fb](https://github.com/jimmieulenius/SqlInterpol/commit/e43e9fbdc7abc5dcea5bff05f404472aee9b918f))
+* Expand E2E testing framework with new SQL suites and automation tasks ([af358d6](https://github.com/jimmieulenius/SqlInterpol/commit/af358d685ad263939b25b3629793abbf13b855ef))
+* Implement MySQL E2E test suite with connection handling and database reset logic ([6018132](https://github.com/jimmieulenius/SqlInterpol/commit/601813242b52c0775d04a117bb9aced33ee3743a))
+* Introduce E2E testing framework for PostgreSQL with database seeding and configuration hooks ([78ec23e](https://github.com/jimmieulenius/SqlInterpol/commit/78ec23ec77ef2e5be36244aa8008bd3013a31923))
+* Introduce parameter handling for SQL queries ([38d0add](https://github.com/jimmieulenius/SqlInterpol/commit/38d0addb7824fae48613b2ee90914ea478f19e2c))
+* Introduce SqlSeedKind.None and update E2E test suites to utilize it for improved seed handling ([3e03306](https://github.com/jimmieulenius/SqlInterpol/commit/3e0330605f83b3c358e368b490b77b034c15f1ef))
+* Update PostgreSQL dialect to use [@p](https://github.com/p)N-style named parameters for compatibility and improve connection handling in E2E tests ([3fea01a](https://github.com/jimmieulenius/SqlInterpol/commit/3fea01a1d8cec23b55f14feb0297b050adc1e1cf))
+
 # [1.7.0](https://github.com/jimmieulenius/SqlInterpol/compare/v1.6.0...v1.7.0) (2026-09-30)
 
 
