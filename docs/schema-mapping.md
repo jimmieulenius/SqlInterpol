@@ -90,7 +90,7 @@ Apply these directly to your C# models to govern how the builder resolves physic
 
 | Attribute | Target | Description | Example |
 | :--- | :--- | :--- | :--- |
-| `[SqlTable("name", "schema")]` | Class | Maps the class to a specific database table. | `[SqlTable("products", Schema = "catalog")]` |
+| `[SqlTable("name", "schema")]` | Class | Maps the class to a specific database table (optional schema). | `[SqlTable("products", "catalog")]` |
 | `[SqlView("name", "schema")]` | Class | Maps the class to a specific database view (optional schema). | `[SqlView("v_active_orders", "analytics")]` |
 | `[SqlColumn("name")]` | Property | Overrides the physical column name for a specific property. | `[SqlColumn("product_name")]` |
 | `[SqlEnumFormat(SqlEnumFormat)]` | Property | Overrides the global enum formatting rule (String vs Integer) for a specific property. | `[SqlEnumFormat(SqlEnumFormat.String)]` |
@@ -121,7 +121,7 @@ namespace MyApp.Domain;
 
 public enum OrderStatus { Pending = 0, Processing = 1, Completed = 2 }
 
-[SqlTable("orders", Schema = "sales")]
+[SqlTable("orders", "sales")]
 public class Order
 {
     [SqlColumn("order_id")]
