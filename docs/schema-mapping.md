@@ -198,7 +198,7 @@ Entities are bound inside query builders using the `db.Entity<T>(out var alias)`
 
 When interpolating an entity proxy (such as `p`), you can append format specifiers (or use the equivalent inline render modifiers like `.AsBase()`):
 
-*   `{p}`: In a `SELECT` clause, expands to **all mapped entity columns** (`p."Id", p."Name"`). In a `FROM` clause, expands to the complete table reference and its bound alias.
+*   `{p}`: In a `SELECT` clause, expands to **all mapped entity columns** (`"p"."Id", "p"."Name"`). In a `FROM` clause, expands to the complete table reference and its bound alias.
 *   `{p:base}`: Renders **only the base table name**, including any `[SqlTable]` schema qualification (e.g., `"sales"."products"`).
 *   `{p:alias}`: Renders **only the alias identifier**.
 
@@ -217,8 +217,8 @@ var query = db.Append($"""
 
 *   **PostgreSQL:**
     ```sql
-    SELECT prod."Id", prod."Name", prod."Price"
-    FROM "Products" AS prod
+    SELECT "prod"."Id", "prod"."Name", "prod"."Price"
+    FROM "Products" AS "prod"
     ```
 *   **SQL Server:**
     ```sql
@@ -265,8 +265,8 @@ var query = db.Append($"""
 
 *   **PostgreSQL:**
     ```sql
-    SELECT line_item."OrderId"
-    FROM ORDER_LINES AS line_item
+    SELECT "line_item"."OrderId"
+    FROM ORDER_LINES AS "line_item"
     ```
 *   **SQL Server:**
     ```sql
