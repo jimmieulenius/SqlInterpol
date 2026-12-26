@@ -57,7 +57,7 @@ The `SqlFeature` enum defines all optional SQL features the engine knows about. 
 | `ForShare` | `FOR SHARE` row-level shared lock |
 | `Returning` | `RETURNING` / `OUTPUT` clause on DML |
 | `OnConflict` | `ON CONFLICT DO UPDATE` upsert syntax |
-| `SelectInto` | `SELECT ... INTO #table` table creation |
+| `SelectInto` | `SELECT ... INTO TargetTable` table creation |
 | `MultiTableDelete` | `DELETE ... USING` / `DELETE ... FROM` joins |
 | `MultiTableUpdate` | `UPDATE ... FROM` / `UPDATE ... JOIN` |
 | `DeleteAs` | `DELETE alias FROM target AS alias ...` |

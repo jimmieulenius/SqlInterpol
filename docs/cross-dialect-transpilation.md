@@ -339,55 +339,63 @@ db.Entity<Product>(out var p)
   .Entity<Category>(out var c);
 
 db.Append($"""
-    DELETE FROM {p} 
-    USING {c} 
+    DELETE FROM {p}
+    USING {c}
     WHERE {p.CategoryId} = {c.Id} AND {c.IsArchived} = {true}
     """);
 ```
 
 #### Transpiled Outputs
 
-*   **Firebird:**
-    ```sql
-    DELETE FROM "Products" "p"
-    WHERE EXISTS (
-        SELECT 1 FROM "Categories" "c"
-        WHERE "p"."CategoryId" = "c"."Id" AND "c"."IsArchived" = @p0
-    )
-    ```
+- **Firebird:**
+  ```sql
+  DELETE FROM "Products" "p"
+  WHERE EXISTS (
+      SELECT 1 FROM "Categories" "c"
+      WHERE "p"."CategoryId" = "c"."Id" AND "c"."IsArchived" = @p0
+  )
+  ```
 
-*   **MySQL:**
-    ```sql
-    DELETE `p`
-    FROM `Products` `p`, `Categories` `c`
-    WHERE `p`.`CategoryId` = `c`.`Id` AND `c`.`IsArchived` = @p0
-    ```
+- **MySQL:**
+  ```sql
+  DELETE `p`
+  FROM `Products` `p`, `Categories` `c`
+  WHERE `p`.`CategoryId` = `c`.`Id` AND `c`.`IsArchived` = @p0
+  ```
 
-*   **Oracle:**
-    ```sql
-    DELETE FROM "Products" "p"
-    WHERE EXISTS (
-        SELECT 1 FROM "Categories" "c"
-        WHERE "p"."CategoryId" = "c"."Id" AND "c"."IsArchived" = :p0
-    )
-    ```
+- **Oracle:**
+  ```sql
+  DELETE FROM "Products" "p"
+  WHERE EXISTS (
+      SELECT 1 FROM "Categories" "c"
+      WHERE "p"."CategoryId" = "c"."Id" AND "c"."IsArchived" = :p0
+  )
+  ```
 
-*   **PostgreSQL:**
-    ```sql
-    DELETE FROM "Products" p
-    USING "Categories" c
-    WHERE p."CategoryId" = c."Id" AND c."IsArchived" = @p0
-    ```
+- **PostgreSQL:**
+  ```sql
+  DELETE FROM "Products" p
+  USING "Categories" c
+  WHERE p."CategoryId" = c."Id" AND c."IsArchived" = @p0
+  ```
 
-*   **SQL Server:**
-    ```sql
-    DELETE FROM "Products"
-    WHERE EXISTS (
-        SELECT 1
-        FROM "Categories" AS "c1"
-        WHERE "Products"."CategoryId" = "c1"."Id" AND "c1"."IsArchived" = @p1
-    )
-    ```
+- **SQL Server:**
+  ```sql
+  DELETE [p]
+  FROM [Products] [p]
+  INNER JOIN [Categories] [c] ON [p].[CategoryId] = [c].[Id]
+  WHERE [c].[IsArchived] = @p0
+  ```
+
+- **SQLite:**
+  ```sql
+  DELETE FROM "Products"
+  WHERE EXISTS (
+      SELECT 1
+      FROM "Categories" AS "c1"
+      WHERE "Products"."CategoryId" = "c1"."Id" AND "c1"."IsArchived" = @p1
+  )
+  ```
 
 ---
 

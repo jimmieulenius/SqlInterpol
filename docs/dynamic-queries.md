@@ -64,7 +64,7 @@ public void ApplyCategoryFilter(SqlBuilder db, Product p, int[]? categoryIds)
     if (categoryIds is { Length: > 0 })
     {
         // Expands to: AND p."CategoryId" IN (@p0, @p1, @p2)
-        db.AppendLine($"AND {p.CategoryId} IN ({categoryIds})");
+        db.AppendLine($"AND {p.Column(p.CategoryId)} IN ({categoryIds})");
     }
 }
 ```
